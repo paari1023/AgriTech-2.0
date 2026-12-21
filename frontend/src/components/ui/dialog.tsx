@@ -56,9 +56,7 @@ export function DialogDescription({
   className,
   ...props
 }: ComponentPropsWithoutRef<typeof RadixDialog.Description>) {
-  return (
-    <RadixDialog.Description className={cn('text-sm text-[#556358]', className)} {...props} />
-  );
+  return <RadixDialog.Description className={cn('text-sm text-[#556358]', className)} {...props} />;
 }
 
 export function DialogFooter({ className, ...props }: HTMLAttributes<HTMLDivElement>) {

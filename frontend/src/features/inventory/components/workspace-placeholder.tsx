@@ -1,1 +1,3 @@
-﻿export function InventoryWorkspacePlaceholder() { return null; }
+﻿export function InventoryWorkspacePlaceholder() {
+  return null;
+}

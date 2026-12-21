@@ -11,7 +11,12 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 }
 
 export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-1 border-b border-[#eef2ee] px-5 py-4', className)} {...props} />;
+  return (
+    <div
+      className={cn('flex flex-col gap-1 border-b border-[#eef2ee] px-5 py-4', className)}
+      {...props}
+    />
+  );
 }
 
 export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
@@ -29,7 +34,10 @@ export function CardContent({ className, ...props }: HTMLAttributes<HTMLDivEleme
 export function CardFooter({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('flex items-center justify-end gap-2 border-t border-[#eef2ee] px-5 py-3', className)}
+      className={cn(
+        'flex items-center justify-end gap-2 border-t border-[#eef2ee] px-5 py-3',
+        className,
+      )}
       {...props}
     />
   );

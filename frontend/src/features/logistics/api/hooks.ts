@@ -81,9 +81,8 @@ export function useAcceptDriverOffer() {
 }
 
 export function useDeclineDriverOffer() {
-  return useDriverMutation(
-    ({ deliveryId, reason }: { deliveryId: string; reason?: string }) =>
-      driverApi.declineOffer(deliveryId, reason),
+  return useDriverMutation(({ deliveryId, reason }: { deliveryId: string; reason?: string }) =>
+    driverApi.declineOffer(deliveryId, reason),
   );
 }
 
@@ -104,23 +103,21 @@ export function useSetLocationSharing() {
   return useMutation({
     mutationFn: driverApi.setLocationSharing,
     onSuccess: (res) => {
-      queryClient.setQueryData<TrackingTelemetry | undefined>(
-        driverKeys.tracking(),
-        (prev) =>
-          prev
-            ? {
-                ...prev,
-                sharingEnabled: res.sharingEnabled,
-                statusLabel:
-                  res.sharingEnabled && prev.onDuty
-                    ? 'Tracking Active · On Duty'
-                    : res.sharingEnabled
-                      ? 'Location Enabled · Off Duty'
-                      : prev.onDuty
-                        ? 'Sharing Paused · On Duty'
-                        : 'Tracking Paused · Off Duty',
-              }
-            : prev,
+      queryClient.setQueryData<TrackingTelemetry | undefined>(driverKeys.tracking(), (prev) =>
+        prev
+          ? {
+              ...prev,
+              sharingEnabled: res.sharingEnabled,
+              statusLabel:
+                res.sharingEnabled && prev.onDuty
+                  ? 'Tracking Active · On Duty'
+                  : res.sharingEnabled
+                    ? 'Location Enabled · Off Duty'
+                    : prev.onDuty
+                      ? 'Sharing Paused · On Duty'
+                      : 'Tracking Paused · Off Duty',
+            }
+          : prev,
       );
       void queryClient.invalidateQueries({ queryKey: driverKeys.overview() });
     },
@@ -231,9 +228,8 @@ export function useApproveRental() {
 }
 
 export function useDeclineRental() {
-  return useVehicleOwnerMutation(
-    ({ rentalId, reason }: { rentalId: string; reason?: string }) =>
-      vehicleOwnerApi.declineRental(rentalId, reason),
+  return useVehicleOwnerMutation(({ rentalId, reason }: { rentalId: string; reason?: string }) =>
+    vehicleOwnerApi.declineRental(rentalId, reason),
   );
 }
 

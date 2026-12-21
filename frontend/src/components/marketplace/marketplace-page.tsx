@@ -76,7 +76,7 @@ function MarketplacePageContent() {
             <span />
           </button>
           <nav
-            className={`marketplace-nav${menuOpen ? ' is-open' : ''}`}
+            className={`marketplace-nav${menuOpen ? 'is-open' : ''}`}
             id="marketplace-navigation"
             aria-label="Main navigation"
           >

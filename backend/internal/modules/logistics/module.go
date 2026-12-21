@@ -1,15 +1,57 @@
-﻿package logistics
+package logistics
 
 import (
 	"net/http"
 
+	logisticshttp "github.com/paari1023/AgriTech/backend/internal/modules/logistics/adapters/inbound/http"
+	"github.com/paari1023/AgriTech/backend/internal/modules/logistics/adapters/outbound/postgres"
+	"github.com/paari1023/AgriTech/backend/internal/modules/logistics/application"
 	"github.com/paari1023/AgriTech/backend/internal/shared/moduledeps"
 )
 
-type Module struct{}
-
-func NewModule(_ moduledeps.Dependencies) *Module {
-	return &Module{}
+type Module struct {
+	dependencies  moduledeps.Dependencies
+	HTTP          *logisticshttp.Handler
+	OwnerHTTP     *logisticshttp.VehicleOwnerHandler
+	buyerHandler  *logisticshttp.BuyerHandler
+	sellerHandler *logisticshttp.SellerHandler
 }
 
-func (m *Module) Register(_ *http.ServeMux) {}
+func NewModule(dependencies moduledeps.Dependencies) *Module {
+	driverRepo := postgres.NewDriverRepository(dependencies.Database)
+	driverService := application.NewDriverService(driverRepo)
+	driverHandler := logisticshttp.NewHandler(driverService, dependencies.Identity, dependencies.AppOrigin).WithLogger(dependencies.Logger)
+
+	ownerRepo := postgres.NewVehicleOwnerRepository(dependencies.Database)
+	ownerService := application.NewVehicleOwnerService(ownerRepo)
+	ownerHandler := logisticshttp.NewVehicleOwnerHandler(ownerService, dependencies.Identity, dependencies.AppOrigin).WithLogger(dependencies.Logger)
+
+	buyerRepo := postgres.NewBuyerRepository(dependencies.Database)
+	buyerService := application.NewBuyerService(buyerRepo)
+
+	sellerRepo := postgres.NewSellerRepository(dependencies.Database)
+	sellerService := application.NewSellerService(sellerRepo)
+
+	return &Module{
+		dependencies:  dependencies,
+		HTTP:          driverHandler,
+		OwnerHTTP:     ownerHandler,
+		buyerHandler:  logisticshttp.NewBuyerHandler(buyerService),
+		sellerHandler: logisticshttp.NewSellerHandler(sellerService),
+	}
+}
+
+func (m *Module) Register(mux *http.ServeMux) {
+	if m.HTTP != nil {
+		m.HTTP.Register(mux)
+	}
+	if m.OwnerHTTP != nil {
+		m.OwnerHTTP.Register(mux)
+	}
+	if m.buyerHandler != nil {
+		m.buyerHandler.Register(mux, m.dependencies.Identity)
+	}
+	if m.sellerHandler != nil {
+		m.sellerHandler.Register(mux, m.dependencies.Identity, m.dependencies.AppOrigin)
+	}
+}

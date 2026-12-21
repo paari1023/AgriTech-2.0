@@ -285,9 +285,7 @@ function SectorsContent() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle id="edit-sector-title">
-              Edit Sector — {editTarget?.code ?? ''}
-            </DialogTitle>
+            <DialogTitle id="edit-sector-title">Edit Sector — {editTarget?.code ?? ''}</DialogTitle>
             <DialogDescription>Update sector details, status, and roles.</DialogDescription>
           </DialogHeader>
           <div className="sa-form-grid">
@@ -348,12 +346,7 @@ function SectorsContent() {
             <Button variant="outline" size="sm" disabled={busy} onClick={() => setEditTarget(null)}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={busy}
-              onClick={() => void handleUpdate()}
-            >
+            <Button variant="primary" size="sm" disabled={busy} onClick={() => void handleUpdate()}>
               {busy ? 'Saving…' : 'Save Changes'}
             </Button>
           </DialogFooter>

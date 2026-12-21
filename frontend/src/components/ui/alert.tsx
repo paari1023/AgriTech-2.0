@@ -20,5 +20,7 @@ export type AlertProps = HTMLAttributes<HTMLDivElement> & VariantProps<typeof al
 
 export function Alert({ className, variant, role, ...props }: AlertProps) {
   const computedRole = role ?? (variant === 'error' || variant === 'warning' ? 'alert' : 'status');
-  return <div role={computedRole} className={cn(alertVariants({ variant }), className)} {...props} />;
+  return (
+    <div role={computedRole} className={cn(alertVariants({ variant }), className)} {...props} />
+  );
 }

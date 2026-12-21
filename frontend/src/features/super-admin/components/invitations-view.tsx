@@ -75,10 +75,7 @@ function InvitationsContent({
     unitsQuery.isPending ||
     rolesQuery.isPending;
   const queryError =
-    invitationsQuery.error ||
-    sectorsQuery.error ||
-    unitsQuery.error ||
-    rolesQuery.error;
+    invitationsQuery.error || sectorsQuery.error || unitsQuery.error || rolesQuery.error;
   const loadError = queryError
     ? getErrorMessage(queryError, 'Failed to load administrator invitations.')
     : null;
@@ -230,12 +227,7 @@ function InvitationsContent({
             </p>
           </div>
           <div className="sa-actions-row">
-            <button
-              type="button"
-              className="sa-btn"
-              onClick={loadAll}
-              disabled={loading}
-            >
+            <button type="button" className="sa-btn" onClick={loadAll} disabled={loading}>
               <RefreshCw size={14} />
               Refresh
             </button>

@@ -1,4 +1,4 @@
-﻿package cropland
+package cropland
 
 import (
 	"net/http"
