@@ -1,0 +1,41 @@
+name: Feature Request
+description: Propose a new feature or module capability (prefer creating sprint stories directly in Jira)
+title: "feat(<scope>): "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: jira
+    attributes:
+      label: Related Jira Epic / Story
+      placeholder: AGR-102
+  - type: dropdown
+    id: module
+    attributes:
+      label: Target Module
+      options:
+        - identity / super-admin
+        - cropland
+        - market
+        - logistics
+        - inventory
+        - governance
+        - payment
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: User Story & Goal
+      placeholder: As a <role>, I want to <action>, so that <benefit>.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      placeholder: |
+        - [ ] Backend REST endpoint under /api/v1/<module>/... with OpenAPI docs
+        - [ ] Frontend UI using shared components & TanStack Query/Table
+        - [ ] Unit and integration tests passing
+    validations:
+      required: true

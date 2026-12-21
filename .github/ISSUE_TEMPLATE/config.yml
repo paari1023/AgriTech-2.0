@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: AgriTech Jira Board (Primary Sprint & Task Tracker)
+    url: https://your-org.atlassian.net
+    about: Track sprint stories, module tasks, and backlog items in Jira (update URL once Jira project AGR is created) to avoid duplicate tracking.

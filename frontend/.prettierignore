@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+coverage
+playwright-report
+test-results
+package-lock.json
+next-env.d.ts
+AGENTS.md
+
+# Preserved brand, auth and dashboard CSS keep their original formatting so the
+# migration diff stays reviewable.
+src/app/brand.css
+src/app/auth.css
+src/app/dashboard.css

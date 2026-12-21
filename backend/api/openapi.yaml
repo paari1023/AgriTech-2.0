@@ -1,0 +1,1302 @@
+openapi: 3.1.0
+info:
+  title: AgriTech Identity API
+  version: 0.2.0
+  description: Go-managed mobile/password identity with Firebase phone verification and Supabase PostgreSQL storage.
+servers:
+  - url: http://localhost:8080
+paths:
+  /health:
+    get:
+      summary: Liveness
+      responses:
+        '200':
+          description: Process is running.
+  /ready:
+    get:
+      summary: Readiness
+      responses:
+        '200':
+          description: PostgreSQL is reachable.
+        '503':
+          description: Required dependency unavailable.
+  /api/auth/config:
+    get:
+      summary: Public authentication settings
+      responses:
+        '200':
+          description: Firebase/Go auth settings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authBackend, otpProvider, otpLength, otpConfigured]
+                properties:
+                  authBackend: { type: string, const: go }
+                  otpProvider: { type: string, const: firebase }
+                  otpLength: { type: integer, const: 6 }
+                  otpConfigured: { type: boolean }
+  /api/auth/registration/availability:
+    post:
+      summary: Check whether a normalized mobile number is available for registration
+      description: Requires a same-origin request. Responses are not cacheable and are rate limited because availability reveals account existence.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mobile]
+              properties:
+                mobile: { type: string, example: "+94771234567" }
+      responses:
+        '200':
+          description: Account availability.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available]
+                properties:
+                  available: { type: boolean }
+        '400': { description: Invalid mobile number. }
+        '403': { description: Origin is not permitted. }
+        '429': { description: Rate limit exceeded. }
+  /api/auth/firebase-verify:
+    post:
+      summary: Verify a Firebase phone-auth ID token and create a one-use challenge
+      description: Requires a same-origin request. The challenge is purpose-bound and expires after five minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idToken, purpose]
+              properties:
+                idToken: { type: string, format: jwt }
+                purpose: { type: string, enum: [registration, recovery] }
+      responses:
+        '200':
+          description: Verified phone and opaque one-use challenge.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge, mobile, developmentRoleAssignmentAllowed]
+                properties:
+                  challenge: { type: string }
+                  mobile: { type: string, example: "+94771234567" }
+                  developmentRoleAssignmentAllowed: { type: boolean }
+        '401': { description: Invalid, expired, or non-phone Firebase token. }
+        '409': { description: A registration account already exists for the verified mobile number. }
+        '429': { description: Rate limit exceeded. }
+        '502': { description: Firebase signing certificate service unavailable. }
+  /api/auth/register:
+    post:
+      summary: Atomically register a Go identity and create its initial session
+      description: Requires a same-origin request. Challenge use, identity, profile, roles, password hash, and session are committed together. Administrative/officer roles require a challenge authorized for an allowlisted development tester.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge, name, password, confirmPassword, roles]
+              properties:
+                challenge: { type: string }
+                name: { type: string, minLength: 2, maxLength: 100 }
+                password: { type: string, minLength: 12, maxLength: 128, format: password }
+                confirmPassword: { type: string, format: password }
+                roles:
+                  type: array
+                  minItems: 1
+                  maxItems: 19
+                  items:
+                    type: string
+                    enum: [farmer, landowner, buyer, seller, transport_requester, vehicle_owner, driver, warehouse_operator, financial_institution, regulatory_authority, exporter, input_manufacturer, super_admin, agriculture_officer, land_registry_officer, environmental_officer, consumer_affairs_officer, bank_officer, auditor]
+      responses:
+        '201': { description: Internal UUID profile created; eight-hour HttpOnly session cookie set. }
+        '400': { description: Invalid input or a role not authorized for this registration challenge. }
+        '401': { description: Registration challenge missing, invalid, expired, or used. }
+        '409': { description: Identity or reserved legacy phone conflict. }
+  /api/auth/login:
+    post:
+      summary: Login with mobile number and password
+      description: Requires a same-origin request. Successful sessions expire no later than eight hours after creation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mobile, password]
+              properties:
+                mobile: { type: string }
+                password: { type: string, format: password }
+      responses:
+        '200': { description: Active profile; HttpOnly session cookie set. }
+        '401': { description: Invalid credentials. }
+        '403': { description: Profile unavailable. }
+  /api/auth/refresh:
+    post:
+      summary: Rotate an active opaque session token
+      description: Rotation does not extend the session's original eight-hour expiration.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Session token rotated and cookie updated. }
+        '401': { description: Session expired, revoked, or invalid. }
+  /api/auth/logout:
+    post:
+      summary: Revoke the current session and clear its cookie
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Session revoked and cookie cleared. }
+        '502': { description: Session revocation could not be confirmed. }
+  /api/auth/recover/complete:
+    post:
+      summary: Complete Firebase-verified password recovery
+      description: Challenge must be purpose-bound to recovery. Success revokes existing sessions and requires a fresh login.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge, password, confirmPassword]
+              properties:
+                challenge: { type: string }
+                password: { type: string, minLength: 12, maxLength: 128, format: password }
+                confirmPassword: { type: string, format: password }
+      responses:
+        '200': { description: Recovery completed or handled generically for an unlinked number. }
+        '400': { description: Invalid password or confirmation. }
+        '401': { description: Recovery challenge invalid, expired, or already used. }
+  /api/auth/me:
+    get:
+      summary: Current database-backed profile
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Active profile with roles, permissions, and active administrative assignments. }
+        '401': { description: Authentication required. }
+        '403': { description: Profile unavailable. }
+  /api/super-admin/auth/login:
+    post:
+      summary: Dedicated Super Admin sign-in (work email or mobile + password)
+      description: Requires same-origin request. Exclusively authenticates active super_admin accounts; no public registration endpoint exists.
+      responses:
+        '200': { description: Active super_admin profile; HttpOnly session cookie set; redirects to /super-admin/dashboard. }
+        '401': { description: Invalid credentials or non-super-admin account. }
+        '403': { description: Forbidden. }
+  /api/super-admin/overview:
+    get:
+      summary: Super Admin platform KPIs and recent immutable audit activity
+      security:
+        - sessionCookie: []
+      responses:
+        '200': { description: Live statistics and recent governance audit logs. }
+        '401': { description: Authentication required. }
+        '403': { description: Super Admin role required. }
+  /api/super-admin/sectors:
+    get:
+      summary: List administrative sectors and their enabled roles
+      responses:
+        '200': { description: Sector list. }
+    post:
+      summary: Create an administrative sector
+      responses:
+        '201': { description: Created sector ID. }
+  /api/super-admin/sectors/{id}:
+    patch:
+      summary: Update sector details, status, and enabled roles
+      responses:
+        '200': { description: Updated. }
+  /api/super-admin/units:
+    get:
+      summary: List administrative units (optionally filtered by sectorId)
+      responses:
+        '200': { description: Unit list. }
+    post:
+      summary: Create an administrative unit under a sector
+      responses:
+        '201': { description: Created unit ID. }
+  /api/super-admin/units/{id}:
+    patch:
+      summary: Update unit details and active/inactive status
+      responses:
+        '200': { description: Updated. }
+  /api/super-admin/roles:
+    get:
+      summary: List canonical administrative roles and permission definitions
+      responses:
+        '200': { description: Roles and permissions catalog. }
+  /api/super-admin/roles/{roleCode}/permissions:
+    put:
+      summary: Update default permissions for a non-super-admin administrative role
+      responses:
+        '200': { description: Updated. }
+  /api/super-admin/invitations:
+    get:
+      summary: List administrator invitations (filterable by status)
+      responses:
+        '200': { description: Invitation ledger. }
+    post:
+      summary: Create and dispatch a time-limited administrator invitation
+      responses:
+        '201': { description: Invitation created and email dispatch status returned. }
+  /api/super-admin/invitations/{id}/resend:
+    post:
+      summary: Rotate token, extend expiry, and resend invitation email
+      responses:
+        '200': { description: Resent. }
+  /api/super-admin/invitations/{id}/revoke:
+    post:
+      summary: Revoke a pending administrator invitation
+      responses:
+        '200': { description: Revoked. }
+  /api/super-admin/administrators:
+    get:
+      summary: Search and filter the central administrator directory
+      responses:
+        '200': { description: Directory entries including historical revoked rows. }
+  /api/super-admin/assignments/{id}:
+    patch:
+      summary: Update an administrator assignment role, sector/unit scope, and permissions
+      responses:
+        '200': { description: Updated. }
+  /api/super-admin/administrators/{userId}/status:
+    post:
+      summary: Suspend, restore, or revoke administrator access with immediate session invalidation
+      responses:
+        '200': { description: Status updated. }
+  /api/super-admin/access-requests:
+    get:
+      summary: List staff-initiated access requests
+      responses:
+        '200': { description: Access requests queue. }
+  /api/super-admin/access-requests/{id}/review:
+    post:
+      summary: Approve or reject a staff access request
+      responses:
+        '200': { description: Reviewed. }
+  /api/super-admin/audit-logs:
+    get:
+      summary: Read immutable governance audit logs
+      responses:
+        '200': { description: Audit entries. }
+  /api/auth/invitations/preview:
+    get:
+      summary: Verify an invitation token and return its assigned role and sector metadata
+      responses:
+        '200': { description: Invitation metadata. }
+        '410': { description: Invitation invalid, expired, or used. }
+  /api/auth/invitations/accept-new:
+    post:
+      summary: Accept an invitation as a new AgriTech user with Firebase phone verification
+      responses:
+        '201': { description: Account created, role activated, and session cookie set. }
+  /api/auth/invitations/accept-existing:
+    post:
+      summary: Accept an invitation for an authenticated existing AgriTech account
+      responses:
+        '200': { description: Administrative role activated without creating a duplicate account. }
+  /api/auth/access-requests/options:
+    get:
+      summary: List active sectors, roles, and units available for staff access requests
+      responses:
+        '200': { description: Active sector options. }
+  /api/auth/access-requests:
+    post:
+      summary: Submit a staff-initiated administrative access request
+      responses:
+        '201': { description: Access request submitted. }
+  /api/cropland/workspace:
+    get:
+      summary: Load role-scoped Crop & Land workspace snapshot
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200':
+          description: Regions, crop profiles, plots, market plots, lease agreements, cultivation plans, crops, and alerts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CroplandWorkspaceSnapshot'
+        '401': { description: Authentication required. }
+        '403': { description: Caller holds no authorized cropland role. }
+  /api/cropland/plots:
+    get:
+      summary: List land plots visible to the current stakeholder
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: availableOnly
+          in: query
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Visible land plots.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plots]
+                properties:
+                  plots:
+                    type: array
+                    items: { $ref: '#/components/schemas/LandPlot' }
+        '401': { description: Authentication required. }
+        '403': { description: Forbidden. }
+    post:
+      summary: Register a new land plot for ownership and suitability verification
+      description: Requires same-origin header and landowner or farmer role.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePlotRequest'
+      responses:
+        '201':
+          description: Pending land plot created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plot]
+                properties:
+                  plot: { $ref: '#/components/schemas/LandPlot' }
+        '400': { description: Validation failed. }
+        '401': { description: Authentication required. }
+        '403': { description: Missing origin or unauthorized role. }
+        '409': { description: Duplicate parcel reference in owner account. }
+  /api/cropland/plots/{plotId}/verify-ownership:
+    post:
+      summary: Land Registry Officer verification of plot title ownership
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: plotId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [verified, rejected] }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        '200': { description: Ownership review recorded and composite verification updated. }
+        '400': { description: Invalid decision or missing rejection reason. }
+        '403': { description: Requires land_registry_officer and non-owner reviewer. }
+        '404': { description: Plot not found. }
+  /api/cropland/plots/{plotId}/verify-suitability:
+    post:
+      summary: Environmental Officer assessment of land suitability
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: plotId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approved, restricted, rejected] }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        '200': { description: Suitability assessment recorded and composite verification updated. }
+        '400': { description: Invalid decision or missing restriction/rejection notes. }
+        '403': { description: Requires environmental_officer and non-owner reviewer. }
+        '404': { description: Plot not found. }
+  /api/cropland/plots/{plotId}/availability:
+    post:
+      summary: Toggle lease availability and suggested lease terms on a verified plot
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: plotId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [available]
+              properties:
+                available: { type: boolean }
+                leaseRateLkr: { type: number, minimum: 0 }
+                minLeaseMonths: { type: integer, minimum: 1, maximum: 120 }
+                maxLeaseMonths: { type: integer, minimum: 1, maximum: 120 }
+      responses:
+        '200': { description: Lease availability updated. }
+        '403': { description: Caller is not the plot owner. }
+        '409': { description: Plot is not fully verified. }
+  /api/cropland/plots/{plotId}/recommendations:
+    get:
+      summary: Ranked agronomic crop recommendations for a land plot
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: plotId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: season
+          in: query
+          schema: { type: string, enum: [Maha, Yala, Inter-Season, All-Year] }
+        - name: extent
+          in: query
+          schema: { type: number, minimum: 0 }
+      responses:
+        '200':
+          description: Ranked crop recommendations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recommendations]
+                properties:
+                  recommendations:
+                    type: array
+                    items: { $ref: '#/components/schemas/CropRecommendation' }
+  /api/cropland/agreements:
+    post:
+      summary: Submit a land lease request on a verified available plot
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAgreementRequest'
+      responses:
+        '201': { description: Lease request created in pending status. }
+        '400': { description: Invalid terms, extent, or dates. }
+        '403': { description: Requires farmer role. }
+        '409': { description: Self-lease, overlapping pending request, or insufficient unallocated area. }
+  /api/cropland/agreements/{agreementId}/decision:
+    post:
+      summary: Accept or reject a pending land lease request
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: agreementId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [accept, reject] }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        '200': { description: Agreement decision committed atomically. }
+        '403': { description: Caller is not the plot owner. }
+        '409': { description: Request not pending or insufficient plot capacity. }
+  /api/cropland/agreements/{agreementId}/withdraw:
+    post:
+      summary: Withdraw a pending land lease request
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: agreementId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Pending lease request withdrawn. }
+        '403': { description: Caller is not the requesting farmer. }
+        '409': { description: Request already decided or withdrawn. }
+  /api/cropland/plans:
+    post:
+      summary: Create a cultivation plan (draft or submitted for Agriculture Officer review)
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CultivationPlanRequest'
+      responses:
+        '201': { description: Cultivation plan saved with agronomic score and yield projection. }
+        '400': { description: Invalid planting window or extent. }
+        '403': { description: Requires farmer role and valid tenure. }
+        '409': { description: Plot unverified or lease inactive. }
+  /api/cropland/plans/{planId}:
+    patch:
+      summary: Revise and optionally resubmit a draft or revision-requested cultivation plan
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CultivationPlanRequest'
+      responses:
+        '200': { description: Cultivation plan updated. }
+        '403': { description: Caller is not the plan farmer. }
+        '409': { description: Plan is locked pending review or already finalized. }
+  /api/cropland/plans/{planId}/review:
+    post:
+      summary: Agriculture Officer approval, revision request, or rejection of a submitted plan
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approve, request_revision, reject] }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        '200': { description: Plan review recorded. }
+        '400': { description: Missing required revision/rejection instructions. }
+        '403': { description: Requires agriculture_officer and non-author reviewer. }
+        '409': { description: Plan is not currently submitted. }
+  /api/cropland/crops:
+    post:
+      summary: Register a planted crop batch under an approved cultivation plan
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [planId, plantedExtent, plantedDate]
+              properties:
+                planId: { type: string, format: uuid }
+                cropProfileId: { type: string, format: uuid }
+                cropName: { type: string }
+                variety: { type: string }
+                plantedExtent: { type: number, exclusiveMinimum: 0 }
+                plantedDate: { type: string, format: date }
+                daysToHarvest: { type: integer, minimum: 14, maximum: 730 }
+      responses:
+        '201': { description: Planted crop registered with initial harvest forecast. }
+        '400': { description: Extent exceeds approved plan or invalid date. }
+        '409': { description: Plan is not approved. }
+  /api/cropland/crops/{cropId}/observations:
+    get:
+      summary: List growth and diagnostic observations for a crop
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: cropId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Ordered crop observations. }
+    post:
+      summary: Record growth stage and optional leaf/canopy photo for disease/defect diagnostics
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: cropId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stageObserved, canopyVigorPct]
+              properties:
+                stageObserved: { type: string, enum: [germination, vegetative, flowering, fruiting, maturation, harvest_ready] }
+                photoDataUrl: { type: string, description: Base64 JPEG/PNG/WebP data URL (<= 350 KB decoded). }
+                leafDiscoloration: { type: string, enum: [none, yellowing, brown_spots, black_lesions, white_powder, mosaic] }
+                lesionCoveragePct: { type: number, minimum: 0, maximum: 100 }
+                canopyVigorPct: { type: number, minimum: 0, maximum: 100 }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        '201': { description: Observation saved with diagnostic classification and updated harvest forecast/alert. }
+        '400': { description: Stage regression or invalid image magic bytes. }
+        '409': { description: Crop already completed final harvest. }
+  /api/cropland/crops/{cropId}/harvests:
+    get:
+      summary: List harvest batches recorded for a crop
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: cropId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Recorded harvests. }
+    post:
+      summary: Record partial or completed harvest output and surplus
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: cropId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [batchReference, harvestDate, actualQtyKg, qualityGrade, harvestStatus]
+              properties:
+                batchReference: { type: string, minLength: 3, maxLength: 64 }
+                harvestDate: { type: string, format: date }
+                actualQtyKg: { type: number, exclusiveMinimum: 0 }
+                lossQtyKg: { type: number, minimum: 0 }
+                surplusQtyKg: { type: number, minimum: 0 }
+                qualityGrade: { type: string, enum: [A, B, C, rejected] }
+                harvestStatus: { type: string, enum: [partial, completed] }
+                unit: { type: string, enum: [kg, mt] }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        '201': { description: Harvest recorded and crop status updated. }
+        '400': { description: Harvest date precedes planting or invalid quantities. }
+        '409': { description: Duplicate batch reference, crop already harvested, or active PHI not elapsed. }
+  /api/cropland/crops/{cropId}/tasks:
+    get:
+      summary: List auto-generated and custom seasonal cultivation tasks for a crop
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: cropId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Ordered seasonal tasks with live overdue normalization. }
+    post:
+      summary: Create a custom seasonal cultivation task for a crop
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: cropId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, dueDate]
+              properties:
+                taskType: { type: string, enum: [land_prep, planting, fertilizer, irrigation, scouting, harvest_window, custom] }
+                title: { type: string, minLength: 3, maxLength: 140 }
+                description: { type: string, maxLength: 1000 }
+                dueDate: { type: string, format: date }
+      responses:
+        '201': { description: Custom task created. }
+        '409': { description: Crop already completed final harvest. }
+  /api/cropland/tasks/{taskId}/status:
+    patch:
+      summary: Transition a cultivation task status between pending, completed, and overdue
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [pending, completed, overdue] }
+      responses:
+        '200': { description: Updated cultivation task. }
+  /api/cropland/plots/{plotId}/soil-readings:
+    get:
+      summary: List soil pH, moisture, and NPK readings recorded for a land plot
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: plotId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Reverse-chronological soil readings. }
+    post:
+      summary: Record a soil pH, moisture, and NPK reading for a land plot
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: plotId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phLevel, moisturePct]
+              properties:
+                phLevel: { type: number, minimum: 0, maximum: 14 }
+                moisturePct: { type: number, minimum: 0, maximum: 100 }
+                npkNotes: { type: string, maxLength: 1000 }
+                recordedAt: { type: string, description: Optional YYYY-MM-DD or RFC3339 timestamp. }
+      responses:
+        '201': { description: Soil reading recorded. }
+  /api/cropland/crops/{cropId}/inputs:
+    get:
+      summary: List seed, fertilizer, pesticide, and bio-control applications plus active PHI status
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: cropId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Input application ledger and computed PHI safety status. }
+    post:
+      summary: Record an input application and compute its Pre-Harvest Interval safe harvest date
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: cropId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inputType, productName, quantity, unit, appliedDate]
+              properties:
+                inputType: { type: string, enum: [seed, fertilizer, pesticide, bio_control] }
+                productName: { type: string, minLength: 2, maxLength: 120 }
+                quantity: { type: number, exclusiveMinimum: 0, maximum: 1000000 }
+                unit: { type: string, enum: [kg, g, l, ml, packets] }
+                appliedDate: { type: string, format: date }
+                preHarvestIntervalDays: { type: integer, minimum: 0, maximum: 180 }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        '201': { description: Input application recorded with safe harvest date and PHI countdown. }
+  /api/cropland/crops/{cropId}/timeline:
+    get:
+      summary: Multi-stage growth timeline, canonical stage milestones, canopy/lesion trends, and forecast history
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: cropId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Ordered crop growth timeline and milestone progression. }
+  /api/cropland/harvests/{harvestId}/passport:
+    get:
+      summary: Read-only Harvest Batch Passport for downstream market, inventory, and logistics handoff
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: harvestId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Verified batch passport combining plot verification, plan approval, input/PHI compliance, disease history, and yield grade. }
+        '403': { description: Caller is not authorized to view this batch passport. }
+        '404': { description: Harvest batch not found. }
+  /api/market/listings:
+    get:
+      summary: Search published market listings
+      description: Requires the Buyer role and buyer.market.read. Results exclude expired and unavailable listings.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: category, in: query, schema: { type: string, maxLength: 80 } }
+        - { name: location, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: minPrice, in: query, schema: { type: number, minimum: 0 } }
+        - { name: maxPrice, in: query, schema: { type: number, minimum: 0 } }
+        - { name: sort, in: query, schema: { type: string, enum: [newest, price_asc, price_desc, quantity_desc] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50 } }
+      responses:
+        '200': { description: Published listings with seller summary and current available quantity. }
+        '401': { description: Authentication required. }
+        '403': { description: Buyer role or permission required. }
+  /api/market/listings/{id}:
+    get:
+      summary: Get a published listing
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Current listing details. }
+        '404': { description: Listing not found or unavailable. }
+  /api/market/price-history:
+    get:
+      summary: List historical fair-price records
+      description: Historical records only; this endpoint does not generate forecasts.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Recorded crop fair prices and effective dates. }
+  /api/market/bids:
+    get:
+      summary: List the current buyer's bids
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Buyer-owned bids. }
+    post:
+      summary: Create a bid
+      description: Requires a same-origin request, Buyer role, and buyer.market.bid. Per-buyer crop/region demand limits apply.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [listingId, quantityKg, pricePerKg]
+              properties:
+                listingId: { type: string, format: uuid }
+                quantityKg: { type: number, exclusiveMinimum: 0 }
+                pricePerKg: { type: number, exclusiveMinimum: 0 }
+      responses:
+        '201': { description: Bid created. }
+        '400': { description: Invalid bid. }
+        '409': { description: Availability or buyer demand limit conflict. }
+  /api/market/bids/{id}:
+    patch:
+      summary: Update a pending buyer bid
+      description: Requires a same-origin request. Only the owning buyer may update a pending bid.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantityKg, pricePerKg]
+              properties:
+                quantityKg: { type: number, exclusiveMinimum: 0 }
+                pricePerKg: { type: number, exclusiveMinimum: 0 }
+      responses:
+        '200': { description: Updated bid. }
+        '409': { description: Bid is no longer editable or demand limits conflict. }
+  /api/market/bids/{id}/withdraw:
+    post:
+      summary: Withdraw a pending buyer bid
+      description: Requires a same-origin request and the bid-owning Buyer role.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Bid withdrawn. }
+        '409': { description: Bid is no longer pending. }
+  /api/seller/bids/{id}/decision:
+    post:
+      summary: Accept or decline a bid on the seller's listing
+      description: Requires a same-origin request, Seller role, seller.market.bids.manage, and ownership of the listing.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [accept, decline] }
+      responses:
+        '200': { description: Seller decision saved. }
+        '409': { description: Bid or listing state changed. }
+  /api/market/orders:
+    get:
+      summary: List the current buyer's order intents and orders
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Buyer-owned orders and unpaid order intents. }
+    post:
+      summary: Create an unpaid order intent
+      description: Requires a same-origin request. Provide exactly one of listingId or bidId. No payment is taken; the intent expires after 15 minutes.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                listingId: { type: string, format: uuid }
+                bidId: { type: string, format: uuid }
+                quantityKg: { type: number, exclusiveMinimum: 0 }
+                deliveryAddress: { type: string, maxLength: 500 }
+                notes: { type: string, maxLength: 1000 }
+      responses:
+        '201': { description: Unpaid order intent created. }
+        '409': { description: Listing, accepted bid, stock, or demand threshold conflict. }
+  /api/market/orders/{id}/cancel:
+    post:
+      summary: Cancel an unpaid order intent
+      description: Requires a same-origin request. Only unexpired awaiting_payment intents can be cancelled.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Order intent cancelled. }
+        '409': { description: Intent is not cancellable. }
+  /api/market/orders/{id}/reviews:
+    post:
+      summary: Review a delivered order
+      description: Requires a same-origin request and a delivered order owned by the buyer.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: { type: integer, minimum: 1, maximum: 5 }
+                comment: { type: string, maxLength: 2000 }
+      responses:
+        '201': { description: Review recorded. }
+        '409': { description: Order is not delivered or has already been reviewed. }
+  /api/logistics/deliveries:
+    get:
+      summary: List delivery progress for the current buyer's orders
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Buyer-owned delivery records and tracking events. }
+  /api/inventory/warehouses:
+    get:
+      summary: Search verified storage facilities with current-day available capacity
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Available verified facilities. }
+  /api/inventory/bookings:
+    get:
+      summary: List the current buyer's storage requests and bookings
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Buyer-owned storage records. }
+    post:
+      summary: Request storage capacity
+      description: Requires a same-origin request. Capacity is rechecked for the requested dates; requests remain subject to facility confirmation.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [warehouseId, quantityKg, fromDate, toDate]
+              properties:
+                warehouseId: { type: string, format: uuid }
+                quantityKg: { type: number, exclusiveMinimum: 0 }
+                fromDate: { type: string, format: date }
+                toDate: { type: string, format: date }
+      responses:
+        '201': { description: Storage request recorded with requested status. }
+        '409': { description: Facility capacity unavailable for requested dates. }
+  /api/inventory/bookings/{id}/cancel:
+    post:
+      summary: Cancel a pending storage request
+      description: Requires a same-origin request. Allocated/confirmed bookings cannot be cancelled by this endpoint.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Request cancelled. }
+        '409': { description: Booking is not cancellable. }
+  /api/inventory/stock-movements:
+    get:
+      summary: List stock movements for the current buyer's bookings
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Buyer-visible stock movement records. }
+  /api/governance/demand-thresholds:
+    get:
+      summary: List effective crop/region demand thresholds
+      description: Threshold records are limits, not predictive analytics.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Effective threshold records. }
+  /api/governance/disputes:
+    get:
+      summary: List disputes raised by the current buyer
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Buyer-owned order disputes. }
+    post:
+      summary: Raise a dispute for an owned order
+      description: Requires a same-origin request. The order must belong to the authenticated buyer.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, disputeType, description]
+              properties:
+                orderId: { type: string, format: uuid }
+                disputeType: { type: string, enum: [quality, quantity, delivery, payment, other] }
+                description: { type: string, minLength: 10, maxLength: 2000 }
+      responses:
+        '201': { description: Dispute created with open status. }
+        '409': { description: Order not owned or no longer available. }
+  /api/payment/transactions:
+    get:
+      summary: List provider transaction and receipt records visible to the current buyer
+      description: Does not initiate a payment; receipt numbers are included only when provider records exist.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Buyer-visible transaction records. }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: agri_session
+      description: Production uses the __Host-agri_session cookie name.
+    bearerSession:
+      type: http
+      scheme: bearer
+      description: Opaque Go-managed session token; the browser uses the HttpOnly cookie.
+  schemas:
+    LandPlot:
+      type: object
+      required: [id, ownerId, regionId, title, parcelReference, deedReference, locationAddress, extent, extentUnit, soilType, irrigationSource, ownershipStatus, suitabilityStatus, verificationStatus, availability]
+      properties:
+        id: { type: string, format: uuid }
+        ownerId: { type: string, format: uuid }
+        regionId: { type: string, format: uuid }
+        regionName: { type: string }
+        title: { type: string }
+        parcelReference: { type: string }
+        deedReference: { type: string }
+        locationAddress: { type: string }
+        extent: { type: number }
+        extentUnit: { type: string, enum: [acres, hectares, perches] }
+        soilType: { type: string }
+        irrigationSource: { type: string }
+        ownershipStatus: { type: string, enum: [pending, verified, rejected] }
+        suitabilityStatus: { type: string, enum: [pending, approved, restricted, rejected] }
+        verificationStatus: { type: string, enum: [pending, partially_verified, verified, rejected] }
+        availability: { type: boolean }
+        leaseRateLkr: { type: number }
+        minLeaseMonths: { type: integer }
+        maxLeaseMonths: { type: integer }
+    CreatePlotRequest:
+      type: object
+      required: [regionId, title, parcelReference, deedReference, locationAddress, extent, extentUnit, soilType, irrigationSource]
+      properties:
+        regionId: { type: string, format: uuid }
+        title: { type: string, minLength: 3, maxLength: 120 }
+        parcelReference: { type: string, minLength: 3, maxLength: 64 }
+        deedReference: { type: string, minLength: 3, maxLength: 80 }
+        locationAddress: { type: string, minLength: 3, maxLength: 200 }
+        extent: { type: number, exclusiveMinimum: 0 }
+        extentUnit: { type: string, enum: [acres, hectares, perches] }
+        soilType: { type: string, enum: [clay, loamy, sandy_loam, alluvial, peaty, reddish_brown_earth] }
+        irrigationSource: { type: string, enum: [rainfed, canal, well, drip, reservoir] }
+        latitude: { type: [number, 'null'], minimum: -90, maximum: 90 }
+        longitude: { type: [number, 'null'], minimum: -180, maximum: 180 }
+        description: { type: string, maxLength: 1000 }
+        leaseRateLkr: { type: number, minimum: 0 }
+        minLeaseMonths: { type: integer, minimum: 1, maximum: 120 }
+        maxLeaseMonths: { type: integer, minimum: 1, maximum: 120 }
+    CreateAgreementRequest:
+      type: object
+      required: [landId, agreementType, requestedExtent, leaseMonths, startDate, proposedCrop]
+      properties:
+        landId: { type: string, format: uuid }
+        agreementType: { type: string, enum: [fixed_lease, profit_share, hybrid] }
+        requestedExtent: { type: number, exclusiveMinimum: 0 }
+        leaseMonths: { type: integer, minimum: 1, maximum: 120 }
+        startDate: { type: string, format: date }
+        proposedCrop: { type: string, minLength: 2, maxLength: 80 }
+        description: { type: string, maxLength: 1000 }
+        profitSharePercentage: { type: number, minimum: 0, maximum: 100 }
+        fixedAmountLkr: { type: number, minimum: 0 }
+    CultivationPlanRequest:
+      type: object
+      required: [title, season, selectedCropName, selectedVariety, plantingStartDate, plantingEndDate, cultivableExtent]
+      properties:
+        landId: { type: string, format: uuid }
+        agreementId: { type: string }
+        title: { type: string, minLength: 3, maxLength: 120 }
+        season: { type: string, enum: [Maha, Yala, Inter-Season, All-Year] }
+        cropProfileId: { type: string }
+        selectedCropName: { type: string, minLength: 2, maxLength: 80 }
+        selectedVariety: { type: string, minLength: 2, maxLength: 80 }
+        plantingStartDate: { type: string, format: date }
+        plantingEndDate: { type: string, format: date }
+        cultivableExtent: { type: number, exclusiveMinimum: 0 }
+        irrigationPlan: { type: string, maxLength: 600 }
+        fertilizerPlan: { type: string, maxLength: 600 }
+        farmerNotes: { type: string, maxLength: 1000 }
+        submitForReview: { type: boolean }
+    CropRecommendation:
+      type: object
+      required: [cropProfileId, cropName, recommendedVarieties, score, standardDaysToHarvest, expectedYieldKg, waterRequirement, rationale]
+      properties:
+        cropProfileId: { type: string, format: uuid }
+        cropName: { type: string }
+        recommendedVarieties: { type: array, items: { type: string } }
+        score: { type: number }
+        standardDaysToHarvest: { type: integer }
+        expectedYieldKg: { type: number }
+        waterRequirement: { type: string }
+        rationale: { type: string }
+    CroplandWorkspaceSnapshot:
+      type: object
+      required: [regions, cropProfiles, plots, marketPlots, agreements, plans, crops, alerts]
+      properties:
+        regions: { type: array, items: { type: object } }
+        cropProfiles: { type: array, items: { type: object } }
+        plots: { type: array, items: { $ref: '#/components/schemas/LandPlot' } }
+        marketPlots: { type: array, items: { $ref: '#/components/schemas/LandPlot' } }
+        agreements: { type: array, items: { type: object } }
+        plans: { type: array, items: { type: object } }
+        crops: { type: array, items: { type: object } }
+        alerts: { type: array, items: { type: object } }

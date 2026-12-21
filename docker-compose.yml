@@ -1,0 +1,80 @@
+# AgriTech Local Development Docker Compose
+#
+# Optional workflow alongside direct `go run ./cmd/api` + `npm run dev`.
+# Never commit `.env` or `frontend/.env.local`. Never connect local disposable
+# migration tests to the shared Supabase database.
+
+services:
+  # Isolated local PostgreSQL 17 + PostGIS for safely testing migrations (014+) and RLS locally
+  db:
+    image: postgis/postgis:17-3.5-alpine
+    container_name: agritech-local-postgis
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${LOCAL_PG_USER:-postgres}
+      POSTGRES_PASSWORD: ${LOCAL_PG_PASSWORD:-agritech_local_dev}
+      POSTGRES_DB: ${LOCAL_PG_DB:-agritech_local}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - agritech_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - agritech_net
+
+  # Go 1.26 modular monolith API server
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: agritech-backend
+    restart: unless-stopped
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+      API_HOST: 0.0.0.0
+      API_PORT: 8080
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - agritech_net
+
+  # Next.js 16 standalone frontend server (proxies /api/* to Go backend over Docker network)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_FIREBASE_API_KEY: ${NEXT_PUBLIC_FIREBASE_API_KEY:-}
+        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:-}
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${NEXT_PUBLIC_FIREBASE_PROJECT_ID:-}
+        NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET:-}
+        NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:-}
+        NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:-}
+    container_name: agritech-frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_API_ORIGIN: http://backend:8080
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - agritech_net
+
+volumes:
+  agritech_pgdata:
+
+networks:
+  agritech_net:
+    driver: bridge

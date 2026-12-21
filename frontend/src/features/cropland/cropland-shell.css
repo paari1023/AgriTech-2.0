@@ -1,0 +1,909 @@
+/*
+ * Farmer & Landowner Crop & Land Management Workspace
+ * Aligns with AgriTech brand tokens (warm ivory, deep forest green,
+ * fresh lime/sage accents, Fraunces editorial headings, crisp white cards).
+ */
+
+.cropland-shell {
+  --cl-bg: #faf6ec;
+  --cl-sidebar-bg: #fbf8ef;
+  --cl-card: #ffffff;
+  --cl-forest: #0f4021;
+  --cl-forest-hover: #17532d;
+  --cl-sage-bg: #edf5e7;
+  --cl-sage-active: #e4f0d8;
+  --cl-sage-border: rgb(76 140 58 / 28%);
+  --cl-amber-bg: #fef7e2;
+  --cl-amber-border: rgb(233 185 73 / 55%);
+  --cl-amber-text: #8c5a13;
+  --cl-blue-bg: #e9f2f8;
+  --cl-blue-text: #1c5377;
+  --cl-rose-bg: #fceae3;
+  --cl-rose-text: #8d3e24;
+  --cl-line: rgb(15 64 33 / 10%);
+  --cl-line-strong: rgb(15 64 33 / 18%);
+  --cl-ink: #17231a;
+  --cl-muted: #5d6658;
+  min-height: 100svh;
+  background:
+    radial-gradient(circle at 82% 8%, rgb(243 231 196 / 45%), transparent 34%), var(--cl-bg);
+  color: var(--cl-ink);
+  font-family: var(--font-inter), Inter, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.cropland-shell *,
+.cropland-shell *::before,
+.cropland-shell *::after {
+  box-sizing: border-box;
+}
+
+.cropland-shell h1,
+.cropland-shell h2 {
+  margin: 0;
+  font-family: var(--font-editorial), Fraunces, Georgia, serif;
+  color: var(--cl-forest);
+}
+
+.cropland-shell h1 {
+  font-size: clamp(28px, 3vw, 38px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.cropland-shell h2 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.cropland-shell h3 {
+  margin: 0;
+  font-family: var(--font-inter), Inter, sans-serif;
+  font-weight: 700;
+  color: var(--cl-ink);
+}
+
+.cropland-shell p {
+  margin: 0;
+}
+
+/* ---------- Sidebar ---------- */
+.cropland-sidebar {
+  position: fixed;
+  z-index: 40;
+  inset: 0 auto 0 0;
+  display: flex;
+  width: 274px;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 20px 18px 20px;
+  border-right: 1px solid var(--cl-line);
+  background: var(--cl-sidebar-bg);
+}
+
+.cropland-sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 4px;
+}
+
+.cropland-brand {
+  display: inline-flex;
+  align-items: center;
+}
+
+.cropland-brand .brand-logo-image {
+  width: 132px;
+}
+
+.cropland-sidebar-close {
+  display: none;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--cl-line-strong);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--cl-forest);
+}
+
+.cropland-user-card {
+  margin-top: 18px;
+  padding: 15px;
+  border: 1px solid var(--cl-line);
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgb(15 64 33 / 4%);
+}
+
+.cropland-user-top {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.cropland-avatar {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 999px;
+  background: #d8e9b6;
+  color: var(--cl-forest);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.cropland-avatar-sm {
+  width: 32px;
+  height: 32px;
+  font-size: 11px;
+}
+
+.cropland-user-meta {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.cropland-user-meta strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--cl-ink);
+}
+
+.cropland-user-meta small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--cl-muted);
+}
+
+.cropland-switcher {
+  position: relative;
+  margin-top: 14px;
+}
+
+.cropland-switcher-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--cl-muted);
+}
+
+.cropland-switcher-btn {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 7px;
+  padding: 8px 14px;
+  border: 1px solid var(--cl-line-strong);
+  border-radius: 999px;
+  background: #fffdf8;
+  color: var(--cl-ink);
+  text-align: left;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.cropland-switcher-btn:hover {
+  border-color: var(--cl-forest);
+  background: #f5f9ef;
+}
+
+.cropland-switcher-text {
+  display: grid;
+  line-height: 1.2;
+}
+
+.cropland-switcher-text small {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cl-muted);
+}
+
+.cropland-switcher-text strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cl-forest);
+}
+
+.cropland-switcher-menu {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--cl-line-strong);
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 18px 40px rgb(15 64 33 / 14%);
+}
+
+.cropland-switcher-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--cl-ink);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cropland-switcher-option:hover,
+.cropland-switcher-option.selected {
+  background: var(--cl-sage-active);
+  color: var(--cl-forest);
+}
+
+.cropland-verified-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e6f3e3;
+  color: #1f5c2d;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.cropland-dual-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cl-line);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--cl-ink);
+}
+
+/* Toggle Switch */
+.cl-switch {
+  position: relative;
+  display: inline-flex;
+  width: 38px;
+  height: 22px;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: #d7dcd3;
+  transition: background 180ms ease;
+}
+
+.cl-switch[aria-checked='true'] {
+  background: #2f7d32;
+}
+
+.cl-switch:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cl-switch-thumb {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+  transform: translateX(0);
+  transition: transform 180ms ease;
+}
+
+.cl-switch[aria-checked='true'] .cl-switch-thumb {
+  transform: translateX(16px);
+}
+
+.cropland-nav-label {
+  margin: 20px 8px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--cl-muted);
+}
+
+.cropland-nav {
+  display: grid;
+  gap: 4px;
+}
+
+.cropland-nav-btn {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #2f3b31;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+
+.cropland-nav-btn:hover {
+  background: rgb(216 233 182 / 34%);
+  color: var(--cl-forest);
+}
+
+.cropland-nav-btn.active {
+  background: var(--cl-sage-active);
+  color: var(--cl-forest);
+  font-weight: 600;
+}
+
+.cropland-nav-btn svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+}
+
+/* ---------- Topbar ---------- */
+.cropland-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-left: 274px;
+  padding: 12px 32px;
+  border-bottom: 1px solid var(--cl-line);
+  background: rgb(250 246 236 / 90%);
+  backdrop-filter: blur(10px);
+}
+
+.cropland-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cropland-menu-btn {
+  display: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid var(--cl-line-strong);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--cl-forest);
+}
+
+.cropland-workspace-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cl-ink);
+}
+
+.cropland-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #4caf50;
+}
+
+.cropland-status-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #e6f3e3;
+  color: #1f5c2d;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.cropland-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cropland-bell-wrap {
+  position: relative;
+}
+
+.cropland-bell-btn {
+  position: relative;
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid var(--cl-line-strong);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--cl-ink);
+}
+
+.cropland-bell-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  display: grid;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  place-items: center;
+  border-radius: 999px;
+  background: #4e9a27;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.cropland-notif-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 310px;
+  padding: 14px;
+  border: 1px solid var(--cl-line-strong);
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 18px 40px rgb(15 64 33 / 15%);
+}
+
+.cropland-topbar-user {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.cropland-logout-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border: 1px solid var(--cl-line-strong);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--cl-ink);
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
+}
+
+.cropland-logout-btn:hover {
+  border-color: var(--cl-forest);
+  background: #f4f8ee;
+}
+
+/* ---------- Main Workspace ---------- */
+.cropland-main-wrap {
+  display: flex;
+  min-height: calc(100svh - 63px);
+  flex-direction: column;
+  margin-left: 274px;
+}
+
+.cropland-main {
+  flex: 1;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 32px 40px;
+}
+
+.cropland-footer {
+  padding: 16px 32px 24px;
+  border-top: 1px solid var(--cl-line);
+  text-align: center;
+  font-size: 12px;
+  color: var(--cl-muted);
+}
+
+/* ---------- Shared Page Pieces ---------- */
+.cl-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.cl-page-subtitle {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--cl-muted);
+}
+
+.cl-region-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 1px solid var(--cl-line);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--cl-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgb(15 64 33 / 4%);
+}
+
+.cl-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border: 1px solid var(--cl-forest);
+  border-radius: 999px;
+  background: var(--cl-forest);
+  color: #fbf8ef;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background 150ms ease;
+}
+
+.cl-btn-primary:hover:not(:disabled) {
+  background: var(--cl-forest-hover);
+}
+
+.cl-btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cl-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border: 1px solid var(--cl-line-strong);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--cl-forest);
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
+}
+
+.cl-btn-outline:hover:not(:disabled) {
+  border-color: var(--cl-forest);
+  background: #f5f9ef;
+}
+
+.cl-btn-outline:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cl-hero-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px 24px;
+  border: 1px solid var(--cl-sage-border);
+  border-radius: 18px;
+  background: linear-gradient(135deg, #eef6ea 0%, #e7f2e3 100%);
+}
+
+.cl-hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #216131;
+}
+
+.cl-hero-title {
+  margin-top: 6px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--cl-ink);
+}
+
+.cl-hero-meta {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--cl-muted);
+}
+
+.cl-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.cl-kpi-card {
+  padding: 18px 20px;
+  border: 1px solid var(--cl-line);
+  border-radius: 16px;
+  background: var(--cl-card);
+  box-shadow: 0 4px 16px rgb(15 64 33 / 3%);
+}
+
+.cl-kpi-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cl-muted);
+}
+
+.cl-kpi-value {
+  margin-top: 6px;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--cl-ink);
+}
+
+.cl-kpi-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--cl-muted);
+}
+
+.cl-card {
+  padding: 22px 24px;
+  border: 1px solid var(--cl-line);
+  border-radius: 18px;
+  background: var(--cl-card);
+  box-shadow: 0 4px 18px rgb(15 64 33 / 3%);
+}
+
+.cl-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 14px;
+}
+
+.cl-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13.5px;
+}
+
+.cl-table th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--cl-line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cl-muted);
+  white-space: nowrap;
+}
+
+.cl-table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid rgb(15 64 33 / 6%);
+  vertical-align: middle;
+}
+
+.cl-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.cl-table tbody tr.cl-clickable-row {
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.cl-table tbody tr.cl-clickable-row:hover {
+  background: #fafcf7;
+}
+
+.cl-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cl-badge-green {
+  background: #e6f3e3;
+  color: #1f5c2d;
+}
+
+.cl-badge-amber {
+  background: var(--cl-amber-bg);
+  color: var(--cl-amber-text);
+}
+
+.cl-badge-blue {
+  background: var(--cl-blue-bg);
+  color: var(--cl-blue-text);
+}
+
+.cl-badge-rose {
+  background: var(--cl-rose-bg);
+  color: var(--cl-rose-text);
+}
+
+.cl-badge-neutral {
+  background: #f0efe9;
+  color: #52594e;
+}
+
+.cl-progress-track {
+  height: 8px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #eae4d6;
+}
+
+.cl-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #1b5e2e;
+  transition: width 300ms ease;
+}
+
+.cl-alert-box {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 14px;
+  border: 1px solid var(--cl-amber-border);
+  border-radius: 12px;
+  background: var(--cl-amber-bg);
+  color: var(--cl-amber-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cl-dropzone {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  padding: 28px 18px;
+  border: 1.5px dashed rgb(15 64 33 / 24%);
+  border-radius: 16px;
+  background: #f8f5ec;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.cl-dropzone:hover,
+.cl-dropzone.dragging {
+  border-color: var(--cl-forest);
+  background: #eef5e9;
+}
+
+.cl-input,
+.cl-select,
+.cl-textarea {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--cl-line-strong);
+  border-radius: 11px;
+  background: #fffdf8;
+  color: var(--cl-ink);
+  font-size: 13.5px;
+}
+
+.cl-input:focus,
+.cl-select:focus,
+.cl-textarea:focus {
+  outline: 2px solid #71ac1a;
+  outline-offset: 1px;
+  border-color: var(--cl-forest);
+}
+
+.cl-scrim {
+  display: none;
+  position: fixed;
+  z-index: 35;
+  inset: 0;
+  background: rgb(9 59 24 / 36%);
+}
+
+@media (max-width: 1024px) {
+  .cl-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .cropland-sidebar {
+    width: min(300px, 86vw);
+    transform: translateX(-102%);
+    transition: transform 200ms ease;
+    box-shadow: 0 22px 44px rgb(0 0 0 / 22%);
+  }
+
+  .cropland-sidebar.open {
+    transform: translateX(0);
+  }
+
+  .cropland-sidebar-close,
+  .cropland-menu-btn {
+    display: grid;
+  }
+
+  .cl-scrim.open {
+    display: block;
+  }
+
+  .cropland-topbar,
+  .cropland-main-wrap {
+    margin-left: 0;
+  }
+
+  .cropland-topbar {
+    height: 64px;
+    padding-inline: 14px;
+  }
+
+  .cropland-topbar-user {
+    display: none;
+  }
+
+  .cropland-main {
+    min-width: 0;
+    padding: 20px 16px 36px;
+    overflow-x: clip;
+  }
+
+  .cl-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}

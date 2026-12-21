@@ -1,0 +1,83 @@
+name: PR Validation
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - edited
+      - synchronize
+      - reopened
+    branches:
+      - main
+      - dev
+      - develop
+
+permissions:
+  pull-requests: read
+
+jobs:
+  branch-name:
+    name: Branch Naming Convention
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate PR source branch name
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          echo "Checking branch '$HEAD_REF' -> '$BASE_REF'"
+          if [[ "$BASE_REF" == "main" && ( "$HEAD_REF" == "dev" || "$HEAD_REF" == "develop" ) ]]; then
+            echo "Release promotion branch '$HEAD_REF' -> '$BASE_REF' is allowed."
+            exit 0
+          fi
+          if [[ "$HEAD_REF" =~ ^(feature|fix|refactor|docs|test|chore|ci|build)/AGR-[0-9]+-[a-z0-9-]+$ ]]; then
+            echo "Branch name '$HEAD_REF' matches convention."
+            exit 0
+          fi
+          echo "::error::Invalid branch name '$HEAD_REF'. Expected <type>/AGR-<ticket>-<lowercase-slug> (e.g. feature/AGR-101-market-listings)."
+          exit 1
+
+  conventional-pr-title:
+    name: Conventional Commit PR Title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            refactor
+            docs
+            test
+            style
+            perf
+            chore
+            ci
+            build
+            revert
+          scopes: |
+            identity
+            auth
+            super-admin
+            cropland
+            market
+            logistics
+            inventory
+            governance
+            payment
+            ui
+            api
+            db
+            docker
+            ci
+            docs
+            deps
+            repo
+            shared
+          requireScope: true
+          subjectPattern: ^(?![A-Z]).+$
+          subjectPatternError: |
+            The PR title subject "{subject}" must start with a lowercase letter.
+            Example: feat(market): add product listing filters [AGR-101]

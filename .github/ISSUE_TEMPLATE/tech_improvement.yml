@@ -1,0 +1,28 @@
+name: Technical Improvement / Refactor
+description: Propose architectural cleanup, DevOps improvement, testing, or technical debt reduction
+title: "refactor(<scope>): "
+labels: ["tech-debt"]
+body:
+  - type: input
+    id: jira
+    attributes:
+      label: Related Jira Issue
+      placeholder: AGR-103
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Why This Improvement Is Needed
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Affected Files / Modules & Risk Assessment
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Safe Verification Plan
+    validations:
+      required: true

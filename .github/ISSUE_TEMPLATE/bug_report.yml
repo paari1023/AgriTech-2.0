@@ -1,0 +1,59 @@
+name: Bug Report
+description: Report a confirmed bug in AgriTech (link corresponding Jira AGR ticket if tracked in a sprint)
+title: "fix(<scope>): "
+labels: ["bug"]
+body:
+  - type: input
+    id: jira
+    attributes:
+      label: Related Jira Issue (optional)
+      placeholder: AGR-101
+  - type: dropdown
+    id: module
+    attributes:
+      label: Affected Module
+      options:
+        - identity / super-admin
+        - cropland
+        - market
+        - logistics
+        - inventory
+        - governance
+        - payment
+        - shared / infra
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - Critical (P0)
+        - High (P1)
+        - Medium (P2)
+        - Low (P3)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+      description: Clear summary of what is broken and the expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Log in as role '...'
+        2. Navigate to '...'
+        3. Click '...'
+        4. Observe error '...'
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs / Screenshots / Request ID
+      description: Include requestId or screenshots (NEVER paste .env files, tokens, or passwords).

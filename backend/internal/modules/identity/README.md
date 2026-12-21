@@ -1,0 +1,5 @@
+# Identity module
+
+Identity owns Go-managed password authentication, Firebase phone-verification challenges, sessions, profile/role/permission retrieval, and shared authentication/authorization middleware. Its stable application ports are in `application/ports`; the inbound adapter exposes `Authenticate`, `RequireRole`, `RequirePermission`, `RequireOwnership`, and `CurrentPrincipal`.
+
+Firebase is used only to verify OTP during registration and password recovery. The Go service stores Argon2id hashes and SHA-256 session-token digests through restricted database functions. Registration roles and the initial eight-hour session are created atomically; password recovery increments the auth version and revokes sessions transactionally. Supabase Auth accounts are retained and never implicitly linked. The identity repository accesses only identity-owned tables. Database access requires the approved runtime migration and a non-superuser connection. No privileged roles are publicly self-assignable.

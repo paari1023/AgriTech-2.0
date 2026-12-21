@@ -1,0 +1,53 @@
+# AgriTech Module Ownership (GitHub CODEOWNERS)
+#
+# Last matching pattern takes precedence in GitHub CODEOWNERS.
+# Reminder: Enable "Require review from Code Owners" in GitHub Settings ->
+# Rulesets / Branch Protection for both `main` and `dev` to enforce approvals.
+
+# Default fallback owner & Shared Infrastructure (Tech Lead)
+*                                                                           @paari1023
+/.github/                                                                   @paari1023
+/AGENTS.md                                                                  @paari1023
+/CONTRIBUTING.md                                                            @paari1023
+/backend/internal/shared/                                                   @paari1023
+/backend/internal/database/                                                 @paari1023
+/database/migrations/                                                       @paari1023
+/frontend/src/components/ui/                                                @paari1023
+/frontend/src/lib/                                                          @paari1023
+
+# @paari1023 — Transport & Logistics, Login / Core Auth & Visitor View
+/backend/internal/modules/logistics/                                        @paari1023
+/backend/internal/modules/identity/                                         @paari1023
+/frontend/src/features/logistics/                                           @paari1023
+/frontend/src/features/identity/                                            @paari1023
+/frontend/src/components/landing/                                           @paari1023
+/frontend/src/app/page.tsx                                                  @paari1023
+/frontend/src/app/login/                                                    @paari1023
+/frontend/src/app/register/                                                 @paari1023
+
+# @gnanaweerakmk — Super Admin, Governance & Shared Payments
+/backend/internal/modules/identity/adapters/inbound/http/super_admin_*      @gnanaweerakmk
+/backend/internal/modules/identity/adapters/outbound/postgres/super_admin_* @gnanaweerakmk
+/backend/internal/modules/identity/application/super_admin_service.go       @gnanaweerakmk
+/backend/internal/modules/identity/domain/super_admin.go                    @gnanaweerakmk
+/backend/internal/modules/governance/                                       @gnanaweerakmk
+/backend/internal/modules/payment/                                          @gnanaweerakmk
+/frontend/src/features/super-admin/                                         @gnanaweerakmk
+/frontend/src/features/governance/                                          @gnanaweerakmk
+/frontend/src/features/payment/                                             @gnanaweerakmk
+/frontend/src/app/super-admin/                                              @gnanaweerakmk
+/frontend/src/app/invite/                                                   @gnanaweerakmk
+
+# @Jayathilake24 — Storage & Inventory
+/backend/internal/modules/inventory/                                        @Jayathilake24
+/frontend/src/features/inventory/                                           @Jayathilake24
+
+# @KishaSystems — Crop & Land Management (Farmer & Landowner)
+/backend/internal/modules/cropland/                                         @KishaSystems
+/frontend/src/features/cropland/                                            @KishaSystems
+
+# @maneeshabandara98 — Buyers & Sellers / Marketplace
+/backend/internal/modules/market/                                           @maneeshabandara98
+/frontend/src/features/market/                                              @maneeshabandara98
+/frontend/src/components/marketplace/                                       @maneeshabandara98
+/frontend/src/app/marketplace/                                              @maneeshabandara98

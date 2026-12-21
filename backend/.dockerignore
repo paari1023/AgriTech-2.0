@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+*.crt
+*.pem
+*.key
+*.exe
+*.test
+coverage.out
+tmp/
+dist/
