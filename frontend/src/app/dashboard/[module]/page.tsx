@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
-import { CroplandWorkspace } from '@/features/cropland/components/cropland-workspace';
+import { CroplandWorkspacePlaceholder } from '@/features/cropland/components/workspace-placeholder';
 import { GovernanceWorkspacePlaceholder } from '@/features/governance/components/workspace-placeholder';
 import { IdentityWorkspacePlaceholder } from '@/features/identity/components/workspace-placeholder';
 import { InventoryWorkspacePlaceholder } from '@/features/inventory/components/workspace-placeholder';
@@ -16,7 +16,7 @@ type DashboardModulePageProps = {
 
 const modulePages: Record<DashboardModule, ReactNode> = {
   identity: <IdentityWorkspacePlaceholder />,
-  cropland: <CroplandWorkspace />,
+  cropland: <CroplandWorkspacePlaceholder />,
   market: <MarketWorkspacePlaceholder />,
   logistics: <LogisticsWorkspacePlaceholder />,
   inventory: <InventoryWorkspacePlaceholder />,
