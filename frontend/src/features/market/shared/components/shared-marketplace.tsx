@@ -105,14 +105,7 @@ function SharedMarketplaceContent({
   const detailAbortRef = useRef<AbortController | null>(null);
   const queryClient = useQueryClient();
   const listingsQuery = useQuery({
-    queryKey: [
-      'market',
-      'listings',
-      debouncedText,
-      category,
-      availability,
-      sort,
-    ],
+    queryKey: ['market', 'listings', debouncedText, category, availability, sort],
     queryFn: ({ signal }) => {
       const params = new URLSearchParams({
         q: debouncedText.query,

@@ -35,7 +35,10 @@ export function formatShortDate(iso: string | Date | null | undefined): string {
   });
 }
 
-export function getErrorMessage(problem: unknown, fallback = 'Something went wrong. Please try again.'): string {
+export function getErrorMessage(
+  problem: unknown,
+  fallback = 'Something went wrong. Please try again.',
+): string {
   if (problem instanceof ApiError) return problem.message;
   if (problem instanceof Error && problem.message) return problem.message;
   return fallback;

@@ -16,12 +16,7 @@ import {
   Warehouse,
   X,
 } from 'lucide-react';
-import {
-  useEffect,
-  useMemo,
-  useState,
-  type FormEvent,
-} from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, isAbortError } from '@/lib/api';
 import { EnsureQueryProvider } from '@/lib/query-client';
@@ -192,9 +187,11 @@ function BuyerWorkspaceContent({
         if (disputeRes.status === 'fulfilled') result.disputes = disputeRes.value.items ?? [];
         else if (!isAbortError(disputeRes.reason))
           result.partialErrors.push(`Disputes: ${errorMessage(disputeRes.reason)}`);
-        if ([orderRes, deliveryRes, disputeRes].some(
-          (entry) => entry.status === 'rejected' && isAbortError(entry.reason),
-        )) {
+        if (
+          [orderRes, deliveryRes, disputeRes].some(
+            (entry) => entry.status === 'rejected' && isAbortError(entry.reason),
+          )
+        ) {
           throw new DOMException('The request was cancelled.', 'AbortError');
         }
       } else if (page === 'storage') {
@@ -211,9 +208,11 @@ function BuyerWorkspaceContent({
         if (priceRes.status === 'fulfilled') result.priceHistory = priceRes.value.items ?? [];
         else if (!isAbortError(priceRes.reason))
           result.partialErrors.push(`Price history: ${errorMessage(priceRes.reason)}`);
-        if ([thresholdRes, priceRes].some(
-          (entry) => entry.status === 'rejected' && isAbortError(entry.reason),
-        )) {
+        if (
+          [thresholdRes, priceRes].some(
+            (entry) => entry.status === 'rejected' && isAbortError(entry.reason),
+          )
+        ) {
           throw new DOMException('The request was cancelled.', 'AbortError');
         }
       } else if (page === 'stored-goods') {
@@ -227,13 +226,18 @@ function BuyerWorkspaceContent({
         if (movementRes.status === 'fulfilled') result.movements = movementRes.value.items ?? [];
         else if (!isAbortError(movementRes.reason))
           result.partialErrors.push(`Stock movements: ${errorMessage(movementRes.reason)}`);
-        if ([bookingRes, movementRes].some(
-          (entry) => entry.status === 'rejected' && isAbortError(entry.reason),
-        )) {
+        if (
+          [bookingRes, movementRes].some(
+            (entry) => entry.status === 'rejected' && isAbortError(entry.reason),
+          )
+        ) {
           throw new DOMException('The request was cancelled.', 'AbortError');
         }
       } else if (page === 'transactions') {
-        const response = await api.get<PageResult<Transaction>>('/api/payment/transactions', options);
+        const response = await api.get<PageResult<Transaction>>(
+          '/api/payment/transactions',
+          options,
+        );
         result.transactions = response.items ?? [];
       }
       return result;
@@ -253,7 +257,7 @@ function BuyerWorkspaceContent({
   const loading = page !== 'marketplace' && pageQuery.isPending;
   const pageError = pageQuery.error
     ? errorMessage(pageQuery.error)
-    : pageData?.partialErrors.join(' · ') ?? '';
+    : (pageData?.partialErrors.join(' · ') ?? '');
   const displayedError = error || pageError;
   const busyMutation = useMutation({
     mutationFn: (action: () => Promise<unknown>) => action(),

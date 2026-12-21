@@ -14,7 +14,7 @@ func TestSharedMarketplaceMigration008EnforcesLeastPrivilegeAndRLS(t *testing.T)
 		t.Fatal(err)
 	}
 	sql := normalizeMarketplaceSQL(string(raw))
-	
+
 	for _, required := range []string{
 		"alter table market.market_listings alter column harvest_id drop not null",
 		"market_listings_product_source_check",

@@ -265,12 +265,17 @@ function SellerWorkspaceContent({
           api.get<PageResult<SellerDelivery>>('/api/seller/deliveries', opts),
           api.get<PageResult<SellerTransaction>>('/api/seller/transactions', opts),
         ]);
-        if ([ordersRes, deliveriesRes, txRes].some((e) => e.status === 'rejected' && isAbortError(e.reason))) {
+        if (
+          [ordersRes, deliveriesRes, txRes].some(
+            (e) => e.status === 'rejected' && isAbortError(e.reason),
+          )
+        ) {
           throw new DOMException('The request was cancelled.', 'AbortError');
         }
         if (ordersRes.status === 'fulfilled') result.orders = ordersRes.value.items ?? [];
         else result.partialErrors.push(`Orders: ${errorMessage(ordersRes.reason)}`);
-        if (deliveriesRes.status === 'fulfilled') result.deliveries = deliveriesRes.value.items ?? [];
+        if (deliveriesRes.status === 'fulfilled')
+          result.deliveries = deliveriesRes.value.items ?? [];
         else result.partialErrors.push(`Deliveries: ${errorMessage(deliveriesRes.reason)}`);
         if (txRes.status === 'fulfilled') result.transactions = txRes.value.items ?? [];
         else result.partialErrors.push(`Payments: ${errorMessage(txRes.reason)}`);
@@ -430,7 +435,9 @@ function SellerWorkspaceContent({
     try {
       if (modal?.kind === 'product-form' && modal.listingId) {
         const listingId = modal.listingId;
-        await sellerMutation.mutateAsync(() => api.patch(`/api/seller/listings/${listingId}`, payload));
+        await sellerMutation.mutateAsync(() =>
+          api.patch(`/api/seller/listings/${listingId}`, payload),
+        );
         setToast(
           payload.status === 'published'
             ? 'Listing updated and live in the Marketplace.'

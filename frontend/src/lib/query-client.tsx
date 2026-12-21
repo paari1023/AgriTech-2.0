@@ -1,10 +1,6 @@
 'use client';
 
-import {
-  QueryClient,
-  QueryClientContext,
-  QueryClientProvider,
-} from '@tanstack/react-query';
+import { QueryClient, QueryClientContext, QueryClientProvider } from '@tanstack/react-query';
 import { useContext, useState, type ReactNode } from 'react';
 import { ApiError } from './api';
 

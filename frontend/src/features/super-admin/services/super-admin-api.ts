@@ -69,7 +69,9 @@ export const setRolePermissions = (roleCode: string, permissions: string[]) =>
 
 export const listInvitations = (status?: string, signal?: AbortSignal) => {
   const qs = status ? `?status=${encodeURIComponent(status)}` : '';
-  return api.get<{ invitations: AdminInvitation[] }>(`/api/super-admin/invitations${qs}`, { signal });
+  return api.get<{ invitations: AdminInvitation[] }>(`/api/super-admin/invitations${qs}`, {
+    signal,
+  });
 };
 
 export const createInvitation = (payload: {
@@ -190,7 +192,9 @@ export const submitAccessRequest = (payload: {
 
 export const listAccessRequests = (status?: string, signal?: AbortSignal) => {
   const qs = status ? `?status=${encodeURIComponent(status)}` : '';
-  return api.get<{ requests: AccessRequest[] }>(`/api/super-admin/access-requests${qs}`, { signal });
+  return api.get<{ requests: AccessRequest[] }>(`/api/super-admin/access-requests${qs}`, {
+    signal,
+  });
 };
 
 export const reviewAccessRequest = (
@@ -208,7 +212,10 @@ export const reviewAccessRequest = (
     payload,
   );
 
-export const listAuditLogs = (params: { actionType?: string; limit?: number } = {}, signal?: AbortSignal) => {
+export const listAuditLogs = (
+  params: { actionType?: string; limit?: number } = {},
+  signal?: AbortSignal,
+) => {
   const qs = new URLSearchParams();
   if (params.actionType) qs.set('actionType', params.actionType);
   if (params.limit) qs.set('limit', String(params.limit));

@@ -1,4 +1,4 @@
-﻿package logistics
+package logistics
 
 import (
 	"net/http"
