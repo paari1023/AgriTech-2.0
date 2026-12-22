@@ -13,10 +13,7 @@ type WarehouseProfileViewProps = {
   onUpdated: () => void;
 };
 
-export function WarehouseProfileView({
-  regionLabel,
-  onUpdated,
-}: WarehouseProfileViewProps) {
+export function WarehouseProfileView({ regionLabel, onUpdated }: WarehouseProfileViewProps) {
   const profileQuery = useWarehouseProfile();
   const updateProfileMutation = useUpdateWarehouseProfile();
   const profile = profileQuery.data?.profile;
