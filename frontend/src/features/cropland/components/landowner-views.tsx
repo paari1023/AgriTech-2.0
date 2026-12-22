@@ -35,11 +35,7 @@ import {
   SOIL_TYPE_LABELS,
 } from '../constants';
 import { agreementDecisionSchema, createPlotSchema, plotAvailabilitySchema } from '../schemas';
-import {
-  useDecideLeaseAgreement,
-  useRegisterLandPlot,
-  useSetPlotAvailability,
-} from '../api/hooks';
+import { useDecideLeaseAgreement, useRegisterLandPlot, useSetPlotAvailability } from '../api/hooks';
 
 export type LandownerPageId = 'overview' | 'plots' | 'leases' | 'transactions' | 'profile';
 

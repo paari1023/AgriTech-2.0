@@ -48,8 +48,7 @@ function CroplandWorkspaceContent() {
   const authQuery = useCurrentUser({ enabled: !dashboardSession });
   const workspaceQuery = useCroplandWorkspace();
   const snapshot = workspaceQuery.data ?? EMPTY_SNAPSHOT;
-  const loading =
-    workspaceQuery.isPending || (!dashboardSession && authQuery.isPending);
+  const loading = workspaceQuery.isPending || (!dashboardSession && authQuery.isPending);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -87,9 +86,11 @@ function CroplandWorkspaceContent() {
     await refetchWorkspace({ throwOnError: true });
   }, [refetchWorkspace]);
   const queryError = workspaceQuery.error ?? authQuery.error;
-  const displayedError = error || (queryError
-    ? getErrorMessage(queryError, 'Unable to load Crop & Land workspace records.')
-    : '');
+  const displayedError =
+    error ||
+    (queryError
+      ? getErrorMessage(queryError, 'Unable to load Crop & Land workspace records.')
+      : '');
 
   const verifiedPlotsCount = useMemo(
     () => snapshot.plots.filter((plot) => plot.verificationStatus === 'verified').length,

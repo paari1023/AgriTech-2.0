@@ -204,7 +204,10 @@ function CropLifecycleExtensionsContent({
       return;
     }
     try {
-      const saved = await recordInputMutation.mutateAsync({ cropId: crop.id, payload: parsed.data });
+      const saved = await recordInputMutation.mutateAsync({
+        cropId: crop.id,
+        payload: parsed.data,
+      });
       setProductName('');
       setInputNotes('');
       onNotice(

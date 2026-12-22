@@ -125,10 +125,9 @@ export const recordCropObservation = (cropId: string, payload: RecordObservation
   );
 
 export const listCropHarvests = (cropId: string, signal?: AbortSignal) =>
-  api.get<{ harvests: Harvest[] }>(
-    `/api/cropland/crops/${encodeURIComponent(cropId)}/harvests`,
-    { signal },
-  );
+  api.get<{ harvests: Harvest[] }>(`/api/cropland/crops/${encodeURIComponent(cropId)}/harvests`, {
+    signal,
+  });
 
 export const recordCropHarvest = (cropId: string, payload: RecordHarvestPayload) =>
   api.post<{ harvest: Harvest; crop: Crop }>(
@@ -137,10 +136,9 @@ export const recordCropHarvest = (cropId: string, payload: RecordHarvestPayload)
   );
 
 export const listCropTasks = (cropId: string, signal?: AbortSignal) =>
-  api.get<{ tasks: AgronomicTask[] }>(
-    `/api/cropland/crops/${encodeURIComponent(cropId)}/tasks`,
-    { signal },
-  );
+  api.get<{ tasks: AgronomicTask[] }>(`/api/cropland/crops/${encodeURIComponent(cropId)}/tasks`, {
+    signal,
+  });
 
 export const createCropTask = (cropId: string, payload: CreateTaskPayload) =>
   api.post<{ task: AgronomicTask }>(
