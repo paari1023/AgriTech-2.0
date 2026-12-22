@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Edit3, Plus, RefreshCw, Users } from 'lucide-react';
+import { Dropdown } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { useCreateUnit, useSectors, useUnits, useUpdateUnit } from '../api/hooks';
@@ -251,25 +252,22 @@ function UnitsContent() {
         </section>
       ) : null}
 
-      <div className="sa-panel" style={{ marginBottom: 16 }}>
+      <div className="sa-panel" style={{ marginBottom: 16, overflow: 'visible' }}>
         <div className="sa-toolbar" style={{ justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <label htmlFor="filter-unit-sector" className="sa-field-label">
               Filter by Sector:
             </label>
-            <select
+            <Dropdown
               id="filter-unit-sector"
-              className="sa-select"
               value={sectorFilter}
-              onChange={(e) => setSectorFilter(e.target.value)}
-            >
-              <option value="">All Sectors</option>
-              {sectors.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+              onChange={setSectorFilter}
+              aria-label="Filter by Sector"
+              options={[
+                { value: '', label: 'All Sectors' },
+                ...sectors.map((s) => ({ value: s.id, label: s.name })),
+              ]}
+            />
           </div>
           <span className="sa-help">{units.length} unit(s)</span>
         </div>

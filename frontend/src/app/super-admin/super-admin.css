@@ -5,7 +5,8 @@
  * Fraunces editorial headings, and Inter UI typography.
  */
 
-.sa-app {
+.sa-app,
+.sa-login-shell {
   --sa-sidebar-w: 256px;
   --sa-bg: #f8f5ec;
   --sa-surface: #fffdf8;
@@ -169,6 +170,16 @@
   background: var(--sa-surface-alt);
 }
 
+.sa-nav-link:active {
+  color: var(--sa-forest);
+  background: var(--sa-lime-soft);
+}
+
+.sa-nav-link:focus-visible {
+  outline: 2px solid var(--sa-lime);
+  outline-offset: -2px;
+}
+
 .sa-nav-link.active {
   color: var(--sa-forest);
   background: var(--sa-lime-soft);
@@ -208,6 +219,16 @@
 .sa-signout-btn:hover {
   border-color: var(--sa-forest);
   background: var(--sa-surface-alt);
+}
+
+.sa-signout-btn:active {
+  border-color: var(--sa-forest);
+  background: var(--sa-lime-soft);
+}
+
+.sa-signout-btn:focus-visible {
+  outline: 2px solid var(--sa-lime);
+  outline-offset: 2px;
 }
 
 /* ---------- Top Header ---------- */
@@ -382,15 +403,47 @@
   background: var(--sa-surface-alt);
 }
 
-.sa-btn-primary {
+.sa-btn:active:not(:disabled) {
   border-color: var(--sa-forest);
-  color: var(--white);
-  background: var(--sa-forest);
+  color: var(--sa-forest);
+  background: var(--sa-lime-soft);
 }
 
-.sa-btn-primary:hover:not(:disabled) {
+.sa-btn:focus-visible {
+  outline: 2px solid var(--sa-lime);
+  outline-offset: 2px;
+}
+
+.sa-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.sa-btn-primary,
+.sa-app a.sa-btn-primary {
+  border-color: var(--sa-forest);
+  color: #fff;
+  background: var(--sa-forest);
+  text-decoration: none;
+}
+
+.sa-btn-primary:hover:not(:disabled),
+.sa-app a.sa-btn-primary:hover {
   border-color: var(--sa-forest-hover);
+  color: #fff;
   background: var(--sa-forest-hover);
+}
+
+.sa-btn-primary:active:not(:disabled),
+.sa-app a.sa-btn-primary:active {
+  border-color: #072d12;
+  color: #fff;
+  background: #072d12;
+}
+
+.sa-btn-primary:focus-visible {
+  outline: 2px solid var(--sa-lime);
+  outline-offset: 2px;
 }
 
 .sa-btn-danger {
@@ -401,8 +454,14 @@
 
 .sa-btn-danger:hover:not(:disabled) {
   border-color: var(--sa-danger);
-  color: var(--white);
+  color: #fff;
   background: var(--sa-danger);
+}
+
+.sa-btn-danger:active:not(:disabled) {
+  border-color: #7d2c19;
+  color: #fff;
+  background: #7d2c19;
 }
 
 .sa-btn-sm {
@@ -487,6 +546,10 @@
   align-items: start;
 }
 
+.sa-grid-2 > .sa-panel + .sa-panel {
+  margin-top: 0;
+}
+
 .sa-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -521,7 +584,55 @@
 .sa-select:focus,
 .sa-textarea:focus {
   border-color: var(--sa-lime);
-  outline: 2px solid rgb(113 172 26 / 20%);
+  outline: 2px solid rgb(113 172 26 / 25%);
+}
+
+.sa-select {
+  cursor: pointer;
+  background: var(--sa-surface);
+  color: var(--sa-forest);
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.sa-select:hover:not(:disabled) {
+  border-color: var(--sa-forest);
+  background: var(--sa-surface-alt);
+}
+
+.sa-select option {
+  color: var(--sa-forest);
+  background: var(--sa-surface);
+}
+
+.sa-select option:hover,
+.sa-select option:checked {
+  color: var(--sa-forest);
+  background: #d8e9b6;
+}
+
+/* Override browser default blue autofill background with AgriTech light green */
+.sa-input:-webkit-autofill,
+.sa-input:-webkit-autofill:hover,
+.sa-input:-webkit-autofill:focus,
+.sa-textarea:-webkit-autofill,
+.sa-textarea:-webkit-autofill:hover,
+.sa-textarea:-webkit-autofill:focus,
+.sa-select:-webkit-autofill,
+.sa-select:-webkit-autofill:hover,
+.sa-select:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #edf5e1 inset;
+  -webkit-text-fill-color: #093b18;
+  caret-color: #093b18;
+  transition: background-color 9999s ease-out 0s;
+}
+
+.sa-input::selection,
+.sa-textarea::selection {
+  color: #093b18;
+  background: #d8e9b6;
 }
 
 .sa-table-wrap {
@@ -712,9 +823,26 @@
   cursor: pointer;
 }
 
+.sa-tab:hover:not(.active) {
+  border-color: var(--sa-forest);
+  color: var(--sa-forest);
+  background: var(--sa-surface-alt);
+}
+
+.sa-tab:active:not(.active) {
+  border-color: var(--sa-forest);
+  color: var(--sa-forest);
+  background: var(--sa-lime-soft);
+}
+
+.sa-tab:focus-visible {
+  outline: 2px solid var(--sa-lime);
+  outline-offset: 2px;
+}
+
 .sa-tab.active {
   border-color: var(--sa-forest);
-  color: var(--white);
+  color: #fff;
   background: var(--sa-forest);
 }
 
@@ -748,6 +876,16 @@
 .sa-section-tab:hover {
   color: var(--sa-forest);
   background: rgb(248 245 236 / 70%);
+}
+
+.sa-section-tab:active {
+  color: var(--sa-forest);
+  background: var(--sa-lime-soft);
+}
+
+.sa-section-tab:focus-visible {
+  outline: 2px solid var(--sa-lime);
+  outline-offset: -2px;
 }
 
 .sa-section-tab.active {

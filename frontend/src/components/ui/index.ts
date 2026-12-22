@@ -12,6 +12,7 @@ export {
   DialogTitle,
   DialogTrigger,
 } from './dialog';
+export { Dropdown, type DropdownOption, type DropdownProps } from './dropdown';
 export { EmptyState, type EmptyStateProps } from './empty-state';
 export { Input, type InputProps } from './input';
 export { Pagination, type PaginationProps } from './pagination';

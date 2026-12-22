@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
-import { ClipboardCheck, MailPlus, Users } from 'lucide-react';
+import { ClipboardCheck, MailPlus, RefreshCw, Users } from 'lucide-react';
 import { AccessRequestsView } from './access-requests-view';
 import { AdministratorsView } from './administrators-view';
 import { InvitationsView } from './invitations-view';
@@ -22,6 +22,7 @@ export function AdministratorsHubView() {
   const [inviteFormOpen, setInviteFormOpen] = useState(
     activeTab === 'invitations' && searchParams.get('new') === '1',
   );
+  const [refreshKey, setRefreshKey] = useState(0);
 
   function selectTab(nextTab: AdminTab, openInvite = false) {
     setInviteFormOpen(openInvite);
@@ -49,6 +50,14 @@ export function AdministratorsHubView() {
           </p>
         </div>
         <div className="sa-actions-row">
+          <button
+            type="button"
+            className="sa-btn"
+            onClick={() => setRefreshKey((prev) => prev + 1)}
+          >
+            <RefreshCw size={14} />
+            Refresh
+          </button>
           <button
             type="button"
             className="sa-btn sa-btn-primary"
@@ -101,15 +110,18 @@ export function AdministratorsHubView() {
         </button>
       </div>
 
-      {activeTab === 'directory' ? <AdministratorsView embedded /> : null}
+      {activeTab === 'directory' ? <AdministratorsView key={`dir-${refreshKey}`} embedded /> : null}
       {activeTab === 'invitations' ? (
         <InvitationsView
+          key={`inv-${refreshKey}`}
           embedded
           inviteFormOpen={inviteFormOpen}
           onInviteFormOpenChange={setInviteFormOpen}
         />
       ) : null}
-      {activeTab === 'access-requests' ? <AccessRequestsView embedded /> : null}
+      {activeTab === 'access-requests' ? (
+        <AccessRequestsView key={`req-${refreshKey}`} embedded />
+      ) : null}
     </div>
   );
 }
