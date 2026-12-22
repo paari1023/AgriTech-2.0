@@ -91,7 +91,7 @@ paths:
                   challenge: { type: string }
                   mobile: { type: string, example: "+94771234567" }
                   developmentRoleAssignmentAllowed: { type: boolean }
-        '401': { description: Invalid, expired, or non-phone Firebase token. }
+        '401': { description: "Invalid, expired, or non-phone Firebase token." }
         '409': { description: A registration account already exists for the verified mobile number. }
         '429': { description: Rate limit exceeded. }
         '502': { description: Firebase signing certificate service unavailable. }
@@ -121,7 +121,7 @@ paths:
       responses:
         '201': { description: Internal UUID profile created; eight-hour HttpOnly session cookie set. }
         '400': { description: Invalid input or a role not authorized for this registration challenge. }
-        '401': { description: Registration challenge missing, invalid, expired, or used. }
+        '401': { description: "Registration challenge missing, invalid, expired, or used." }
         '409': { description: Identity or reserved legacy phone conflict. }
   /api/auth/login:
     post:
@@ -150,7 +150,7 @@ paths:
         - bearerSession: []
       responses:
         '200': { description: Session token rotated and cookie updated. }
-        '401': { description: Session expired, revoked, or invalid. }
+        '401': { description: "Session expired, revoked, or invalid." }
   /api/auth/logout:
     post:
       summary: Revoke the current session and clear its cookie
@@ -178,7 +178,7 @@ paths:
       responses:
         '200': { description: Recovery completed or handled generically for an unlinked number. }
         '400': { description: Invalid password or confirmation. }
-        '401': { description: Recovery challenge invalid, expired, or already used. }
+        '401': { description: "Recovery challenge invalid, expired, or already used." }
   /api/auth/me:
     get:
       summary: Current database-backed profile
@@ -186,7 +186,7 @@ paths:
         - sessionCookie: []
         - bearerSession: []
       responses:
-        '200': { description: Active profile with roles, permissions, and active administrative assignments. }
+        '200': { description: "Active profile with roles, permissions, and active administrative assignments." }
         '401': { description: Authentication required. }
         '403': { description: Profile unavailable. }
   /api/super-admin/auth/login:
@@ -298,12 +298,12 @@ paths:
       summary: Verify an invitation token and return its assigned role and sector metadata
       responses:
         '200': { description: Invitation metadata. }
-        '410': { description: Invitation invalid, expired, or used. }
+        '410': { description: "Invitation invalid, expired, or used." }
   /api/auth/invitations/accept-new:
     post:
       summary: Accept an invitation as a new AgriTech user with Firebase phone verification
       responses:
-        '201': { description: Account created, role activated, and session cookie set. }
+        '201': { description: "Account created, role activated, and session cookie set." }
   /api/auth/invitations/accept-existing:
     post:
       summary: Accept an invitation for an authenticated existing AgriTech account
@@ -506,9 +506,9 @@ paths:
               $ref: '#/components/schemas/CreateAgreementRequest'
       responses:
         '201': { description: Lease request created in pending status. }
-        '400': { description: Invalid terms, extent, or dates. }
+        '400': { description: "Invalid terms, extent, or dates." }
         '403': { description: Requires farmer role. }
-        '409': { description: Self-lease, overlapping pending request, or insufficient unallocated area. }
+        '409': { description: "Self-lease, overlapping pending request, or insufficient unallocated area." }
   /api/cropland/agreements/{agreementId}/decision:
     post:
       summary: Accept or reject a pending land lease request
@@ -727,7 +727,7 @@ paths:
       responses:
         '201': { description: Harvest recorded and crop status updated. }
         '400': { description: Harvest date precedes planting or invalid quantities. }
-        '409': { description: Duplicate batch reference, crop already harvested, or active PHI not elapsed. }
+        '409': { description: "Duplicate batch reference, crop already harvested, or active PHI not elapsed." }
   /api/cropland/crops/{cropId}/tasks:
     get:
       summary: List auto-generated and custom seasonal cultivation tasks for a crop
@@ -890,7 +890,7 @@ paths:
           required: true
           schema: { type: string, format: uuid }
       responses:
-        '200': { description: Verified batch passport combining plot verification, plan approval, input/PHI compliance, disease history, and yield grade. }
+        '200': { description: "Verified batch passport combining plot verification, plan approval, input/PHI compliance, disease history, and yield grade." }
         '403': { description: Caller is not authorized to view this batch passport. }
         '404': { description: Harvest batch not found. }
   /api/market/listings:
@@ -1045,7 +1045,7 @@ paths:
                 notes: { type: string, maxLength: 1000 }
       responses:
         '201': { description: Unpaid order intent created. }
-        '409': { description: Listing, accepted bid, stock, or demand threshold conflict. }
+        '409': { description: "Listing, accepted bid, stock, or demand threshold conflict." }
   /api/market/orders/{id}/cancel:
     post:
       summary: Cancel an unpaid order intent

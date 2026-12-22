@@ -109,7 +109,10 @@ type SessionRestore = {
   requestedWorkspace: string | null;
 };
 
-function resolveSessionRestore(user: UserProfile, moduleKey: DashboardModule): SessionRestore | null {
+function resolveSessionRestore(
+  user: UserProfile,
+  moduleKey: DashboardModule,
+): SessionRestore | null {
   const availableRoles = assignedRoles(user);
   if (availableRoles.length === 0) return null;
   const requestedModule = moduleKey;

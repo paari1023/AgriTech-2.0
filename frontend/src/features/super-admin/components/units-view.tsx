@@ -137,12 +137,7 @@ function UnitsContent() {
           </p>
         </div>
         <div className="sa-actions-row">
-          <button
-            type="button"
-            className="sa-btn"
-            onClick={loadAll}
-            disabled={loading}
-          >
+          <button type="button" className="sa-btn" onClick={loadAll} disabled={loading}>
             <RefreshCw size={14} />
             Refresh
           </button>
