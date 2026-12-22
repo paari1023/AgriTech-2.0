@@ -56,8 +56,7 @@ function AdministratorsContent({ embedded }: { embedded: boolean }) {
   const entries = administratorQuery.data?.administrators ?? [];
   const sectors = useMemo(() => sectorsQuery.data?.sectors ?? [], [sectorsQuery.data]);
   const units = useMemo(() => unitsQuery.data?.units ?? [], [unitsQuery.data]);
-  const loading =
-    administratorQuery.isPending || sectorsQuery.isPending || unitsQuery.isPending;
+  const loading = administratorQuery.isPending || sectorsQuery.isPending || unitsQuery.isPending;
   const queryError =
     administratorQuery.error || sectorsQuery.error || unitsQuery.error
       ? getErrorMessage(
@@ -83,11 +82,7 @@ function AdministratorsContent({ embedded }: { embedded: boolean }) {
   const busy = updateAssignmentMutation.isPending || accessStatusMutation.isPending;
 
   function loadAll() {
-    void Promise.all([
-      administratorQuery.refetch(),
-      sectorsQuery.refetch(),
-      unitsQuery.refetch(),
-    ]);
+    void Promise.all([administratorQuery.refetch(), sectorsQuery.refetch(), unitsQuery.refetch()]);
   }
 
   const editSector = useMemo(
@@ -173,12 +168,7 @@ function AdministratorsContent({ embedded }: { embedded: boolean }) {
             </p>
           </div>
           <div className="sa-actions-row">
-            <button
-              type="button"
-              className="sa-btn"
-              onClick={loadAll}
-              disabled={loading}
-            >
+            <button type="button" className="sa-btn" onClick={loadAll} disabled={loading}>
               <RefreshCw size={14} />
               Refresh
             </button>
@@ -275,12 +265,7 @@ function AdministratorsContent({ embedded }: { embedded: boolean }) {
             Apply
           </button>
           {embedded ? (
-            <button
-              type="button"
-              className="sa-btn"
-              onClick={loadAll}
-              disabled={loading}
-            >
+            <button type="button" className="sa-btn" onClick={loadAll} disabled={loading}>
               <RefreshCw size={14} />
               Refresh
             </button>
