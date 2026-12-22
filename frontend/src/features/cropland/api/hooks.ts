@@ -138,8 +138,13 @@ export function useVerifyPlotOwnership() {
 
 export function useVerifyPlotSuitability() {
   return useCroplandMutation(
-    ({ plotId, payload }: { plotId: string; payload: Parameters<typeof verifyPlotSuitability>[1] }) =>
-      verifyPlotSuitability(plotId, payload),
+    ({
+      plotId,
+      payload,
+    }: {
+      plotId: string;
+      payload: Parameters<typeof verifyPlotSuitability>[1];
+    }) => verifyPlotSuitability(plotId, payload),
   );
 }
 
@@ -156,8 +161,13 @@ export function useRequestLeaseAgreement() {
 
 export function useDecideLeaseAgreement() {
   return useCroplandMutation(
-    ({ agreementId, payload }: { agreementId: string; payload: Parameters<typeof decideLeaseAgreement>[1] }) =>
-      decideLeaseAgreement(agreementId, payload),
+    ({
+      agreementId,
+      payload,
+    }: {
+      agreementId: string;
+      payload: Parameters<typeof decideLeaseAgreement>[1];
+    }) => decideLeaseAgreement(agreementId, payload),
   );
 }
 
@@ -171,15 +181,25 @@ export function useCreateCultivationPlan() {
 
 export function useUpdateCultivationPlan() {
   return useCroplandMutation(
-    ({ planId, payload }: { planId: string; payload: Parameters<typeof updateCultivationPlan>[1] }) =>
-      updateCultivationPlan(planId, payload),
+    ({
+      planId,
+      payload,
+    }: {
+      planId: string;
+      payload: Parameters<typeof updateCultivationPlan>[1];
+    }) => updateCultivationPlan(planId, payload),
   );
 }
 
 export function useReviewCultivationPlan() {
   return useCroplandMutation(
-    ({ planId, payload }: { planId: string; payload: Parameters<typeof reviewCultivationPlan>[1] }) =>
-      reviewCultivationPlan(planId, payload),
+    ({
+      planId,
+      payload,
+    }: {
+      planId: string;
+      payload: Parameters<typeof reviewCultivationPlan>[1];
+    }) => reviewCultivationPlan(planId, payload),
   );
 }
 
@@ -189,8 +209,13 @@ export function useRegisterCrop() {
 
 export function useRecordCropObservation() {
   return useCroplandMutation(
-    ({ cropId, payload }: { cropId: string; payload: Parameters<typeof recordCropObservation>[1] }) =>
-      recordCropObservation(cropId, payload),
+    ({
+      cropId,
+      payload,
+    }: {
+      cropId: string;
+      payload: Parameters<typeof recordCropObservation>[1];
+    }) => recordCropObservation(cropId, payload),
   );
 }
 
@@ -217,8 +242,13 @@ export function useUpdateTaskStatus() {
 
 export function useRecordPlotSoilReading() {
   return useCroplandMutation(
-    ({ plotId, payload }: { plotId: string; payload: Parameters<typeof recordPlotSoilReading>[1] }) =>
-      recordPlotSoilReading(plotId, payload),
+    ({
+      plotId,
+      payload,
+    }: {
+      plotId: string;
+      payload: Parameters<typeof recordPlotSoilReading>[1];
+    }) => recordPlotSoilReading(plotId, payload),
   );
 }
 

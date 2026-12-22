@@ -1,1 +1,1392 @@
-﻿import { WorkspacePlaceholder } from '@/components/dashboard/workspace-placeholder'; export function BuyerWorkspace(_props: { page: string; currentUserId?: string; onNavigatePage?: (p: never) => void }) { return <WorkspacePlaceholder moduleName='Buyer Market' moduleKey='market' />; }
+'use client';
+
+import {
+  ChartNoAxesCombined,
+  Check,
+  Handshake,
+  Info,
+  PackageCheck,
+  Pencil,
+  ReceiptText,
+  RefreshCw,
+  Search,
+  ShoppingBag,
+  Star,
+  Truck,
+  Warehouse,
+  X,
+} from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, isAbortError } from '@/lib/api';
+import { EnsureQueryProvider } from '@/lib/query-client';
+import { errorMessage } from '@/features/dashboard/lib/format';
+import { SharedMarketplace } from '@/features/market/shared/components/shared-marketplace';
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatStatusLabel,
+  statusTone,
+} from '@/features/market/shared/format';
+import { buyerPages, type BuyerBid, type BuyerOrder, type BuyerPage } from '../types';
+import styles from './buyer-workspace.module.css';
+
+type PageResult<T> = { items: T[] };
+type Facility = {
+  id: string;
+  name: string;
+  region: string;
+  address?: string;
+  availableCapacityKg: number;
+  ratePerKgDay?: number;
+  conditions?: string;
+};
+type StorageBooking = {
+  id: string;
+  warehouseId: string;
+  warehouseName: string;
+  bayId?: string;
+  quantityKg: number;
+  allocatedQuantityKg: number;
+  fromDate?: string;
+  toDate?: string;
+  status: string;
+};
+type Movement = {
+  id: string;
+  bookingId: string;
+  type: string;
+  quantityKg: number;
+  recordedAt: string;
+};
+type Threshold = { crop: string; region?: string; quantityKg: number; effectiveFrom: string };
+type PriceRecord = { crop: string; region?: string; pricePerKg: number; effectiveAt: string };
+type Transaction = {
+  id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  createdAt?: string;
+  reference?: string;
+  receiptNumber?: string;
+};
+type Delivery = {
+  id: string;
+  orderId: string;
+  status: string;
+  requestedAt: string;
+  estimatedArrival?: string;
+  tracking?: { statusNote: string; recordedAt: string }[];
+};
+type BuyerDispute = {
+  id: string;
+  subjectRef: string;
+  disputeType: string;
+  description: string;
+  status: string;
+  raisedAt: string;
+};
+
+type ConfirmDialog =
+  | { kind: 'withdraw-bid'; id: string; label: string }
+  | { kind: 'cancel-order'; id: string; label: string }
+  | { kind: 'cancel-booking'; id: string; label: string };
+
+function Status({ value }: { value: string }) {
+  const tone = statusTone(value);
+  const cls =
+    tone === 'positive'
+      ? styles.badgePositive
+      : tone === 'pending'
+        ? styles.badgePending
+        : tone === 'info'
+          ? styles.badgeInfo
+          : tone === 'danger'
+            ? styles.badgeDanger
+            : styles.badgeNeutral;
+  return <span className={`${styles.badge} ${cls}`}>{formatStatusLabel(value)}</span>;
+}
+
+export function BuyerWorkspace(props: {
+  page: BuyerPage;
+  currentUserId?: string;
+  onNavigatePage?: (page: BuyerPage) => void;
+}) {
+  return (
+    <EnsureQueryProvider>
+      <BuyerWorkspaceContent {...props} />
+    </EnsureQueryProvider>
+  );
+}
+
+function BuyerWorkspaceContent({
+  page,
+  currentUserId,
+  onNavigatePage,
+}: {
+  page: BuyerPage;
+  currentUserId?: string;
+  onNavigatePage?: (page: BuyerPage) => void;
+}) {
+  const [marketplaceCount, setMarketplaceCount] = useState(0);
+  const [error, setError] = useState('');
+  const [facilityQuery, setFacilityQuery] = useState('');
+  const [orderBid, setOrderBid] = useState('');
+  const [orderAddress, setOrderAddress] = useState('');
+  const [storageWarehouse, setStorageWarehouse] = useState('');
+  const [storageQuantity, setStorageQuantity] = useState('');
+  const [storageFrom, setStorageFrom] = useState('');
+  const [storageTo, setStorageTo] = useState('');
+  const [disputeOrder, setDisputeOrder] = useState('');
+  const [disputeType, setDisputeType] = useState('quality');
+  const [disputeDescription, setDisputeDescription] = useState('');
+  const [reviewOrder, setReviewOrder] = useState('');
+  const [reviewRating, setReviewRating] = useState('5');
+  const [reviewComment, setReviewComment] = useState('');
+  const [editingBid, setEditingBid] = useState('');
+  const [bidDraft, setBidDraft] = useState({ quantity: '', price: '' });
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialog | null>(null);
+  const [toast, setToast] = useState('');
+
+  const pageDetail = buyerPages.find((item) => item.id === page)!;
+  const queryClient = useQueryClient();
+  const pageQuery = useQuery({
+    queryKey: ['market', 'buyer', page],
+    enabled: page !== 'marketplace',
+    queryFn: async ({ signal }) => {
+      const result = {
+        bids: [] as BuyerBid[],
+        orders: [] as BuyerOrder[],
+        facilities: [] as Facility[],
+        bookings: [] as StorageBooking[],
+        movements: [] as Movement[],
+        thresholds: [] as Threshold[],
+        priceHistory: [] as PriceRecord[],
+        transactions: [] as Transaction[],
+        deliveries: [] as Delivery[],
+        disputes: [] as BuyerDispute[],
+        partialErrors: [] as string[],
+      };
+      const options = { signal };
+      if (page === 'bids') {
+        const response = await api.get<PageResult<BuyerBid>>('/api/market/bids', options);
+        result.bids = response.items ?? [];
+      } else if (page === 'orders') {
+        const [orderRes, deliveryRes, disputeRes] = await Promise.allSettled([
+          api.get<PageResult<BuyerOrder>>('/api/market/orders', options),
+          api.get<PageResult<Delivery>>('/api/logistics/deliveries', options),
+          api.get<PageResult<BuyerDispute>>('/api/governance/disputes', options),
+        ]);
+        if (orderRes.status === 'fulfilled') result.orders = orderRes.value.items ?? [];
+        else if (!isAbortError(orderRes.reason))
+          result.partialErrors.push(`Orders: ${errorMessage(orderRes.reason)}`);
+        if (deliveryRes.status === 'fulfilled') result.deliveries = deliveryRes.value.items ?? [];
+        else if (!isAbortError(deliveryRes.reason))
+          result.partialErrors.push(`Deliveries: ${errorMessage(deliveryRes.reason)}`);
+        if (disputeRes.status === 'fulfilled') result.disputes = disputeRes.value.items ?? [];
+        else if (!isAbortError(disputeRes.reason))
+          result.partialErrors.push(`Disputes: ${errorMessage(disputeRes.reason)}`);
+        if (
+          [orderRes, deliveryRes, disputeRes].some(
+            (entry) => entry.status === 'rejected' && isAbortError(entry.reason),
+          )
+        ) {
+          throw new DOMException('The request was cancelled.', 'AbortError');
+        }
+      } else if (page === 'storage') {
+        const response = await api.get<PageResult<Facility>>('/api/inventory/warehouses', options);
+        result.facilities = response.items ?? [];
+      } else if (page === 'forecast') {
+        const [thresholdRes, priceRes] = await Promise.allSettled([
+          api.get<PageResult<Threshold>>('/api/governance/demand-thresholds', options),
+          api.get<PageResult<PriceRecord>>('/api/market/price-history', options),
+        ]);
+        if (thresholdRes.status === 'fulfilled') result.thresholds = thresholdRes.value.items ?? [];
+        else if (!isAbortError(thresholdRes.reason))
+          result.partialErrors.push(`Thresholds: ${errorMessage(thresholdRes.reason)}`);
+        if (priceRes.status === 'fulfilled') result.priceHistory = priceRes.value.items ?? [];
+        else if (!isAbortError(priceRes.reason))
+          result.partialErrors.push(`Price history: ${errorMessage(priceRes.reason)}`);
+        if (
+          [thresholdRes, priceRes].some(
+            (entry) => entry.status === 'rejected' && isAbortError(entry.reason),
+          )
+        ) {
+          throw new DOMException('The request was cancelled.', 'AbortError');
+        }
+      } else if (page === 'stored-goods') {
+        const [bookingRes, movementRes] = await Promise.allSettled([
+          api.get<PageResult<StorageBooking>>('/api/inventory/bookings', options),
+          api.get<PageResult<Movement>>('/api/inventory/stock-movements', options),
+        ]);
+        if (bookingRes.status === 'fulfilled') result.bookings = bookingRes.value.items ?? [];
+        else if (!isAbortError(bookingRes.reason))
+          result.partialErrors.push(`Bookings: ${errorMessage(bookingRes.reason)}`);
+        if (movementRes.status === 'fulfilled') result.movements = movementRes.value.items ?? [];
+        else if (!isAbortError(movementRes.reason))
+          result.partialErrors.push(`Stock movements: ${errorMessage(movementRes.reason)}`);
+        if (
+          [bookingRes, movementRes].some(
+            (entry) => entry.status === 'rejected' && isAbortError(entry.reason),
+          )
+        ) {
+          throw new DOMException('The request was cancelled.', 'AbortError');
+        }
+      } else if (page === 'transactions') {
+        const response = await api.get<PageResult<Transaction>>(
+          '/api/payment/transactions',
+          options,
+        );
+        result.transactions = response.items ?? [];
+      }
+      return result;
+    },
+  });
+  const pageData = pageQuery.data;
+  const bids = useMemo(() => pageData?.bids ?? [], [pageData]);
+  const orders = useMemo(() => pageData?.orders ?? [], [pageData]);
+  const facilities = useMemo(() => pageData?.facilities ?? [], [pageData]);
+  const bookings = useMemo(() => pageData?.bookings ?? [], [pageData]);
+  const movements = useMemo(() => pageData?.movements ?? [], [pageData]);
+  const thresholds = useMemo(() => pageData?.thresholds ?? [], [pageData]);
+  const priceHistory = useMemo(() => pageData?.priceHistory ?? [], [pageData]);
+  const transactions = useMemo(() => pageData?.transactions ?? [], [pageData]);
+  const deliveries = useMemo(() => pageData?.deliveries ?? [], [pageData]);
+  const disputes = useMemo(() => pageData?.disputes ?? [], [pageData]);
+  const loading = page !== 'marketplace' && pageQuery.isPending;
+  const pageError = pageQuery.error
+    ? errorMessage(pageQuery.error)
+    : (pageData?.partialErrors.join(' · ') ?? '');
+  const displayedError = error || pageError;
+  const busyMutation = useMutation({
+    mutationFn: (action: () => Promise<unknown>) => action(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['market'] }),
+  });
+  const busy = busyMutation.isPending;
+  const reload = () => {
+    setError('');
+    if (page !== 'marketplace') {
+      void pageQuery.refetch();
+    }
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(''), 4000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const activeOrders = useMemo(
+    () =>
+      orders.filter(
+        (order) =>
+          !['cancelled', 'rejected', 'delivered', 'expired'].includes(order.status.toLowerCase()),
+      ),
+    [orders],
+  );
+
+  const matchingFacilities = useMemo(() => {
+    const term = facilityQuery.trim().toLowerCase();
+    return facilities.filter(
+      (facility) =>
+        !term ||
+        `${facility.name} ${facility.region} ${facility.address || ''}`
+          .toLowerCase()
+          .includes(term),
+    );
+  }, [facilities, facilityQuery]);
+
+  async function submit(action: () => Promise<unknown>, successMessage?: string) {
+    setError('');
+    try {
+      await busyMutation.mutateAsync(action);
+      if (successMessage) setToast(successMessage);
+    } catch (problem) {
+      setError(errorMessage(problem));
+    }
+  }
+
+  function updateBid(event: FormEvent<HTMLFormElement>, bidId: string) {
+    event.preventDefault();
+    void submit(
+      () =>
+        api
+          .patch(`/api/market/bids/${bidId}`, {
+            quantityKg: Number(bidDraft.quantity),
+            pricePerKg: Number(bidDraft.price),
+          })
+          .then(() => setEditingBid('')),
+      'Bid offer updated.',
+    );
+  }
+
+  function createOrderFromBid(event: FormEvent<HTMLFormElement>, bidId: string) {
+    event.preventDefault();
+    void submit(
+      () =>
+        api
+          .post('/api/market/orders', {
+            bidId,
+            deliveryAddress: orderAddress.trim(),
+          })
+          .then(() => {
+            setOrderBid('');
+            setOrderAddress('');
+          }),
+      'Order request created from your accepted bid.',
+    );
+  }
+
+  function createStorageBooking(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void submit(
+      () =>
+        api
+          .post('/api/inventory/bookings', {
+            warehouseId: storageWarehouse,
+            quantityKg: Number(storageQuantity),
+            fromDate: storageFrom,
+            toDate: storageTo,
+          })
+          .then(() => {
+            setStorageQuantity('');
+            setStorageFrom('');
+            setStorageTo('');
+          }),
+      'Storage booking request submitted.',
+    );
+  }
+
+  function createDispute(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void submit(
+      () =>
+        api
+          .post('/api/governance/disputes', {
+            orderId: disputeOrder,
+            disputeType,
+            description: disputeDescription.trim(),
+          })
+          .then(() => {
+            setDisputeDescription('');
+            setDisputeOrder('');
+          }),
+      'Dispute submitted for review.',
+    );
+  }
+
+  function createReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void submit(
+      () =>
+        api
+          .post(`/api/market/orders/${reviewOrder}/reviews`, {
+            rating: Number(reviewRating),
+            comment: reviewComment.trim(),
+          })
+          .then(() => {
+            setReviewComment('');
+            setReviewOrder('');
+          }),
+      'Seller review recorded. Thank you for your feedback.',
+    );
+  }
+
+  function runConfirmedAction() {
+    if (!confirmDialog) return;
+    const current = confirmDialog;
+    setConfirmDialog(null);
+    if (current.kind === 'withdraw-bid') {
+      void submit(() => api.post(`/api/market/bids/${current.id}/withdraw`, {}), 'Bid withdrawn.');
+    } else if (current.kind === 'cancel-order') {
+      void submit(
+        () => api.post(`/api/market/orders/${current.id}/cancel`, {}),
+        'Order request cancelled.',
+      );
+    } else if (current.kind === 'cancel-booking') {
+      void submit(
+        () => api.post(`/api/inventory/bookings/${current.id}/cancel`, {}),
+        'Storage booking request cancelled.',
+      );
+    }
+  }
+
+  const headerMetric = useMemo(() => {
+    switch (page) {
+      case 'marketplace':
+        return { value: marketplaceCount, label: 'live listings' };
+      case 'bids':
+        return { value: bids.length, label: 'your bids' };
+      case 'orders':
+        return { value: activeOrders.length, label: 'active orders' };
+      case 'storage':
+        return { value: facilities.length, label: 'verified facilities' };
+      case 'forecast':
+        return { value: thresholds.length + priceHistory.length, label: 'market records' };
+      case 'stored-goods':
+        return { value: bookings.length, label: 'storage bookings' };
+      case 'transactions':
+        return { value: transactions.length, label: 'transaction records' };
+    }
+  }, [
+    page,
+    marketplaceCount,
+    bids.length,
+    activeOrders.length,
+    facilities.length,
+    thresholds.length,
+    priceHistory.length,
+    bookings.length,
+    transactions.length,
+  ]);
+
+  const renderBids = () => (
+    <section className={styles.panel}>
+      <div className={styles.panelHeader}>
+        <div className={styles.sectionTitle}>
+          <span className={styles.sectionIcon}>
+            <Handshake aria-hidden="true" />
+          </span>
+          <div>
+            <p className={styles.overline}>Offers</p>
+            <h2>Your bids</h2>
+            <p className={styles.muted}>Track sent offers and convert accepted bids into orders.</p>
+          </div>
+        </div>
+        <button className={styles.secondary} type="button" onClick={reload} disabled={loading}>
+          <RefreshCw aria-hidden="true" /> Refresh
+        </button>
+      </div>
+      {loading ? (
+        <p role="status" className={styles.muted}>
+          Loading bids…
+        </p>
+      ) : null}
+      {!loading && bids.length === 0 ? (
+        <Empty title="No bids yet" message="Bids you send from the marketplace will appear here." />
+      ) : null}
+      {bids.length ? (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Produce</th>
+                <th>Quantity</th>
+                <th>Your offer</th>
+                <th>Total</th>
+                <th>Status</th>
+                <th>Sent</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bids.map((bid) => (
+                <tr key={bid.id}>
+                  <td>
+                    <strong>{bid.product}</strong>
+                    <small>{bid.reference.slice(0, 8).toUpperCase()}</small>
+                  </td>
+                  <td>{bid.quantityKg.toLocaleString()} kg</td>
+                  <td>{formatMoney(bid.pricePerKg)} / kg</td>
+                  <td>
+                    <strong>{formatMoney(bid.total)}</strong>
+                  </td>
+                  <td>
+                    <Status value={bid.status} />
+                  </td>
+                  <td>{formatDate(bid.createdAt)}</td>
+                  <td>
+                    <div className={styles.rowActions}>
+                      {bid.status.toLowerCase() === 'pending' ? (
+                        <>
+                          <button
+                            className={styles.secondary}
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setEditingBid(bid.id);
+                              setBidDraft({
+                                quantity: String(bid.quantityKg),
+                                price: String(bid.pricePerKg),
+                              });
+                            }}
+                          >
+                            <Pencil aria-hidden="true" /> Edit
+                          </button>
+                          <button
+                            className={styles.danger}
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              setConfirmDialog({
+                                kind: 'withdraw-bid',
+                                id: bid.id,
+                                label: `${bid.quantityKg} kg ${bid.product}`,
+                              })
+                            }
+                          >
+                            <X aria-hidden="true" /> Withdraw
+                          </button>
+                        </>
+                      ) : null}
+                      {bid.status.toLowerCase() === 'accepted' ? (
+                        <button
+                          className={styles.primary}
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setOrderBid(bid.id)}
+                        >
+                          <ShoppingBag aria-hidden="true" /> Create order
+                        </button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {editingBid ? (
+        <form className={styles.actionRow} onSubmit={(event) => updateBid(event, editingBid)}>
+          <label className={styles.field}>
+            <span>Quantity (kg)</span>
+            <input
+              aria-label="Edit bid quantity in kg"
+              type="number"
+              min="0.001"
+              step="0.001"
+              required
+              value={bidDraft.quantity}
+              onChange={(event) =>
+                setBidDraft((draft) => ({ ...draft, quantity: event.target.value }))
+              }
+            />
+          </label>
+          <label className={styles.field}>
+            <span>Offer price per kg (LKR)</span>
+            <input
+              aria-label="Edit bid price per kg"
+              type="number"
+              min="0.01"
+              step="0.01"
+              required
+              value={bidDraft.price}
+              onChange={(event) =>
+                setBidDraft((draft) => ({ ...draft, price: event.target.value }))
+              }
+            />
+          </label>
+          <button className={styles.primary} type="submit" disabled={busy}>
+            <Check aria-hidden="true" /> Save changes
+          </button>
+          <button className={styles.secondary} type="button" onClick={() => setEditingBid('')}>
+            Cancel
+          </button>
+        </form>
+      ) : null}
+      {orderBid ? (
+        <form
+          className={styles.actionRow}
+          onSubmit={(event) => createOrderFromBid(event, orderBid)}
+        >
+          <label className={styles.field} style={{ flex: 1 }}>
+            <span>Delivery address for accepted bid</span>
+            <input
+              aria-label="Delivery address for accepted bid"
+              required
+              maxLength={500}
+              placeholder="Warehouse or market address"
+              value={orderAddress}
+              onChange={(event) => setOrderAddress(event.target.value)}
+            />
+          </label>
+          <button className={styles.primary} type="submit" disabled={busy}>
+            <ShoppingBag aria-hidden="true" /> Confirm order request
+          </button>
+          <button className={styles.secondary} type="button" onClick={() => setOrderBid('')}>
+            Cancel
+          </button>
+        </form>
+      ) : null}
+      <aside className={styles.notice}>
+        <Info aria-hidden="true" />
+        <p>
+          Once a seller accepts your bid, create an order request with your delivery address to move
+          into dispatch and transport coordination.
+        </p>
+      </aside>
+    </section>
+  );
+
+  const renderOrders = () => (
+    <div className={styles.panel}>
+      <div className={styles.panelHeader}>
+        <div className={styles.sectionTitle}>
+          <span className={styles.sectionIcon}>
+            <Truck aria-hidden="true" />
+          </span>
+          <div>
+            <p className={styles.overline}>Fulfilment</p>
+            <h2>Orders &amp; delivery</h2>
+            <p className={styles.muted}>
+              Follow live order statuses, dispatch progress, and delivery updates from sellers.
+            </p>
+          </div>
+        </div>
+        <div className={styles.rowActions}>
+          <span className={styles.countPill}>{activeOrders.length} active</span>
+          <button className={styles.secondary} type="button" onClick={reload} disabled={loading}>
+            <RefreshCw aria-hidden="true" /> Refresh
+          </button>
+        </div>
+      </div>
+      {loading ? (
+        <p role="status" className={styles.muted}>
+          Loading order history…
+        </p>
+      ) : null}
+      {!loading && orders.length === 0 ? (
+        <Empty
+          title="No orders yet"
+          message="Create an order request from a marketplace listing or accepted bid to track it here."
+        />
+      ) : null}
+      {orders.length ? (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Produce</th>
+                <th>Seller</th>
+                <th>Quantity</th>
+                <th>Total</th>
+                <th>Status</th>
+                <th>Delivery</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {orders.map((order) => {
+                const delivery = deliveries.find((item) => item.orderId === order.id);
+                return (
+                  <tr key={order.id}>
+                    <td>
+                      <strong>AGR-{order.reference.slice(0, 8).toUpperCase()}</strong>
+                      <small>{formatDate(order.createdAt)}</small>
+                    </td>
+                    <td>
+                      <strong>{order.product}</strong>
+                      {order.deliveryAddress ? <small>{order.deliveryAddress}</small> : null}
+                    </td>
+                    <td>{order.sellerName}</td>
+                    <td>{order.quantityKg.toLocaleString()} kg</td>
+                    <td>
+                      <strong>{formatMoney(order.total)}</strong>
+                    </td>
+                    <td>
+                      <Status value={order.status} />
+                      {order.status.toLowerCase() === 'awaiting_payment' && order.holdExpiresAt ? (
+                        <small>Hold until {formatDateTime(order.holdExpiresAt)}</small>
+                      ) : order.status.toLowerCase() === 'expired' ? (
+                        <small>15-minute unpaid hold expired</small>
+                      ) : null}
+                    </td>
+                    <td>
+                      {delivery ? (
+                        <div>
+                          <Status value={delivery.status} />
+                          {delivery.estimatedArrival ? (
+                            <small>ETA {formatDate(delivery.estimatedArrival)}</small>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <span className={styles.muted}>Not arranged</span>
+                      )}
+                    </td>
+                    <td>
+                      {order.status.toLowerCase() === 'awaiting_payment' ? (
+                        <button
+                          className={styles.danger}
+                          disabled={busy}
+                          type="button"
+                          onClick={() =>
+                            setConfirmDialog({
+                              kind: 'cancel-order',
+                              id: order.id,
+                              label: `${order.quantityKg} kg ${order.product}`,
+                            })
+                          }
+                        >
+                          Cancel
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {deliveries.some((d) => (d.tracking?.length ?? 0) > 0) ? (
+        <div className={styles.trackingList}>
+          <h3 className={styles.subHeading}>Recent delivery tracking events</h3>
+          {deliveries
+            .flatMap((delivery) => delivery.tracking || [])
+            .slice(0, 5)
+            .map((item, idx) => (
+              <div className={styles.trackingItem} key={`${item.recordedAt}-${idx}`}>
+                <span>{item.statusNote}</span>
+                <span className={styles.muted}>{formatDate(item.recordedAt)}</span>
+              </div>
+            ))}
+        </div>
+      ) : null}
+      {disputes.length ? (
+        <>
+          <h3 className={styles.subHeading}>Your disputes</h3>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Issue</th>
+                  <th>Details</th>
+                  <th>Raised</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {disputes.map((dispute) => (
+                  <tr key={dispute.id}>
+                    <td>
+                      {dispute.subjectRef
+                        .replace(/^order:/, '')
+                        .slice(0, 8)
+                        .toUpperCase()}
+                    </td>
+                    <td>{formatStatusLabel(dispute.disputeType)}</td>
+                    <td>{dispute.description}</td>
+                    <td>{formatDate(dispute.raisedAt)}</td>
+                    <td>
+                      <Status value={dispute.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
+      <div className={styles.formRow}>
+        <form className={styles.subPanel} onSubmit={createDispute}>
+          <h3>Raise an order dispute</h3>
+          <label className={styles.field}>
+            <span>Order</span>
+            <select
+              required
+              value={disputeOrder}
+              onChange={(event) => setDisputeOrder(event.target.value)}
+            >
+              <option value="">Select an order</option>
+              {orders
+                .filter((order) => !['cancelled', 'rejected'].includes(order.status.toLowerCase()))
+                .map((order) => (
+                  <option key={order.id} value={order.id}>
+                    {order.product} · AGR-{order.reference.slice(0, 8).toUpperCase()}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span>Issue type</span>
+            <select value={disputeType} onChange={(event) => setDisputeType(event.target.value)}>
+              <option value="quality">Product quality</option>
+              <option value="quantity">Quantity received</option>
+              <option value="delivery">Delivery</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span>Details</span>
+            <textarea
+              required
+              minLength={10}
+              maxLength={2000}
+              placeholder="Describe the issue clearly for review…"
+              value={disputeDescription}
+              onChange={(event) => setDisputeDescription(event.target.value)}
+            />
+          </label>
+          <div>
+            <button className={styles.secondary} type="submit" disabled={busy || !orders.length}>
+              Submit dispute
+            </button>
+          </div>
+        </form>
+        <form className={styles.subPanel} onSubmit={createReview}>
+          <h3>Review a delivered order</h3>
+          <label className={styles.field}>
+            <span>Delivered order</span>
+            <select
+              required
+              value={reviewOrder}
+              onChange={(event) => setReviewOrder(event.target.value)}
+            >
+              <option value="">Select an order</option>
+              {orders
+                .filter((order) => order.status.toLowerCase() === 'delivered')
+                .map((order) => (
+                  <option key={order.id} value={order.id}>
+                    {order.product} · AGR-{order.reference.slice(0, 8).toUpperCase()}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span>Rating</span>
+            <select value={reviewRating} onChange={(event) => setReviewRating(event.target.value)}>
+              <option value="5">5 — Excellent</option>
+              <option value="4">4 — Good</option>
+              <option value="3">3 — Fair</option>
+              <option value="2">2 — Poor</option>
+              <option value="1">1 — Bad</option>
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span>Comment (optional)</span>
+            <textarea
+              maxLength={1000}
+              placeholder="Share produce quality and delivery experience…"
+              value={reviewComment}
+              onChange={(event) => setReviewComment(event.target.value)}
+            />
+          </label>
+          <div>
+            <button
+              className={styles.primary}
+              type="submit"
+              disabled={busy || !orders.some((order) => order.status.toLowerCase() === 'delivered')}
+            >
+              <Star aria-hidden="true" /> Submit review
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+
+  const renderStorage = () => (
+    <div className={styles.panel}>
+      <div className={styles.panelHeader}>
+        <div className={styles.sectionTitle}>
+          <span className={styles.sectionIcon}>
+            <Warehouse aria-hidden="true" />
+          </span>
+          <div>
+            <p className={styles.overline}>Cold Chain &amp; Warehouses</p>
+            <h2>Available storage</h2>
+            <p className={styles.muted}>Verified storage facilities with available capacity.</p>
+          </div>
+        </div>
+      </div>
+      <label className={styles.searchBar}>
+        <Search aria-hidden="true" />
+        <input
+          aria-label="Search storage facilities"
+          placeholder="Search by facility, region or address…"
+          value={facilityQuery}
+          onChange={(event) => setFacilityQuery(event.target.value)}
+        />
+      </label>
+      {loading ? (
+        <p role="status" className={styles.muted}>
+          Loading verified facilities…
+        </p>
+      ) : null}
+      {!loading && matchingFacilities.length === 0 ? (
+        <Empty
+          title={facilities.length ? 'No matching facilities' : 'No facilities available'}
+          message={
+            facilities.length
+              ? 'Try another facility, region or address.'
+              : 'No verified storage facilities with capacity were returned.'
+          }
+        />
+      ) : null}
+      {matchingFacilities.length ? (
+        <div className={styles.cardGrid}>
+          {matchingFacilities.map((facility) => (
+            <article className={styles.facilityCard} key={facility.id}>
+              <div style={{ display: 'grid', gap: 6 }}>
+                <span className={styles.tag}>Verified facility</span>
+                <h3>{facility.name}</h3>
+                <p className={styles.muted}>
+                  {facility.region}
+                  {facility.address ? ` · ${facility.address}` : ''}
+                </p>
+                <div className={styles.metaList}>
+                  <span>{facility.availableCapacityKg.toLocaleString()} kg available today</span>
+                  {facility.ratePerKgDay !== undefined ? (
+                    <span>{formatMoney(facility.ratePerKgDay)} / kg / day</span>
+                  ) : null}
+                  {facility.conditions ? <span>{facility.conditions}</span> : null}
+                </div>
+              </div>
+              <div>
+                <button
+                  className={styles.secondary}
+                  type="button"
+                  onClick={() => setStorageWarehouse(facility.id)}
+                >
+                  Select facility
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : null}
+      <form className={styles.subPanel} onSubmit={createStorageBooking}>
+        <h3>Request storage</h3>
+        <p className={styles.muted}>
+          Requests are subject to operator confirmation. Capacity is confirmed once the warehouse
+          operator allocates a bay.
+        </p>
+        <div className={styles.formRow}>
+          <label className={styles.field}>
+            <span>Facility</span>
+            <select
+              required
+              value={storageWarehouse}
+              onChange={(event) => setStorageWarehouse(event.target.value)}
+            >
+              <option value="">Select facility</option>
+              {facilities.map((facility) => (
+                <option key={facility.id} value={facility.id}>
+                  {facility.name} — {facility.region}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span>Quantity (kg)</span>
+            <input
+              type="number"
+              min="0.001"
+              step="0.001"
+              required
+              value={storageQuantity}
+              onChange={(event) => setStorageQuantity(event.target.value)}
+            />
+          </label>
+          <label className={styles.field}>
+            <span>From</span>
+            <input
+              type="date"
+              required
+              value={storageFrom}
+              onChange={(event) => setStorageFrom(event.target.value)}
+            />
+          </label>
+          <label className={styles.field}>
+            <span>To</span>
+            <input
+              type="date"
+              required
+              value={storageTo}
+              onChange={(event) => setStorageTo(event.target.value)}
+            />
+          </label>
+        </div>
+        <div>
+          <button className={styles.primary} type="submit" disabled={busy || !facilities.length}>
+            Submit storage request
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+
+  const renderForecast = () => (
+    <section className={styles.panel}>
+      <div className={styles.panelHeader}>
+        <div className={styles.sectionTitle}>
+          <span className={styles.sectionIcon}>
+            <ChartNoAxesCombined aria-hidden="true" />
+          </span>
+          <div>
+            <p className={styles.overline}>Market Reference</p>
+            <h2>Published demand thresholds</h2>
+            <p className={styles.muted}>
+              Configured governance limits and historical fair-price entries.
+            </p>
+          </div>
+        </div>
+      </div>
+      <aside className={styles.notice}>
+        <Info aria-hidden="true" />
+        <p>
+          These records reflect configured governance demand thresholds and recorded fair-price
+          entries from AgriTech—not AI predictions or future price estimates.
+        </p>
+      </aside>
+      {loading ? (
+        <p role="status" className={styles.muted}>
+          Loading threshold records…
+        </p>
+      ) : null}
+      {!loading && thresholds.length === 0 ? (
+        <Empty
+          title="No threshold data available"
+          message="No configured demand thresholds were returned by the service."
+        />
+      ) : null}
+      {thresholds.length ? (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Crop</th>
+                <th>Region</th>
+                <th>Configured threshold</th>
+                <th>Effective</th>
+              </tr>
+            </thead>
+            <tbody>
+              {thresholds.map((item, index) => (
+                <tr key={`${item.crop}-${item.region}-${item.effectiveFrom}-${index}`}>
+                  <td>
+                    <strong>{item.crop}</strong>
+                  </td>
+                  <td>{item.region || 'All regions'}</td>
+                  <td>{item.quantityKg.toLocaleString()} kg</td>
+                  <td>{formatDate(item.effectiveFrom)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      <h3 className={styles.subHeading}>Recorded market reference prices</h3>
+      {!loading && priceHistory.length === 0 ? (
+        <Empty
+          title="No historical price records"
+          message="There are no recorded fair-price entries available for this workspace."
+        />
+      ) : null}
+      {priceHistory.length ? (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Crop</th>
+                <th>Region</th>
+                <th>Recorded fair price</th>
+                <th>Effective</th>
+              </tr>
+            </thead>
+            <tbody>
+              {priceHistory.map((item, index) => (
+                <tr key={`${item.crop}-${item.region}-${item.effectiveAt}-${index}`}>
+                  <td>
+                    <strong>{item.crop}</strong>
+                  </td>
+                  <td>{item.region || 'All regions'}</td>
+                  <td>{formatMoney(item.pricePerKg)} / kg</td>
+                  <td>{formatDate(item.effectiveAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </section>
+  );
+
+  const renderStoredGoods = () => (
+    <div className={styles.panel}>
+      <div className={styles.panelHeader}>
+        <div className={styles.sectionTitle}>
+          <span className={styles.sectionIcon}>
+            <PackageCheck aria-hidden="true" />
+          </span>
+          <div>
+            <p className={styles.overline}>Inventory</p>
+            <h2>Storage bookings &amp; movements</h2>
+            <p className={styles.muted}>
+              Booking and stock movement records reported by facilities.
+            </p>
+          </div>
+        </div>
+      </div>
+      {loading ? (
+        <p role="status" className={styles.muted}>
+          Loading storage records…
+        </p>
+      ) : null}
+      {!loading && bookings.length === 0 ? (
+        <Empty
+          title="No stored goods"
+          message="Your storage booking requests and accepted bookings will appear here."
+        />
+      ) : null}
+      {bookings.length ? (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Facility</th>
+                <th>Requested</th>
+                <th>Allocated</th>
+                <th>Storage period</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bookings.map((booking) => (
+                <tr key={booking.id}>
+                  <td>
+                    <strong>{booking.warehouseName}</strong>
+                  </td>
+                  <td>{booking.quantityKg.toLocaleString()} kg</td>
+                  <td>{booking.allocatedQuantityKg.toLocaleString()} kg</td>
+                  <td>
+                    {formatDate(booking.fromDate)} – {formatDate(booking.toDate)}
+                  </td>
+                  <td>
+                    <Status value={booking.status} />
+                  </td>
+                  <td>
+                    {booking.status.toLowerCase() === 'requested' ? (
+                      <button
+                        className={styles.danger}
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          setConfirmDialog({
+                            kind: 'cancel-booking',
+                            id: booking.id,
+                            label: `${booking.warehouseName} (${booking.quantityKg} kg)`,
+                          })
+                        }
+                      >
+                        Cancel request
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {movements.length ? (
+        <>
+          <h3 className={styles.subHeading}>Recorded stock movements</h3>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Movement</th>
+                  <th>Quantity</th>
+                  <th>Recorded</th>
+                </tr>
+              </thead>
+              <tbody>
+                {movements.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      <Status value={item.type} />
+                    </td>
+                    <td>{item.quantityKg.toLocaleString()} kg</td>
+                    <td>{formatDate(item.recordedAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+
+  const renderTransactions = () => (
+    <section className={styles.panel}>
+      <div className={styles.panelHeader}>
+        <div className={styles.sectionTitle}>
+          <span className={styles.sectionIcon}>
+            <ReceiptText aria-hidden="true" />
+          </span>
+          <div>
+            <p className={styles.overline}>Payments</p>
+            <h2>Transactions &amp; receipts</h2>
+            <p className={styles.muted}>Confirmed provider transaction records only.</p>
+          </div>
+        </div>
+      </div>
+      <aside className={styles.notice}>
+        <Info aria-hidden="true" />
+        <p>
+          No payments are simulated here. Receipts and transaction entries appear only when recorded
+          by an integrated payment provider.
+        </p>
+      </aside>
+      {loading ? (
+        <p role="status" className={styles.muted}>
+          Loading transactions…
+        </p>
+      ) : null}
+      {!loading && transactions.length === 0 ? (
+        <Empty
+          title="No transaction records"
+          message="Provider-confirmed payments and receipts will appear here when available."
+        />
+      ) : null}
+      {transactions.length ? (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Amount</th>
+                <th>Date</th>
+                <th>Status</th>
+                <th>Receipt</th>
+              </tr>
+            </thead>
+            <tbody>
+              {transactions.map((transaction) => (
+                <tr key={transaction.id}>
+                  <td>
+                    <strong>
+                      {transaction.reference || transaction.id.slice(0, 8).toUpperCase()}
+                    </strong>
+                  </td>
+                  <td>{formatMoney(transaction.amount, transaction.currency)}</td>
+                  <td>{formatDate(transaction.createdAt)}</td>
+                  <td>
+                    <Status value={transaction.status} />
+                  </td>
+                  <td>{transaction.receiptNumber || 'Not issued'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </section>
+  );
+
+  return (
+    <div className={styles.workspace}>
+      <div className={styles.heading}>
+        <div>
+          <p className={styles.eyebrow}>
+            <span aria-hidden="true" /> Buyer workspace
+          </p>
+          <h1>{pageDetail.title}</h1>
+          <p>
+            Source produce, manage commitments and follow storage and order activity through
+            AgriTech.
+          </p>
+        </div>
+        <div className={styles.count}>
+          <strong>{headerMetric.value}</strong>
+          <span>{headerMetric.label}</span>
+        </div>
+      </div>
+      {displayedError ? (
+        <div className={styles.error} role="alert">
+          <span>{displayedError}</span>
+          <button className={styles.secondary} type="button" onClick={reload}>
+            Retry
+          </button>
+        </div>
+      ) : null}
+      {page === 'marketplace' ? (
+        <SharedMarketplace
+          role="buyer"
+          currentUserId={currentUserId}
+          onCountChange={setMarketplaceCount}
+          onNavigateToBuyerBids={onNavigatePage ? () => onNavigatePage('bids') : undefined}
+          onNavigateToBuyerOrders={onNavigatePage ? () => onNavigatePage('orders') : undefined}
+        />
+      ) : null}
+      {page === 'bids' ? renderBids() : null}
+      {page === 'orders' ? renderOrders() : null}
+      {page === 'storage' ? renderStorage() : null}
+      {page === 'forecast' ? renderForecast() : null}
+      {page === 'stored-goods' ? renderStoredGoods() : null}
+      {page === 'transactions' ? renderTransactions() : null}
+
+      {confirmDialog ? (
+        <div
+          className={styles.modalScrim}
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setConfirmDialog(null);
+          }}
+        >
+          <section
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="buyer-confirm-title"
+          >
+            <div className={styles.modalHeader}>
+              <h2 id="buyer-confirm-title">
+                {confirmDialog.kind === 'withdraw-bid'
+                  ? 'Withdraw this bid?'
+                  : confirmDialog.kind === 'cancel-order'
+                    ? 'Cancel this order request?'
+                    : 'Cancel this storage request?'}
+              </h2>
+            </div>
+            <p className={styles.muted}>
+              This will cancel <strong>{confirmDialog.label}</strong> and release any reserved
+              availability.
+            </p>
+            <div className={styles.modalActions}>
+              <button
+                className={styles.secondary}
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+              >
+                Keep
+              </button>
+              <button
+                className={styles.danger}
+                type="button"
+                disabled={busy}
+                onClick={runConfirmedAction}
+              >
+                Confirm cancellation
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      {toast ? (
+        <p className={styles.toast} role="status">
+          {toast}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function Empty({ title, message }: { title: string; message: string }) {
+  return (
+    <div className={styles.empty}>
+      <div>
+        <strong>{title}</strong>
+        <p className={styles.muted}>{message}</p>
+      </div>
+    </div>
+  );
+}

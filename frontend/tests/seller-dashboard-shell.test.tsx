@@ -1,0 +1,232 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { AnchorHTMLAttributes, ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DashboardApp } from '@/features/dashboard/components/dashboard-app';
+import { ApiError } from '@/lib/api';
+
+const mocks = vi.hoisted(() => ({
+  apiGet: vi.fn(),
+  apiPost: vi.fn(),
+  apiPatch: vi.fn(),
+  apiDelete: vi.fn(),
+  router: {
+    push: vi.fn(),
+    replace: vi.fn(),
+  },
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => mocks.router,
+}));
+
+vi.mock('next/link', () => ({
+  default: ({
+    href,
+    children,
+    onClick,
+    ...props
+  }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; children: ReactNode }) => (
+    <a
+      href={href}
+      {...props}
+      onClick={(event) => {
+        onClick?.(event);
+        if (!event.defaultPrevented) {
+          event.preventDefault();
+          window.history.pushState({}, '', href);
+        }
+      }}
+    >
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock('@/lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api')>();
+  return {
+    ...actual,
+    api: {
+      get: mocks.apiGet,
+      post: mocks.apiPost,
+      patch: mocks.apiPatch,
+      delete: mocks.apiDelete,
+    },
+  };
+});
+
+describe('Seller and Buyer dashboard shell integration', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/dashboard/market');
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: vi.fn().mockImplementation((media: string) => ({
+        matches: media === '(max-width:760px)',
+        media,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+    mocks.apiGet.mockImplementation((path: string) => {
+      if (path === '/api/auth/me') {
+        return Promise.resolve({
+          user: {
+            id: 'seller-buyer',
+            name: 'Amina Perera',
+            mobile: '+94771234567',
+            status: 'active',
+            roles: ['buyer', 'seller'],
+            permissions: [],
+          },
+        });
+      }
+      if (path.startsWith('/api/market/listings')) {
+        return Promise.resolve({ items: [], page: 1, pageSize: 20, totalItems: 0 });
+      }
+      return Promise.resolve({ items: [] });
+    });
+    mocks.apiPost.mockResolvedValue({ ok: true });
+    mocks.apiPatch.mockResolvedValue({ ok: true });
+    mocks.apiDelete.mockResolvedValue({ ok: true });
+  });
+
+  it('keeps an unavailable session in a retryable state instead of forcing logout', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/dashboard/market?workspace=seller');
+    mocks.apiGet.mockImplementation((path: string) => {
+      if (path === '/api/auth/me') {
+        return Promise.reject(new ApiError(503, 'Temporarily unavailable.'));
+      }
+      return Promise.resolve({ items: [] });
+    });
+    render(
+      <DashboardApp moduleKey="market">
+        <p>Market module placeholder</p>
+      </DashboardApp>,
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'We could not verify this session' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Log in again/)).not.toBeInTheDocument();
+
+    mocks.apiGet.mockImplementation((path: string) => {
+      if (path === '/api/auth/me') {
+        return Promise.resolve({
+          user: {
+            id: 'seller-buyer',
+            name: 'Amina Perera',
+            mobile: '+94771234567',
+            status: 'active',
+            roles: ['buyer', 'seller'],
+            permissions: [],
+          },
+        });
+      }
+      return Promise.resolve({ items: [] });
+    });
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Product Listings' })).toBeInTheDocument();
+  });
+
+  it('keeps Seller pages including Marketplace in the sidebar and switches cleanly to Buyer', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/dashboard/market?workspace=seller');
+    render(
+      <DashboardApp moduleKey="market">
+        <p>Market module placeholder</p>
+      </DashboardApp>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Product Listings' })).toBeInTheDocument();
+    expect(screen.getAllByText('Amina Perera').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Switch workspace' })).toHaveTextContent('Seller');
+    const sellerNavigation = screen.getByRole('navigation', { name: 'Seller navigation' });
+    expect(within(sellerNavigation).getAllByRole('link')).toHaveLength(5);
+    expect(within(sellerNavigation).getByRole('link', { name: 'My Listings' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    for (const [label, pageId] of [
+      ['Marketplace', 'marketplace'],
+      ['My Listings', 'listings'],
+      ['Buyer Bids', 'bids'],
+      ['Dispatch & Transport', 'dispatch'],
+      ['Transaction History', 'transactions'],
+    ]) {
+      expect(within(sellerNavigation).getByRole('link', { name: label })).toHaveAttribute(
+        'href',
+        `#seller-${pageId}`,
+      );
+    }
+
+    await user.click(within(sellerNavigation).getByRole('link', { name: 'Marketplace' }));
+    expect(await screen.findByRole('heading', { name: 'Shared Marketplace' })).toBeInTheDocument();
+
+    await user.click(within(sellerNavigation).getByRole('link', { name: 'Buyer Bids' }));
+    expect(await screen.findByRole('heading', { name: 'Buyer Bids' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Switch workspace' }));
+    await user.click(screen.getByRole('option', { name: /Buyer/ }));
+
+    expect(mocks.router.push).toHaveBeenLastCalledWith('/dashboard/market?workspace=buyer');
+    expect(await screen.findByRole('heading', { name: 'Find fresh produce' })).toBeInTheDocument();
+    expect(await screen.findByText('No matching listings')).toBeInTheDocument();
+    const buyerNavigation = screen.getByRole('navigation', { name: 'Buyer navigation' });
+    for (const [label, pageId] of [
+      ['Marketplace', 'marketplace'],
+      ['Bids & Offers', 'bids'],
+      ['Orders & Delivery', 'orders'],
+      ['Storage Finder', 'storage'],
+      ['Demand Insights', 'forecast'],
+      ['Stored Goods', 'stored-goods'],
+      ['Transactions', 'transactions'],
+    ]) {
+      expect(within(buyerNavigation).getByRole('link', { name: label })).toHaveAttribute(
+        'href',
+        `/dashboard/market?workspace=buyer#buyer-${pageId}`,
+      );
+    }
+    await user.click(within(buyerNavigation).getByRole('link', { name: 'Bids & Offers' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Your bids and offers' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('No bids yet')).toBeInTheDocument();
+  });
+
+  it('restores the selected Buyer workspace from the dashboard URL', async () => {
+    window.history.replaceState({}, '', '/dashboard/market?workspace=buyer');
+    render(
+      <DashboardApp moduleKey="market">
+        <p>Market module placeholder</p>
+      </DashboardApp>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Find fresh produce' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Buyer navigation' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Switch workspace' })).toHaveTextContent('Buyer');
+    expect(mocks.router.replace).not.toHaveBeenCalled();
+  });
+
+  it('keeps existing Seller module routes available outside the market workspace', async () => {
+    window.history.replaceState({}, '', '/dashboard/identity?workspace=seller');
+    render(
+      <DashboardApp moduleKey="identity">
+        <p>Identity module placeholder</p>
+      </DashboardApp>,
+    );
+
+    expect(await screen.findByText('Identity module placeholder')).toBeInTheDocument();
+    const sellerNavigation = screen.getByRole('navigation', { name: 'Seller navigation' });
+    expect(within(sellerNavigation).getAllByRole('link')).toHaveLength(5);
+    expect(within(sellerNavigation).getByRole('link', { name: 'My Listings' })).toHaveAttribute(
+      'href',
+      '/dashboard/market?workspace=seller#seller-listings',
+    );
+    expect(mocks.router.replace).not.toHaveBeenCalled();
+  });
+});

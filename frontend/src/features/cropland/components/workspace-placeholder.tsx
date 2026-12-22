@@ -1,1 +1,3 @@
-﻿export function CroplandWorkspacePlaceholder() { return null; }
+﻿export function CroplandWorkspacePlaceholder() {
+  return null;
+}
