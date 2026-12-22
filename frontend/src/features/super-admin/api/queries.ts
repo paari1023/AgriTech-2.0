@@ -31,8 +31,7 @@ export const superAdminKeys = {
 
   rolesAndPermissions: () => [...superAdminKeys.all, 'roles-permissions'] as const,
 
-  invitations: (status?: string) =>
-    [...superAdminKeys.all, 'invitations', status ?? 'all'] as const,
+  invitations: (status?: string) => [...superAdminKeys.all, 'invitations', status ?? 'all'] as const,
 
   invitationPreview: (token: string) =>
     [...superAdminKeys.all, 'invitation-preview', token] as const,

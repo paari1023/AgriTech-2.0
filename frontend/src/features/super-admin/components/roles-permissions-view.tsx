@@ -42,7 +42,8 @@ function RolesPermissionsContent() {
 
   async function refreshRoles() {
     const result = await rolesQuery.refetch();
-    const refreshedRole = result.data?.roles.find((role) => role.code === selectedRoleCode) ?? null;
+    const refreshedRole =
+      result.data?.roles.find((role) => role.code === selectedRoleCode) ?? null;
     if (refreshedRole) setDraftPermissions([...refreshedRole.permissions]);
   }
 

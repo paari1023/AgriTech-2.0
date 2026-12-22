@@ -130,7 +130,9 @@ function AccessRequestsContent({ embedded }: { embedded: boolean }) {
           <button
             type="button"
             className="sa-btn"
-            onClick={() => void Promise.all([requestsQuery.refetch(), unitsQuery.refetch()])}
+            onClick={() =>
+              void Promise.all([requestsQuery.refetch(), unitsQuery.refetch()])
+            }
             disabled={loading}
           >
             <RefreshCw size={14} />

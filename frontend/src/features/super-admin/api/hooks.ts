@@ -23,7 +23,11 @@ import {
   updateSector,
   updateUnit,
 } from '../services/super-admin-api';
-import { superAdminKeys, type AdministratorListFilters, type AuditLogListParams } from './queries';
+import {
+  superAdminKeys,
+  type AdministratorListFilters,
+  type AuditLogListParams,
+} from './queries';
 
 /* ------------------------------------------------------------------ */
 /* Queries                                                             */
