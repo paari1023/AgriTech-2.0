@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Building2, ClipboardCheck, Layers, MailPlus, RefreshCw, Users } from 'lucide-react';
+import { MailPlus, RefreshCw } from 'lucide-react';
 import { getErrorMessage } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { useSuperAdminOverview } from '../api/hooks';
@@ -89,112 +89,57 @@ function OverviewContent() {
         </div>
       </div>
 
-      <div className="sa-grid-2">
-        <section className="sa-panel" aria-labelledby="recent-activity-heading">
-          <div className="sa-panel-head">
-            <div>
-              <h2 id="recent-activity-heading">Recent Governance Activity</h2>
-              <p className="sa-help">Recorded directly from the immutable governance audit log.</p>
-            </div>
-            <Link href="/super-admin/audit-logs" className="sa-btn sa-btn-sm">
-              View all logs
-            </Link>
+      <section className="sa-panel" aria-labelledby="recent-activity-heading">
+        <div className="sa-panel-head">
+          <div>
+            <h2 id="recent-activity-heading">Recent Governance Activity</h2>
+            <p className="sa-help">Recorded directly from the immutable governance audit log.</p>
           </div>
+          <Link href="/super-admin/audit-logs" className="sa-btn sa-btn-sm">
+            View all logs
+          </Link>
+        </div>
 
-          {loading ? (
-            <div className="sa-empty">Loading recent audit events…</div>
-          ) : !data?.recentActivity?.length ? (
-            <div className="sa-empty">
-              <strong>No recorded administrative activity yet</strong>
-              Privileged events such as invitations, role assignments, and sector edits appear here
-              automatically.
-            </div>
-          ) : (
-            <div className="sa-table-wrap">
-              <table className="sa-table">
-                <thead>
-                  <tr>
-                    <th>Action</th>
-                    <th>Actor</th>
-                    <th>Resource</th>
-                    <th>Date & Time</th>
+        {loading ? (
+          <div className="sa-empty">Loading recent audit events…</div>
+        ) : !data?.recentActivity?.length ? (
+          <div className="sa-empty">
+            <strong>No recorded administrative activity yet</strong>
+            Privileged events such as invitations, role assignments, and sector edits appear here
+            automatically.
+          </div>
+        ) : (
+          <div className="sa-table-wrap">
+            <table className="sa-table">
+              <thead>
+                <tr>
+                  <th>Action</th>
+                  <th>Actor</th>
+                  <th>Resource</th>
+                  <th>Date & Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.recentActivity.map((entry) => (
+                  <tr key={entry.id}>
+                    <td>
+                      <strong>{AUDIT_ACTION_LABELS[entry.actionType] ?? entry.actionType}</strong>
+                    </td>
+                    <td>
+                      <div>{entry.actorName}</div>
+                      {entry.actorEmail ? <div className="sa-help">{entry.actorEmail}</div> : null}
+                    </td>
+                    <td>
+                      <code>{entry.entityReference || '—'}</code>
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{formatAdminDate(entry.actionTime)}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {data.recentActivity.map((entry) => (
-                    <tr key={entry.id}>
-                      <td>
-                        <strong>{AUDIT_ACTION_LABELS[entry.actionType] ?? entry.actionType}</strong>
-                      </td>
-                      <td>
-                        <div>{entry.actorName}</div>
-                        {entry.actorEmail ? (
-                          <div className="sa-help">{entry.actorEmail}</div>
-                        ) : null}
-                      </td>
-                      <td>
-                        <code>{entry.entityReference || '—'}</code>
-                      </td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{formatAdminDate(entry.actionTime)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        <section className="sa-panel" aria-labelledby="quick-actions-heading">
-          <div className="sa-panel-head">
-            <div>
-              <h2 id="quick-actions-heading">Quick Administrative Actions</h2>
-              <p className="sa-help">Direct access to core Super Admin workflows.</p>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <div className="sa-panel-body" style={{ display: 'grid', gap: 10 }}>
-            <Link
-              href="/super-admin/administrators?tab=invitations&new=1"
-              className="sa-btn sa-btn-primary"
-              style={{ justifyContent: 'flex-start' }}
-            >
-              <MailPlus size={15} />
-              Invite Administrator by Work Email
-            </Link>
-            <Link
-              href="/super-admin/administrators"
-              className="sa-btn"
-              style={{ justifyContent: 'flex-start' }}
-            >
-              <Users size={15} />
-              Manage Administrators & Permissions
-            </Link>
-            <Link
-              href="/super-admin/sectors"
-              className="sa-btn"
-              style={{ justifyContent: 'flex-start' }}
-            >
-              <Layers size={15} />
-              Manage Administrative Sectors
-            </Link>
-            <Link
-              href="/super-admin/units"
-              className="sa-btn"
-              style={{ justifyContent: 'flex-start' }}
-            >
-              <Building2 size={15} />
-              Manage Sector Units & Hierarchy
-            </Link>
-            <Link
-              href="/super-admin/administrators?tab=access-requests"
-              className="sa-btn"
-              style={{ justifyContent: 'flex-start' }}
-            >
-              <ClipboardCheck size={15} />
-              Review Pending Staff Access Requests
-            </Link>
-          </div>
-        </section>
-      </div>
+        )}
+      </section>
     </div>
   );
 }

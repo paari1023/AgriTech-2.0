@@ -113,13 +113,13 @@ export function DataTable<TData extends RowData>({
                     <th
                       key={header.id}
                       scope="col"
-                      className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[#2d4534]"
+                      className="whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[#2d4534]"
                     >
                       {header.isPlaceholder ? null : canSort ? (
                         <button
                           type="button"
                           onClick={header.column.getToggleSortingHandler()}
-                          className="inline-flex items-center gap-1.5 text-left font-semibold uppercase tracking-wide text-[#2d4534] hover:text-[#093B18]"
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap border-0 bg-transparent p-0 text-left font-semibold uppercase tracking-wide text-[#2d4534] hover:text-[#093B18]"
                         >
                           <table.FlexRender header={header} />
                           {sorted === 'asc' ? (

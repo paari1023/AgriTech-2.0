@@ -3,6 +3,7 @@
 import { useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Edit3, Eye, RefreshCw, ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-react';
+import { Dropdown } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import {
@@ -205,71 +206,57 @@ function AdministratorsContent({ embedded }: { embedded: boolean }) {
             onChange={(e) => setSearch(e.target.value)}
             aria-label="Search administrators"
           />
-          <select
-            className="sa-select"
+          <Dropdown
             value={sectorFilter}
-            onChange={(e) => {
-              setSectorFilter(e.target.value);
+            onChange={(next) => {
+              setSectorFilter(next);
               setUnitFilter('');
             }}
             aria-label="Filter by sector"
-          >
-            <option value="">All sectors</option>
-            {sectors.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <select
-            className="sa-select"
+            className="min-w-[160px]"
+            options={[
+              { value: '', label: 'All sectors' },
+              ...sectors.map((s) => ({ value: s.id, label: s.name })),
+            ]}
+          />
+          <Dropdown
             value={unitFilter}
-            onChange={(e) => setUnitFilter(e.target.value)}
+            onChange={setUnitFilter}
             aria-label="Filter by unit"
-          >
-            <option value="">All units</option>
-            {units
-              .filter((u) => !sectorFilter || u.sectorId === sectorFilter)
-              .map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-          </select>
-          <select
-            className="sa-select"
+            className="min-w-[150px]"
+            options={[
+              { value: '', label: 'All units' },
+              ...units
+                .filter((u) => !sectorFilter || u.sectorId === sectorFilter)
+                .map((u) => ({ value: u.id, label: u.name })),
+            ]}
+          />
+          <Dropdown
             value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
+            onChange={setRoleFilter}
             aria-label="Filter by role"
-          >
-            <option value="">All roles</option>
-            <option value="super_admin">Super Admin</option>
-            {ASSIGNABLE_ADMIN_ROLES.map((r) => (
-              <option key={r.code} value={r.code}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-          <select
-            className="sa-select"
+            className="min-w-[150px]"
+            options={[
+              { value: '', label: 'All roles' },
+              { value: 'super_admin', label: 'Super Admin' },
+              ...ASSIGNABLE_ADMIN_ROLES.map((r) => ({ value: r.code, label: r.label })),
+            ]}
+          />
+          <Dropdown
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={setStatusFilter}
             aria-label="Filter by status"
-          >
-            <option value="">All statuses</option>
-            <option value="active">Active</option>
-            <option value="suspended">Suspended</option>
-            <option value="revoked">Revoked</option>
-          </select>
+            className="min-w-[140px]"
+            options={[
+              { value: '', label: 'All statuses' },
+              { value: 'active', label: 'Active' },
+              { value: 'suspended', label: 'Suspended' },
+              { value: 'revoked', label: 'Revoked' },
+            ]}
+          />
           <button type="submit" className="sa-btn sa-btn-primary">
             Apply
           </button>
-          {embedded ? (
-            <button type="button" className="sa-btn" onClick={loadAll} disabled={loading}>
-              <RefreshCw size={14} />
-              Refresh
-            </button>
-          ) : null}
         </form>
 
         {loading ? (
