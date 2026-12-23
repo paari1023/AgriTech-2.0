@@ -2,7 +2,8 @@
 
 import clsx from 'clsx';
 import { useState } from 'react';
-import { Lock, RefreshCw, Save } from 'lucide-react';
+import { Lock, Save } from 'lucide-react';
+import { RefreshButton } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { useRolesAndPermissions, useSetRolePermissions } from '../api/hooks';
@@ -73,15 +74,10 @@ function RolesPermissionsContent() {
             Platform-level governance permissions remain strictly restricted to Super Admins.
           </p>
         </div>
-        <button
-          type="button"
-          className="sa-btn"
+        <RefreshButton
+          isRefreshing={rolesQuery.isFetching}
           onClick={() => void refreshRoles()}
-          disabled={rolesQuery.isFetching}
-        >
-          <RefreshCw size={14} />
-          Refresh
-        </button>
+        />
       </div>
 
       {error || loadError ? (

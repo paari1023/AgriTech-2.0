@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { MailPlus, RefreshCw } from 'lucide-react';
+import { MailPlus } from 'lucide-react';
+import { RefreshButton } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { useSuperAdminOverview } from '../api/hooks';
@@ -32,15 +33,7 @@ function OverviewContent() {
           </p>
         </div>
         <div className="sa-actions-row">
-          <button
-            type="button"
-            className="sa-btn"
-            onClick={() => void refetch()}
-            disabled={isFetching}
-          >
-            <RefreshCw size={14} />
-            Refresh
-          </button>
+          <RefreshButton isRefreshing={isFetching} onClick={() => void refetch()} />
           <Link
             href="/super-admin/administrators?tab=invitations&new=1"
             className="sa-btn sa-btn-primary"

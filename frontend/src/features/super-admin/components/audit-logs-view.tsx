@@ -1,9 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { RefreshCw } from 'lucide-react';
 import { DataTable, type DataTableColumnDef } from '@/components/data-table/data-table';
-import { Alert, Badge, Button, Select } from '@/components/ui';
+import { Alert, Badge, Dropdown, RefreshButton } from '@/components/ui';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { getErrorMessage } from '@/lib/format';
 import type { AuditLogEntry } from '@/types/super-admin';
@@ -72,15 +71,10 @@ function AuditLogsContent() {
             immutable to ordinary administrators and reflect live backend operations.
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
+        <RefreshButton
+          isRefreshing={isLoading || isFetching}
           onClick={() => void refetch()}
-          disabled={isLoading || isFetching}
-        >
-          <RefreshCw size={14} />
-          Refresh
-        </Button>
+        />
       </div>
 
       {error ? (
@@ -101,18 +95,18 @@ function AuditLogsContent() {
               <label htmlFor="audit-action-filter" className="sa-field-label">
                 Event Type:
               </label>
-              <Select
+              <Dropdown
                 id="audit-action-filter"
                 value={actionType}
-                onChange={(e) => setActionType(e.target.value)}
-              >
-                <option value="">All administrative events</option>
-                {Object.entries(AUDIT_ACTION_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
+                onChange={setActionType}
+                options={[
+                  { value: '', label: 'All administrative events' },
+                  ...Object.entries(AUDIT_ACTION_LABELS).map(([key, label]) => ({
+                    value: key,
+                    label,
+                  })),
+                ]}
+              />
             </div>
             <span className="sa-help">{logs.length} event(s)</span>
           </div>

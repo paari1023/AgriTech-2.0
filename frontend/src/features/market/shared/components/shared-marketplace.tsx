@@ -3,7 +3,6 @@
 import Image from 'next/image';
 import {
   ArrowRight,
-  ArrowUpDown,
   Check,
   Eye,
   Gavel,
@@ -16,11 +15,11 @@ import {
   ShoppingBag,
   Star,
   Store,
-  Tag,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button, Dropdown, RefreshButton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { errorMessage } from '@/features/dashboard/lib/format';
@@ -373,15 +372,11 @@ function SharedMarketplaceContent({
             <span className={styles.countPill}>
               {totalItems} {totalItems === 1 ? 'listing' : 'listings'}
             </span>
-            <button
-              className={styles.outlineButton}
-              type="button"
+            <RefreshButton
+              isRefreshing={listingsQuery.isFetching}
               onClick={reload}
-              disabled={loading}
               aria-label="Refresh listings"
-            >
-              <RefreshCw aria-hidden="true" /> Refresh
-            </button>
+            />
           </div>
         </div>
 
@@ -406,22 +401,16 @@ function SharedMarketplaceContent({
               </button>
             ) : null}
           </label>
-          <label className={styles.inputWrap}>
-            <Tag aria-hidden="true" />
-            <span className={styles.visuallyHidden}>Filter by category</span>
-            <select
-              aria-label="Filter by category"
-              value={category}
-              onChange={(event) => setCategory(event.target.value)}
-            >
-              <option value="">All categories</option>
-              {MARKETPLACE_CATEGORIES.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Dropdown
+            fullWidth
+            aria-label="Filter by category"
+            value={category}
+            onChange={setCategory}
+            options={[
+              { value: '', label: 'All categories' },
+              ...MARKETPLACE_CATEGORIES.map((item) => ({ value: item, label: item })),
+            ]}
+          />
           <label className={styles.inputWrap}>
             <MapPin aria-hidden="true" />
             <span className={styles.visuallyHidden}>Filter by location</span>
@@ -432,19 +421,17 @@ function SharedMarketplaceContent({
               onChange={(event) => setLocation(event.target.value)}
             />
           </label>
-          <label className={styles.inputWrap}>
-            <Package aria-hidden="true" />
-            <span className={styles.visuallyHidden}>Filter by availability</span>
-            <select
-              aria-label="Filter by availability"
-              value={availability}
-              onChange={(event) => setAvailability(event.target.value)}
-            >
-              <option value="available">In stock only</option>
-              <option value="low_stock">Low stock (≤ 100 kg)</option>
-              <option value="all">All published</option>
-            </select>
-          </label>
+          <Dropdown
+            fullWidth
+            aria-label="Filter by availability"
+            value={availability}
+            onChange={setAvailability}
+            options={[
+              { value: 'available', label: 'In stock only' },
+              { value: 'low_stock', label: 'Low stock (≤ 100 kg)' },
+              { value: 'all', label: 'All published' },
+            ]}
+          />
         </div>
 
         <div className={styles.filtersSecondRow}>
@@ -453,8 +440,8 @@ function SharedMarketplaceContent({
             <input
               aria-label="Minimum price per kg"
               type="number"
-              min="0"
-              step="0.01"
+              min="0.1"
+              step="0.1"
               placeholder="Min LKR / kg"
               value={minPrice}
               onChange={(event) => setMinPrice(event.target.value)}
@@ -465,33 +452,36 @@ function SharedMarketplaceContent({
             <input
               aria-label="Maximum price per kg"
               type="number"
-              min="0"
-              step="0.01"
+              min="0.1"
+              step="0.1"
               placeholder="Max LKR / kg"
               value={maxPrice}
               onChange={(event) => setMaxPrice(event.target.value)}
             />
           </label>
-          <label className={styles.inputWrap}>
-            <ArrowUpDown aria-hidden="true" />
-            <span className={styles.visuallyHidden}>Sort listings</span>
-            <select
-              aria-label="Sort listings"
-              value={sort}
-              onChange={(event) => setSort(event.target.value)}
-            >
-              <option value="newest">Recently listed</option>
-              <option value="price_asc">Price: low to high</option>
-              <option value="price_desc">Price: high to low</option>
-              <option value="quantity_desc">Largest available stock</option>
-              <option value="rating_desc">Highest rated seller</option>
-            </select>
-          </label>
+          <Dropdown
+            fullWidth
+            aria-label="Sort listings"
+            value={sort}
+            onChange={setSort}
+            options={[
+              { value: 'newest', label: 'Recently listed' },
+              { value: 'price_asc', label: 'Price: low to high' },
+              { value: 'price_desc', label: 'Price: high to low' },
+              { value: 'quantity_desc', label: 'Largest available stock' },
+              { value: 'rating_desc', label: 'Highest rated seller' },
+            ]}
+          />
           <div />
           {hasActiveFilters ? (
-            <button className={styles.ghostButton} type="button" onClick={clearFilters}>
-              <X aria-hidden="true" /> Reset filters
-            </button>
+            <Button
+              variant="ghost"
+              size="sm"
+              leftIcon={<X size={14} aria-hidden="true" />}
+              onClick={clearFilters}
+            >
+              Reset filters
+            </Button>
           ) : null}
         </div>
 
@@ -874,7 +864,7 @@ function SharedMarketplaceContent({
                               : 0.001
                           }
                           max={selectedListing.availableQuantityKg}
-                          step="0.001"
+                          step="0.1"
                           required
                           placeholder={`Up to ${selectedListing.availableQuantityKg} kg`}
                           value={bidQuantity}
@@ -932,7 +922,7 @@ function SharedMarketplaceContent({
                               : 0.001
                           }
                           max={selectedListing.availableQuantityKg}
-                          step="0.001"
+                          step="0.1"
                           required
                           placeholder={`Up to ${selectedListing.availableQuantityKg} kg`}
                           value={orderQuantity}

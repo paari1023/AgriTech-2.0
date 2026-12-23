@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { MapPin, Search } from 'lucide-react';
 import { DataTable, type DataTableColumnDef } from '@/components/data-table/data-table';
-import { Alert, Badge } from '@/components/ui';
+import { Alert, Badge, Dropdown } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
 import type { EarningsEntry } from '@/types/driver';
 import {
@@ -183,18 +183,17 @@ export function DriverEarnings({ regionLabel }: DriverEarningsProps) {
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>
-            <select
-              className="drv-select"
-              style={{ width: 'auto', minWidth: 148 }}
+            <Dropdown
               aria-label="Filter by status"
               value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-            >
-              <option value="all">All Statuses</option>
-              <option value="completed">Completed</option>
-              <option value="paid_out">Paid Out</option>
-              <option value="pending">Pending</option>
-            </select>
+              onChange={setStatusFilter}
+              options={[
+                { value: 'all', label: 'All Statuses' },
+                { value: 'completed', label: 'Completed' },
+                { value: 'paid_out', label: 'Paid Out' },
+                { value: 'pending', label: 'Pending' },
+              ]}
+            />
           </div>
         </div>
 

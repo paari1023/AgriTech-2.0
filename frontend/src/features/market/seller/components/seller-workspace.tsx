@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { RefreshButton } from '@/components/ui';
 import { api, isAbortError } from '@/lib/api';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { errorMessage } from '@/features/dashboard/lib/format';
@@ -710,14 +711,7 @@ function SellerWorkspaceContent({
                   </h2>
                 </div>
               </div>
-              <button
-                className={styles.outlineButton}
-                type="button"
-                onClick={reload}
-                disabled={loading}
-              >
-                <RefreshCw aria-hidden="true" /> Refresh
-              </button>
+              <RefreshButton isRefreshing={pageQuery.isFetching} onClick={reload} />
             </div>
 
             {loading ? (
@@ -1553,8 +1547,8 @@ function SellerWorkspaceContent({
                 Available stock (kg)
                 <input
                   type="number"
-                  min="0.001"
-                  step="0.001"
+                  min="0.1"
+                  step="0.1"
                   required
                   value={productForm.quantityKg}
                   onChange={(event) => updateProductForm('quantityKg', event.target.value)}
@@ -1564,8 +1558,8 @@ function SellerWorkspaceContent({
                 Minimum order (kg, optional)
                 <input
                   type="number"
-                  min="0"
-                  step="0.001"
+                  min="0.1"
+                  step="0.1"
                   value={productForm.minimumOrderKg}
                   onChange={(event) => updateProductForm('minimumOrderKg', event.target.value)}
                 />

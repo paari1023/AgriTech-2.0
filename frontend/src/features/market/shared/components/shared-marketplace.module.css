@@ -40,11 +40,16 @@
 }
 
 .marketplace button:focus-visible,
-.marketplace input:focus-visible,
-.marketplace select:focus-visible,
-.marketplace textarea:focus-visible {
+.marketplace select:focus-visible {
   outline: 3px solid var(--leaf);
   outline-offset: 2px;
+}
+
+.marketplace input:focus,
+.marketplace input:focus-visible,
+.marketplace textarea:focus,
+.marketplace textarea:focus-visible {
+  outline: none;
 }
 
 .sellerBanner {

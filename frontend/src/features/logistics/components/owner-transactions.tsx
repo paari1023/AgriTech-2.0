@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { MapPin, Search, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { DataTable, type DataTableColumnDef } from '@/components/data-table/data-table';
-import { Alert, Badge } from '@/components/ui';
+import { Alert, Badge, Dropdown } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
 import type { VehicleRental } from '@/types/vehicle-owner';
 import { formatCurrency, formatDateTime, formatShortDate } from '../constants';
@@ -171,29 +171,27 @@ export function OwnerTransactions({ regionLabel }: OwnerTransactionsProps) {
             />
           </div>
           <div className="drv-filter-group">
-            <select
-              className="drv-select"
-              style={{ width: 'auto', minWidth: 132 }}
+            <Dropdown
               aria-label="Filter by date range"
               value={dateRange}
-              onChange={(event) => setDateRange(event.target.value)}
-            >
-              <option value="all">All Dates</option>
-              <option value="30d">Last 30 Days</option>
-              <option value="90d">Last 90 Days</option>
-            </select>
-            <select
-              className="drv-select"
-              style={{ width: 'auto', minWidth: 140 }}
+              onChange={setDateRange}
+              options={[
+                { value: 'all', label: 'All Dates' },
+                { value: '30d', label: 'Last 30 Days' },
+                { value: '90d', label: 'Last 90 Days' },
+              ]}
+            />
+            <Dropdown
               aria-label="Filter by payment status"
               value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-            >
-              <option value="all">All Statuses</option>
-              <option value="held">Held</option>
-              <option value="released">Released</option>
-              <option value="paid_out">Paid Out</option>
-            </select>
+              onChange={setStatusFilter}
+              options={[
+                { value: 'all', label: 'All Statuses' },
+                { value: 'held', label: 'Held' },
+                { value: 'released', label: 'Released' },
+                { value: 'paid_out', label: 'Paid Out' },
+              ]}
+            />
           </div>
         </div>
 

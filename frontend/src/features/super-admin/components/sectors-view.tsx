@@ -2,21 +2,22 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Building2, Edit3, Plus, RefreshCw } from 'lucide-react';
+import { Building2, Edit3, Plus } from 'lucide-react';
 import { ApiError } from '@/lib/api';
 import { DataTable, type DataTableColumnDef } from '@/components/data-table/data-table';
 import {
   Alert,
   Badge,
   Button,
+  RefreshButton,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Dropdown,
   Input,
-  Select,
   buttonVariants,
 } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -167,15 +168,10 @@ function SectorsContent() {
           </p>
         </div>
         <div className="sa-actions-row">
-          <Button
-            variant="outline"
-            size="sm"
+          <RefreshButton
+            isRefreshing={isLoading || isFetching}
             onClick={() => void refetch()}
-            disabled={isLoading || isFetching}
-          >
-            <RefreshCw size={14} />
-            Refresh
-          </Button>
+          />
           <Button variant="primary" size="sm" onClick={() => setShowCreate((prev) => !prev)}>
             <Plus size={14} />
             Add Sector
@@ -300,14 +296,16 @@ function SectorsContent() {
             </div>
             <div className="sa-field">
               <label htmlFor="edit-sec-status">Status</label>
-              <Select
+              <Dropdown
                 id="edit-sec-status"
+                fullWidth
                 value={editStatus}
-                onChange={(e) => setEditStatus(e.target.value as 'active' | 'inactive')}
-              >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-              </Select>
+                onChange={(val) => setEditStatus(val as 'active' | 'inactive')}
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'inactive', label: 'Inactive' },
+                ]}
+              />
             </div>
             <div className="sa-field sa-field-full">
               <label htmlFor="edit-sec-desc">Description</label>
