@@ -84,21 +84,37 @@ describe('Seller workspace live API integration', () => {
     await user.type(within(dialog).getByLabelText('Product name'), 'Pumpkin');
     await user.type(within(dialog).getByLabelText('Price per kg (LKR)'), '125');
     await user.type(within(dialog).getByLabelText('Available stock (kg)'), '80');
-    await user.type(within(dialog).getByLabelText('Farm / pickup location'), 'Matale Farm');
+    await user.selectOptions(within(dialog).getByLabelText('Sale type'), 'direct');
+
+    const locationSelect = within(dialog).getByLabelText('Farm / pickup location');
+    // Placeholder + all 25 Sri Lankan districts
+    expect(within(locationSelect).getAllByRole('option')).toHaveLength(26);
+    expect(
+      within(locationSelect).getByRole('option', { name: 'Nuwara Eliya' }),
+    ).toBeInTheDocument();
+    expect(within(locationSelect).getByRole('option', { name: 'Jaffna' })).toBeInTheDocument();
+    await user.selectOptions(locationSelect, 'Matale');
     await user.click(within(dialog).getByRole('button', { name: 'Create & Publish' }));
 
     expect(mocks.apiPost).toHaveBeenCalledWith(
       '/api/seller/listings',
       expect.objectContaining({
         product: 'Pumpkin',
-        location: 'Matale Farm',
+        location: 'Matale',
         pricePerKg: 125,
         quantityKg: 80,
+        saleType: 'direct',
         status: 'published',
       }),
     );
     expect(await screen.findByRole('heading', { name: 'Pumpkin' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /My Products/ })).toHaveTextContent('(2)');
+
+    // Verify saved sale type and district display in product view modal
+    await user.click(screen.getByRole('button', { name: 'View Pumpkin' }));
+    const viewDialog = screen.getByRole('dialog', { name: 'Pumpkin' });
+    expect(within(viewDialog).getByText('Direct Buy')).toBeInTheDocument();
+    expect(within(viewDialog).getByText('Matale')).toBeInTheDocument();
   });
 
   it('loads incoming buyer bids and submits accept decision to Go API', async () => {

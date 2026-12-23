@@ -2,6 +2,7 @@ export type MarketplaceListingsParams = {
   q: string;
   category: string;
   location: string;
+  saleType?: string;
   minPrice: string;
   maxPrice: string;
   availability: string;

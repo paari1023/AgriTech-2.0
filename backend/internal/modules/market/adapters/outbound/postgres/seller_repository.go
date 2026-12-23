@@ -34,6 +34,7 @@ func (r *SellerRepository) ListListings(ctx context.Context, sellerID string) (r
 			  coalesce(market.buyer_available_listing_quantity(listing.id), listing.quantity, 0)::float8,
 			  listing.minimum_order_qty::float8,
 			  coalesce(listing.asking_price, 0)::float8,
+			  coalesce(nullif(lower(btrim(listing.sale_type)), ''), 'direct'),
 			  lower(coalesce(listing.listing_status, 'draft')),
 			  to_char(listing.harvest_date, 'YYYY-MM-DD'),
 			  coalesce(listing.image_url, ''),
@@ -70,7 +71,7 @@ func (r *SellerRepository) ListListings(ctx context.Context, sellerID string) (r
 			if err := rows.Scan(
 				&item.ID, &harvestID, &item.Product, &item.Category, &item.Variety, &item.Quality,
 				&item.Description, &item.Location, &item.Quantity, &item.Available,
-				&item.MinimumOrder, &item.PricePerKg, &item.Status, &item.HarvestDate,
+				&item.MinimumOrder, &item.PricePerKg, &item.SaleType, &item.Status, &item.HarvestDate,
 				&item.ImageURL, &item.ListedAt, &item.ExpiresAt, &item.UpdatedAt,
 				&item.PendingBidCount, &item.OrderCount,
 			); err != nil {
@@ -135,27 +136,27 @@ func (r *SellerRepository) CreateListing(
 		err := tx.QueryRow(ctx, `
 			INSERT INTO market.market_listings (
 			  seller_id, product_name, category, variety, quality_grade, description,
-			  location, quantity, minimum_order_qty, asking_price, listing_status,
+			  location, quantity, minimum_order_qty, asking_price, sale_type, listing_status,
 			  harvest_date, expiry_date, image_url
 			)
 			VALUES (
 			  $1::uuid, $2, nullif($3, ''), nullif($4, ''), nullif($5, ''), nullif($6, ''),
-			  $7, $8, $9, $10, $11, $12::date, $13, nullif($14, '')
+			  $7, $8, $9, $10, $11, $12, $13::date, $14, nullif($15, '')
 			)
 			RETURNING id::text, product_name, coalesce(category, ''), coalesce(variety, ''),
 			  coalesce(quality_grade, ''), coalesce(description, ''), coalesce(location, ''),
 			  quantity::float8, quantity::float8, minimum_order_qty::float8,
-			  asking_price::float8, lower(listing_status),
+			  asking_price::float8, coalesce(nullif(lower(btrim(sale_type)), ''), 'direct'), lower(listing_status),
 			  to_char(harvest_date, 'YYYY-MM-DD'), coalesce(image_url, ''),
 			  listed_date, expiry_date, updated_at`,
 			sellerID, input.Product, input.Category, input.Variety, input.Quality,
 			input.Description, input.Location, input.Quantity, input.MinimumOrder,
-			input.PricePerKg, input.Status, harvestDate, expiresAt, input.ImageURL,
+			input.PricePerKg, input.SaleType, input.Status, harvestDate, expiresAt, input.ImageURL,
 		).Scan(
 			&result.ID, &result.Product, &result.Category, &result.Variety,
 			&result.Quality, &result.Description, &result.Location,
 			&result.Quantity, &result.Available, &result.MinimumOrder,
-			&result.PricePerKg, &result.Status, &result.HarvestDate,
+			&result.PricePerKg, &result.SaleType, &result.Status, &result.HarvestDate,
 			&result.ImageURL, &result.ListedAt, &result.ExpiresAt, &result.UpdatedAt,
 		)
 		return mapBuyerDBError(err)
@@ -187,6 +188,7 @@ func (r *SellerRepository) UpdateListing(
 			  listing.quantity::float8,
 			  listing.minimum_order_qty::float8,
 			  coalesce(listing.asking_price, 0)::float8,
+			  coalesce(nullif(lower(btrim(listing.sale_type)), ''), 'direct'),
 			  lower(coalesce(listing.listing_status, 'draft')),
 			  to_char(listing.harvest_date, 'YYYY-MM-DD'),
 			  coalesce(listing.image_url, ''),
@@ -197,7 +199,7 @@ func (r *SellerRepository) UpdateListing(
 		).Scan(
 			&current.ID, &harvestID, &current.Product, &current.Category, &current.Variety,
 			&current.Quality, &current.Description, &current.Location,
-			&current.Quantity, &current.MinimumOrder, &current.PricePerKg,
+			&current.Quantity, &current.MinimumOrder, &current.PricePerKg, &current.SaleType,
 			&current.Status, &current.HarvestDate, &current.ImageURL, &current.ExpiresAt,
 		)
 		if err != nil {
@@ -253,6 +255,9 @@ func (r *SellerRepository) UpdateListing(
 		}
 		if input.PricePerKg != nil {
 			current.PricePerKg = *input.PricePerKg
+		}
+		if input.SaleType != nil {
+			current.SaleType = *input.SaleType
 		}
 		if input.Status != nil {
 			current.Status = *input.Status
@@ -325,28 +330,29 @@ func (r *SellerRepository) UpdateListing(
 			    quantity = $9,
 			    minimum_order_qty = $10,
 			    asking_price = $11,
-			    listing_status = $12,
-			    harvest_date = $13::date,
-			    expiry_date = $14,
-			    image_url = nullif($15, ''),
+			    sale_type = $12,
+			    listing_status = $13,
+			    harvest_date = $14::date,
+			    expiry_date = $15,
+			    image_url = nullif($16, ''),
 			    updated_at = now()
 			WHERE id = $1::uuid AND seller_id = $2::uuid
 			RETURNING id::text, product_name, coalesce(category, ''), coalesce(variety, ''),
 			  coalesce(quality_grade, ''), coalesce(description, ''), coalesce(location, ''),
 			  quantity::float8,
 			  coalesce(market.buyer_available_listing_quantity(id), quantity)::float8,
-			  minimum_order_qty::float8, asking_price::float8, lower(listing_status),
+			  minimum_order_qty::float8, asking_price::float8, coalesce(nullif(lower(btrim(sale_type)), ''), 'direct'), lower(listing_status),
 			  to_char(harvest_date, 'YYYY-MM-DD'), coalesce(image_url, ''),
 			  listed_date, expiry_date, updated_at`,
 			listingID, sellerID, current.Product, current.Category, current.Variety,
 			current.Quality, current.Description, current.Location, current.Quantity,
-			current.MinimumOrder, current.PricePerKg, current.Status, harvestDate,
+			current.MinimumOrder, current.PricePerKg, current.SaleType, current.Status, harvestDate,
 			expiresAt, current.ImageURL,
 		).Scan(
 			&result.ID, &result.Product, &result.Category, &result.Variety,
 			&result.Quality, &result.Description, &result.Location,
 			&result.Quantity, &result.Available, &result.MinimumOrder,
-			&result.PricePerKg, &result.Status, &result.HarvestDate,
+			&result.PricePerKg, &result.SaleType, &result.Status, &result.HarvestDate,
 			&result.ImageURL, &result.ListedAt, &result.ExpiresAt, &result.UpdatedAt,
 		)
 		return mapBuyerDBError(err)

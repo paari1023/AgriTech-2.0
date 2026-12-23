@@ -34,6 +34,8 @@ export const sellerPages = [
 
 export type SellerPage = (typeof sellerPages)[number]['id'];
 
+import type { SaleType } from '@/features/market/shared/types';
+
 export type ProductCategory = 'Vegetables' | 'Fruits' | 'Grains & Pulses' | 'Spices';
 export type ListingStatus = 'draft' | 'published' | 'inactive' | 'unavailable';
 
@@ -49,6 +51,7 @@ export type SellerListing = {
   availableQuantityKg: number;
   minimumOrderKg?: number;
   pricePerKg: number;
+  saleType?: SaleType;
   status: ListingStatus | string;
   harvestDate?: string;
   imageUrl?: string;
@@ -140,6 +143,7 @@ export type ProductFormValues = {
   pricePerKg: string;
   quantityKg: string;
   minimumOrderKg: string;
+  saleType: SaleType;
   status: ListingStatus;
   harvestDate: string;
   expiresAt: string;

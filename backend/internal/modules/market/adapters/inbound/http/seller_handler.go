@@ -60,6 +60,7 @@ func (h *SellerHandler) createListing(w http.ResponseWriter, r *http.Request) {
 		Quantity     float64  `json:"quantityKg"`
 		MinimumOrder *float64 `json:"minimumOrderKg"`
 		PricePerKg   float64  `json:"pricePerKg"`
+		SaleType     string   `json:"saleType"`
 		Status       string   `json:"status"`
 		HarvestDate  string   `json:"harvestDate"`
 		ExpiresAt    string   `json:"expiresAt"`
@@ -80,6 +81,7 @@ func (h *SellerHandler) createListing(w http.ResponseWriter, r *http.Request) {
 		Quantity:     body.Quantity,
 		MinimumOrder: body.MinimumOrder,
 		PricePerKg:   body.PricePerKg,
+		SaleType:     body.SaleType,
 		Status:       body.Status,
 		HarvestDate:  body.HarvestDate,
 		ExpiresAt:    body.ExpiresAt,
@@ -103,6 +105,7 @@ func (h *SellerHandler) updateListing(w http.ResponseWriter, r *http.Request) {
 		Quantity     *float64 `json:"quantityKg"`
 		MinimumOrder *float64 `json:"minimumOrderKg"`
 		PricePerKg   *float64 `json:"pricePerKg"`
+		SaleType     *string  `json:"saleType"`
 		Status       *string  `json:"status"`
 		HarvestDate  *string  `json:"harvestDate"`
 		ExpiresAt    *string  `json:"expiresAt"`
@@ -123,6 +126,7 @@ func (h *SellerHandler) updateListing(w http.ResponseWriter, r *http.Request) {
 		Quantity:     body.Quantity,
 		MinimumOrder: body.MinimumOrder,
 		PricePerKg:   body.PricePerKg,
+		SaleType:     body.SaleType,
 		Status:       body.Status,
 		HarvestDate:  body.HarvestDate,
 		ExpiresAt:    body.ExpiresAt,

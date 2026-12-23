@@ -7,6 +7,11 @@ import { ApiError } from '@/lib/api';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { useCurrentUser } from '@/features/identity/api/hooks';
 import { SharedMarketplace } from '@/features/market/shared/components/shared-marketplace';
+import { SaleTypeFilter } from '@/features/market/shared/components/sale-type-filter';
+import {
+  SRI_LANKAN_DISTRICTS,
+  type SaleTypeFilter as SaleTypeFilterValue,
+} from '@/features/market/shared/types';
 
 const categories = ['All categories', 'Produce', 'Grains', 'Seeds', 'Equipment', 'Storage'];
 
@@ -21,6 +26,8 @@ export function MarketplacePage() {
 function MarketplacePageContent() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(categories[0]!);
+  const [location, setLocation] = useState('');
+  const [saleType, setSaleType] = useState<SaleTypeFilterValue>('all');
   const [menuOpen, setMenuOpen] = useState(false);
   const currentUserQuery = useCurrentUser();
   const user = currentUserQuery.data?.user ?? null;
@@ -166,6 +173,21 @@ function MarketplacePageContent() {
                       ))}
                     </select>
                   </label>
+                  <label className="marketplace-category">
+                    <span>Location</span>
+                    <select value={location} onChange={(event) => setLocation(event.target.value)}>
+                      <option value="">All locations</option>
+                      {SRI_LANKAN_DISTRICTS.map((district) => (
+                        <option key={district} value={district}>
+                          {district}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="marketplace-category">
+                    <span>Sale type</span>
+                    <SaleTypeFilter ariaLabel="Sale type" value={saleType} onChange={setSaleType} />
+                  </label>
                 </div>
 
                 {matchingListings.length ? (
@@ -183,7 +205,7 @@ function MarketplacePageContent() {
                     </span>
                     <p className="eyebrow">No published listings</p>
                     <h3>
-                      {query || category !== categories[0]
+                      {query || category !== categories[0] || location || saleType !== 'all'
                         ? 'Nothing matches these filters yet.'
                         : 'The first harvest is still to come.'}
                     </h3>

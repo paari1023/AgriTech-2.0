@@ -21,6 +21,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, isAbortError } from '@/lib/api';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { errorMessage } from '@/features/dashboard/lib/format';
+import { marketKeys } from '@/features/market/api/queries';
 import { SharedMarketplace } from '@/features/market/shared/components/shared-marketplace';
 import {
   formatDate,
@@ -255,17 +256,19 @@ function BuyerWorkspaceContent({
   const deliveries = useMemo(() => pageData?.deliveries ?? [], [pageData]);
   const disputes = useMemo(() => pageData?.disputes ?? [], [pageData]);
   const loading = page !== 'marketplace' && pageQuery.isPending;
+  const refreshing = pageQuery.isFetching && !loading;
   const pageError = pageQuery.error
     ? errorMessage(pageQuery.error)
     : (pageData?.partialErrors.join(' · ') ?? '');
   const displayedError = error || pageError;
   const busyMutation = useMutation({
     mutationFn: (action: () => Promise<unknown>) => action(),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['market'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: marketKeys.all }),
   });
   const busy = busyMutation.isPending;
   const reload = () => {
     setError('');
+    void queryClient.invalidateQueries({ queryKey: marketKeys.all });
     if (page !== 'marketplace') {
       void pageQuery.refetch();
     }
@@ -454,9 +457,6 @@ function BuyerWorkspaceContent({
             <p className={styles.muted}>Track sent offers and convert accepted bids into orders.</p>
           </div>
         </div>
-        <button className={styles.secondary} type="button" onClick={reload} disabled={loading}>
-          <RefreshCw aria-hidden="true" /> Refresh
-        </button>
       </div>
       {loading ? (
         <p role="status" className={styles.muted}>
@@ -549,42 +549,68 @@ function BuyerWorkspaceContent({
         </div>
       ) : null}
       {editingBid ? (
-        <form className={styles.actionRow} onSubmit={(event) => updateBid(event, editingBid)}>
-          <label className={styles.field}>
-            <span>Quantity (kg)</span>
-            <input
-              aria-label="Edit bid quantity in kg"
-              type="number"
-              min="0.001"
-              step="0.001"
-              required
-              value={bidDraft.quantity}
-              onChange={(event) =>
-                setBidDraft((draft) => ({ ...draft, quantity: event.target.value }))
-              }
-            />
-          </label>
-          <label className={styles.field}>
-            <span>Offer price per kg (LKR)</span>
-            <input
-              aria-label="Edit bid price per kg"
-              type="number"
-              min="0.01"
-              step="0.01"
-              required
-              value={bidDraft.price}
-              onChange={(event) =>
-                setBidDraft((draft) => ({ ...draft, price: event.target.value }))
-              }
-            />
-          </label>
-          <button className={styles.primary} type="submit" disabled={busy}>
-            <Check aria-hidden="true" /> Save changes
-          </button>
-          <button className={styles.secondary} type="button" onClick={() => setEditingBid('')}>
-            Cancel
-          </button>
-        </form>
+        <div
+          className={styles.modalScrim}
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setEditingBid('');
+          }}
+        >
+          <section
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="buyer-edit-bid-title"
+          >
+            <div className={styles.modalHeader}>
+              <h2 id="buyer-edit-bid-title">Edit Bid</h2>
+            </div>
+            <form onSubmit={(event) => updateBid(event, editingBid)}>
+              <div className={styles.fieldGrid}>
+                <label className={styles.field}>
+                  <span>Quantity (kg)</span>
+                  <input
+                    aria-label="Edit bid quantity in kg"
+                    type="number"
+                    min="0.1"
+                    step="0.1"
+                    required
+                    value={bidDraft.quantity}
+                    onChange={(event) =>
+                      setBidDraft((draft) => ({ ...draft, quantity: event.target.value }))
+                    }
+                  />
+                </label>
+                <label className={styles.field}>
+                  <span>Offer price per kg (LKR)</span>
+                  <input
+                    aria-label="Edit bid price per kg"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={bidDraft.price}
+                    onChange={(event) =>
+                      setBidDraft((draft) => ({ ...draft, price: event.target.value }))
+                    }
+                  />
+                </label>
+              </div>
+              <div className={styles.modalActions}>
+                <button
+                  className={styles.secondary}
+                  type="button"
+                  onClick={() => setEditingBid('')}
+                >
+                  Cancel
+                </button>
+                <button className={styles.primary} type="submit" disabled={busy}>
+                  <Check aria-hidden="true" /> Save Changes
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
       ) : null}
       {orderBid ? (
         <form
@@ -637,9 +663,6 @@ function BuyerWorkspaceContent({
         </div>
         <div className={styles.rowActions}>
           <span className={styles.countPill}>{activeOrders.length} active</span>
-          <button className={styles.secondary} type="button" onClick={reload} disabled={loading}>
-            <RefreshCw aria-hidden="true" /> Refresh
-          </button>
         </div>
       </div>
       {loading ? (
@@ -1294,9 +1317,24 @@ function BuyerWorkspaceContent({
             AgriTech.
           </p>
         </div>
-        <div className={styles.count}>
-          <strong>{headerMetric.value}</strong>
-          <span>{headerMetric.label}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className={styles.refreshCard}
+            onClick={reload}
+            disabled={loading || refreshing}
+            aria-label="Refresh workspace"
+          >
+            <RefreshCw
+              className={refreshing ? 'h-4 w-4 animate-spin' : 'h-4 w-4'}
+              aria-hidden="true"
+            />
+            Refresh
+          </button>
+          <div className={styles.count}>
+            <strong>{headerMetric.value}</strong>
+            <span>{headerMetric.label}</span>
+          </div>
         </div>
       </div>
       {displayedError ? (
@@ -1311,6 +1349,7 @@ function BuyerWorkspaceContent({
         <SharedMarketplace
           role="buyer"
           currentUserId={currentUserId}
+          hideRefresh
           onCountChange={setMarketplaceCount}
           onNavigateToBuyerBids={onNavigatePage ? () => onNavigatePage('bids') : undefined}
           onNavigateToBuyerOrders={onNavigatePage ? () => onNavigatePage('orders') : undefined}
