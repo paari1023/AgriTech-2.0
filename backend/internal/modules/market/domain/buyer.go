@@ -51,6 +51,7 @@ type Listing struct {
 	Available         float64        `json:"availableQuantityKg"`
 	MinimumOrder      *float64       `json:"minimumOrderKg,omitempty"`
 	PricePerKg        float64        `json:"pricePerKg"`
+	SaleType          string         `json:"saleType"`
 	Status            string         `json:"status"`
 	HarvestDate       *string        `json:"harvestDate,omitempty"`
 	ImageURL          string         `json:"imageUrl,omitempty"`
