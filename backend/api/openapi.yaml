@@ -1263,7 +1263,7 @@ paths:
         '200': { description: Assignment status updated and governance audit event recorded. }
         '400': { description: Invalid action or note. }
         '401': { description: Missing or expired session. }
-        '403': { description: Origin, role, permission, or scope denied. }
+        '403': { description: "Origin, role, permission, or scope denied." }
         '404': { description: Assignment not found. }
   /api/v1/identity/department-admin/requests:
     get:
@@ -1305,7 +1305,7 @@ paths:
         '200': { description: Institutional access request reviewed. }
         '400': { description: Invalid decision parameters. }
         '401': { description: Missing or expired session. }
-        '403': { description: Origin, role, permission, or scope denied. }
+        '403': { description: "Origin, role, permission, or scope denied." }
         '404': { description: Access request not found. }
   /api/v1/market/price-records:
     get:
