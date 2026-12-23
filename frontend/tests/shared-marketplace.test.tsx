@@ -225,7 +225,10 @@ describe('SharedMarketplace', () => {
     await user.click(within(filteredOnionCard).getByRole('button', { name: /Add to Cart/i }));
     const detailDialog = await screen.findByRole('dialog');
     await user.type(within(detailDialog).getByLabelText(/Order quantity \(kg\)/), '1');
-    await user.type(within(detailDialog).getByLabelText('Delivery address'), 'Colombo Market Bay 4');
+    await user.type(
+      within(detailDialog).getByLabelText('Delivery address'),
+      'Colombo Market Bay 4',
+    );
     await user.click(within(detailDialog).getByRole('button', { name: /^Add to Cart$/i }));
     await user.click(screen.getByRole('button', { name: /Open cart with 1 items/i }));
 
