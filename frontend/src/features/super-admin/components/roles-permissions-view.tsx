@@ -74,10 +74,7 @@ function RolesPermissionsContent() {
             Platform-level governance permissions remain strictly restricted to Super Admins.
           </p>
         </div>
-        <RefreshButton
-          isRefreshing={rolesQuery.isFetching}
-          onClick={() => void refreshRoles()}
-        />
+        <RefreshButton isRefreshing={rolesQuery.isFetching} onClick={() => void refreshRoles()} />
       </div>
 
       {error || loadError ? (

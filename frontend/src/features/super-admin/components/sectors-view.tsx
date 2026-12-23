@@ -168,10 +168,7 @@ function SectorsContent() {
           </p>
         </div>
         <div className="sa-actions-row">
-          <RefreshButton
-            isRefreshing={isLoading || isFetching}
-            onClick={() => void refetch()}
-          />
+          <RefreshButton isRefreshing={isLoading || isFetching} onClick={() => void refetch()} />
           <Button variant="primary" size="sm" onClick={() => setShowCreate((prev) => !prev)}>
             <Plus size={14} />
             Add Sector

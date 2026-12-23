@@ -12,7 +12,8 @@ export const buttonVariants = cva(
       variant: {
         primary: 'bg-[#093B18] text-[#FBFAF4] hover:bg-[#0d5022]',
         secondary: 'bg-[#71AC1A] text-[#093B18] hover:bg-[#619616]',
-        outline: 'border border-[#093b18]/20 bg-[#fffdf8] text-[#093B18] hover:border-[#093b18] hover:bg-[#f3efe3]',
+        outline:
+          'border border-[#093b18]/20 bg-[#fffdf8] text-[#093B18] hover:border-[#093b18] hover:bg-[#f3efe3]',
         ghost: 'bg-transparent text-[#093B18] hover:bg-[#eef4ee]',
         danger: 'bg-[#b42318] text-white hover:bg-[#912018]',
       },

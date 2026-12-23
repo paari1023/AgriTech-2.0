@@ -71,10 +71,7 @@ function AuditLogsContent() {
             immutable to ordinary administrators and reflect live backend operations.
           </p>
         </div>
-        <RefreshButton
-          isRefreshing={isLoading || isFetching}
-          onClick={() => void refetch()}
-        />
+        <RefreshButton isRefreshing={isLoading || isFetching} onClick={() => void refetch()} />
       </div>
 
       {error ? (

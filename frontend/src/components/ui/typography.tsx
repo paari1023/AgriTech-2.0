@@ -23,12 +23,7 @@ export function Heading({ as: Tag = 'h2', size = 'md', className, ...props }: He
 export type SubheadingProps = HTMLAttributes<HTMLParagraphElement>;
 
 export function Subheading({ className, ...props }: SubheadingProps) {
-  return (
-    <p
-      className={cn('m-0 text-sm text-[#4a5d4e] leading-relaxed', className)}
-      {...props}
-    />
-  );
+  return <p className={cn('m-0 text-sm leading-relaxed text-[#4a5d4e]', className)} {...props} />;
 }
 
 type TextVariant = 'body' | 'muted' | 'caption' | 'error';
@@ -54,10 +49,7 @@ export type LabelProps = LabelHTMLAttributes<HTMLLabelElement> & {
 
 export function Label({ required = false, className, children, ...props }: LabelProps) {
   return (
-    <label
-      className={cn('text-xs font-semibold text-[#093B18]', className)}
-      {...props}
-    >
+    <label className={cn('text-xs font-semibold text-[#093B18]', className)} {...props}>
       {children}
       {required ? (
         <span aria-hidden="true" className="ml-0.5 text-[#b42318]">
@@ -79,10 +71,7 @@ export type PageHeaderProps = {
 export function PageHeader({ eyebrow, title, description, actions, className }: PageHeaderProps) {
   return (
     <header
-      className={cn(
-        'flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between',
-        className,
-      )}
+      className={cn('flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between', className)}
     >
       <div className="min-w-0 space-y-1">
         {eyebrow ? (
