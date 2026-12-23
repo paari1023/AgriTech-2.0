@@ -24,11 +24,13 @@ describe('MarketplacePage', () => {
     expect(screen.queryByRole('button', { name: /order/i })).not.toBeInTheDocument();
   });
 
-  it('offers working search and category filters without inventing results', async () => {
+  it('offers working search, category, location, and sale type filters without inventing results', async () => {
     const user = userEvent.setup();
     render(<MarketplacePage />);
     await user.type(await screen.findByRole('searchbox', { name: 'Search listings' }), 'carrots');
     await user.selectOptions(screen.getByLabelText('Category'), 'Produce');
+    await user.selectOptions(screen.getByLabelText('Location'), 'Nuwara Eliya');
+    await user.selectOptions(screen.getByLabelText('Sale type'), 'direct');
 
     expect(screen.getByText('Nothing matches these filters yet.')).toBeInTheDocument();
     expect(screen.queryByText('carrots', { exact: true })).not.toBeInTheDocument();

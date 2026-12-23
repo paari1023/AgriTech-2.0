@@ -124,6 +124,7 @@ func (s *inMemoryMarketStore) ListListings(_ context.Context, _ string, filter d
 			Quantity:   l.Quantity,
 			Available:  l.Available,
 			PricePerKg: l.PricePerKg,
+			SaleType:   l.SaleType,
 			Status:     l.Status,
 			ListedAt:   l.ListedAt,
 		})
@@ -139,7 +140,7 @@ func (s *inMemoryMarketStore) GetListing(_ context.Context, _, listingID string)
 	return domain.Listing{
 		ID: l.ID, Product: l.Product, Category: l.Category, SellerID: s.owners[listingID],
 		SellerName: "Kandy Farm Seller", Region: l.Location, Quantity: l.Quantity,
-		Available: l.Available, PricePerKg: l.PricePerKg, Status: l.Status,
+		Available: l.Available, PricePerKg: l.PricePerKg, SaleType: l.SaleType, Status: l.Status,
 		Reviews: []domain.SellerReview{{ID: "rev-1", Product: l.Product, ReviewerName: "Buyer One", Rating: 5, Comment: "Fresh produce"}},
 	}, nil
 }
@@ -276,7 +277,7 @@ func (s *sellerStoreAdapter) CreateListing(_ context.Context, sellerID string, i
 	l := domain.SellerListing{
 		ID: "listing-1", Product: input.Product, Category: input.Category, Location: input.Location,
 		Quantity: input.Quantity, Available: input.Quantity, MinimumOrder: input.MinimumOrder,
-		PricePerKg: input.PricePerKg, Status: input.Status, ListedAt: time.Now(), UpdatedAt: time.Now(),
+		PricePerKg: input.PricePerKg, SaleType: input.SaleType, Status: input.Status, ListedAt: time.Now(), UpdatedAt: time.Now(),
 	}
 	s.listings[l.ID] = l
 	s.owners[l.ID] = sellerID
@@ -293,6 +294,9 @@ func (s *sellerStoreAdapter) UpdateListing(_ context.Context, sellerID, listingI
 	}
 	if input.PricePerKg != nil {
 		l.PricePerKg = *input.PricePerKg
+	}
+	if input.SaleType != nil {
+		l.SaleType = *input.SaleType
 	}
 	s.listings[listingID] = l
 	return l, nil

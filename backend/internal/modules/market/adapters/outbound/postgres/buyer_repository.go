@@ -64,7 +64,9 @@ func (r *BuyerRepository) ListListings(
 			  coalesce(listing.quantity, 0)::float8,
 			  avail.available_qty::float8,
 			  listing.minimum_order_qty::float8,
-			  listing.asking_price::float8, lower(coalesce(listing.listing_status, 'published')),
+			  listing.asking_price::float8,
+			  coalesce(nullif(lower(btrim(listing.sale_type)), ''), 'direct'),
+			  lower(coalesce(listing.listing_status, 'published')),
 			  to_char(listing.harvest_date, 'YYYY-MM-DD'),
 			  coalesce(listing.image_url, ''),
 			  coalesce(listing.listed_date, now()), listing.expiry_date,
@@ -124,7 +126,7 @@ func (r *BuyerRepository) ListListings(
 			if err := rows.Scan(
 				&item.ID, &harvestID, &item.Product, &item.Category, &item.Variety, &item.Quality,
 				&item.Description, &item.SellerID, &item.SellerName, &average, &reviewCount,
-				&item.Region, &item.Quantity, &item.Available, &minimumOrder, &item.PricePerKg,
+				&item.Region, &item.Quantity, &item.Available, &minimumOrder, &item.PricePerKg, &item.SaleType,
 				&item.Status, &harvestDate, &item.ImageURL, &item.ListedAt, &expiresAt, &totalCount,
 			); err != nil {
 				return mapBuyerDBError(err)
@@ -194,7 +196,9 @@ func (r *BuyerRepository) GetListing(ctx context.Context, principalID, listingID
 			  coalesce(listing.quantity, 0)::float8,
 			  coalesce(market.buyer_available_listing_quantity(listing.id), 0)::float8,
 			  listing.minimum_order_qty::float8,
-			  listing.asking_price::float8, lower(coalesce(listing.listing_status, 'published')),
+			  listing.asking_price::float8,
+			  coalesce(nullif(lower(btrim(listing.sale_type)), ''), 'direct'),
+			  lower(coalesce(listing.listing_status, 'published')),
 			  to_char(listing.harvest_date, 'YYYY-MM-DD'),
 			  coalesce(listing.image_url, ''),
 			  coalesce(listing.listed_date, now()), listing.expiry_date
@@ -209,7 +213,7 @@ func (r *BuyerRepository) GetListing(ctx context.Context, principalID, listingID
 		).Scan(
 			&result.ID, &harvestID, &result.Product, &result.Category, &result.Variety, &result.Quality,
 			&result.Description, &result.SellerID, &result.SellerName, &average, &reviewCount,
-			&result.Region, &result.Quantity, &result.Available, &minimumOrder, &result.PricePerKg,
+			&result.Region, &result.Quantity, &result.Available, &minimumOrder, &result.PricePerKg, &result.SaleType,
 			&result.Status, &harvestDate, &result.ImageURL, &result.ListedAt, &expiresAt,
 		)
 		if err != nil {

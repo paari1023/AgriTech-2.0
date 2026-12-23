@@ -33,11 +33,12 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshButton } from '@/components/ui';
+import { Button, RefreshButton } from '@/components/ui';
 import { api, isAbortError } from '@/lib/api';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { errorMessage } from '@/features/dashboard/lib/format';
 import { marketKeys } from '@/features/market/api/queries';
+import { SaleTypeFilter } from '@/features/market/shared/components/sale-type-filter';
 import { SharedMarketplace } from '@/features/market/shared/components/shared-marketplace';
 import {
   formatDate,
@@ -46,7 +47,13 @@ import {
   formatStatusLabel,
   statusTone,
 } from '@/features/market/shared/format';
-import { MARKETPLACE_CATEGORIES, PRODUCE_IMAGE_PRESETS } from '@/features/market/shared/types';
+import {
+  LISTING_SALE_TYPE_OPTIONS,
+  MARKETPLACE_CATEGORIES,
+  PRODUCE_IMAGE_PRESETS,
+  SRI_LANKAN_DISTRICTS,
+  type SaleType,
+} from '@/features/market/shared/types';
 import {
   sellerPages,
   type ListingStatus,
@@ -85,11 +92,24 @@ const blankProduct: ProductFormValues = {
   pricePerKg: '',
   quantityKg: '',
   minimumOrderKg: '',
+  saleType: 'direct',
   status: 'published',
   harvestDate: '',
   expiresAt: '',
   imageUrl: '/assets/produce-generic.svg',
 };
+
+function normalizeSaleType(value?: string): SaleType {
+  if (value === 'bid') return 'bid';
+  return 'direct';
+}
+
+function formatSaleTypeLabel(value?: string): string {
+  const normalized = normalizeSaleType(value);
+  return (
+    LISTING_SALE_TYPE_OPTIONS.find((option) => option.value === normalized)?.label ?? 'Direct Buy'
+  );
+}
 
 function withinDays(value: string | undefined, filter: DateFilter): boolean {
   if (filter === 'all' || !value) return true;
@@ -185,7 +205,17 @@ function ProductThumbnail({ imageUrl, large = false }: { imageUrl?: string; larg
   );
 }
 
-function SellerPageHeading({ page, action }: { page: SellerPage; action?: ReactNode }) {
+function SellerPageHeading({
+  page,
+  action,
+  onRefresh,
+  refreshing = false,
+}: {
+  page: SellerPage;
+  action?: ReactNode;
+  onRefresh?: () => void;
+  refreshing?: boolean;
+}) {
   const detail = sellerPages.find((item) => item.id === page)!;
   return (
     <div className={styles.pageHeading}>
@@ -196,7 +226,24 @@ function SellerPageHeading({ page, action }: { page: SellerPage; action?: ReactN
         <h1>{detail.title}</h1>
         <p>{detail.subtitle}</p>
       </div>
-      {action}
+      <div className="flex flex-wrap items-center gap-2">
+        {onRefresh ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onRefresh}
+            disabled={refreshing}
+            aria-label="Refresh workspace"
+          >
+            <RefreshCw
+              className={refreshing ? 'h-4 w-4 animate-spin' : 'h-4 w-4'}
+              aria-hidden="true"
+            />
+            Refresh
+          </Button>
+        ) : null}
+        {action}
+      </div>
     </div>
   );
 }
@@ -295,6 +342,7 @@ function SellerWorkspaceContent({
   const deliveries = useMemo(() => pageData?.deliveries ?? [], [pageData]);
   const transactions = useMemo(() => pageData?.transactions ?? [], [pageData]);
   const loading = page !== 'marketplace' && pageQuery.isPending;
+  const refreshing = pageQuery.isFetching && !loading;
   const pageError = pageQuery.error
     ? errorMessage(pageQuery.error)
     : (pageData?.partialErrors.join(' · ') ?? '');
@@ -309,10 +357,11 @@ function SellerWorkspaceContent({
   const refetchPage = pageQuery.refetch;
   const reload = useCallback(() => {
     setError('');
+    void queryClient.invalidateQueries({ queryKey: marketKeys.all });
     if (page !== 'marketplace') {
       void refetchPage();
     }
-  }, [page, refetchPage]);
+  }, [page, queryClient, refetchPage]);
 
   const [prevPage, setPrevPage] = useState<SellerPage>(page);
   if (prevPage !== page) {
@@ -363,6 +412,7 @@ function SellerWorkspaceContent({
             quantityKg: String(listing.quantityKg),
             minimumOrderKg:
               listing.minimumOrderKg !== undefined ? String(listing.minimumOrderKg) : '',
+            saleType: normalizeSaleType(listing.saleType),
             status: (['draft', 'published', 'inactive', 'unavailable'].includes(
               listing.status.toLowerCase(),
             )
@@ -426,6 +476,7 @@ function SellerWorkspaceContent({
       quantityKg: quantity,
       minimumOrderKg: minOrder,
       pricePerKg: price,
+      saleType: productForm.saleType,
       status: productForm.status,
       harvestDate: productForm.harvestDate,
       expiresAt: productForm.expiresAt,
@@ -611,6 +662,8 @@ function SellerWorkspaceContent({
         <>
           <SellerPageHeading
             page={page}
+            onRefresh={reload}
+            refreshing={refreshing}
             action={
               <button
                 className={styles.primaryButton}
@@ -627,6 +680,7 @@ function SellerWorkspaceContent({
           <SharedMarketplace
             role="seller"
             currentUserId={currentUserId}
+            hideRefresh
             onNavigateToMyListings={() => goToPage('listings')}
             onNavigateToSellerBids={() => goToPage('bids')}
           />
@@ -639,6 +693,8 @@ function SellerWorkspaceContent({
         <>
           <SellerPageHeading
             page={page}
+            onRefresh={reload}
+            refreshing={loading || refreshing}
             action={
               <button
                 className={styles.secondaryButton}
@@ -852,7 +908,7 @@ function SellerWorkspaceContent({
     if (page === 'bids') {
       return (
         <>
-          <SellerPageHeading page={page} />
+          <SellerPageHeading page={page} onRefresh={reload} refreshing={loading || refreshing} />
           {displayedError ? (
             <div className={styles.errorBanner} role="alert">
               <span>{displayedError}</span>
@@ -1022,6 +1078,8 @@ function SellerWorkspaceContent({
         <>
           <SellerPageHeading
             page={page}
+            onRefresh={reload}
+            refreshing={loading || refreshing}
             action={
               orders.length > 0 ? (
                 <label className={styles.orderSelect}>
@@ -1314,7 +1372,7 @@ function SellerWorkspaceContent({
 
     return (
       <>
-        <SellerPageHeading page={page} />
+        <SellerPageHeading page={page} onRefresh={reload} refreshing={loading || refreshing} />
         {displayedError ? (
           <div className={styles.errorBanner} role="alert">
             <span>{displayedError}</span>
@@ -1533,7 +1591,9 @@ function SellerWorkspaceContent({
                 />
               </label>
               <label>
-                Price per kg (LKR)
+                {productForm.saleType === 'bid'
+                  ? 'Starting price per kg (LKR)'
+                  : 'Price per kg (LKR)'}
                 <input
                   type="number"
                   min="0.01"
@@ -1565,15 +1625,34 @@ function SellerWorkspaceContent({
                 />
               </label>
               <label>
+                Sale type
+                <SaleTypeFilter
+                  mode="listing"
+                  ariaLabel="Sale type"
+                  value={productForm.saleType}
+                  onChange={(value) => updateProductForm('saleType', value)}
+                />
+              </label>
+              <label>
                 Farm / pickup location
-                <input
+                <select
                   required
-                  minLength={2}
-                  maxLength={140}
                   value={productForm.location}
                   onChange={(event) => updateProductForm('location', event.target.value)}
-                  placeholder="e.g. Nuwara Eliya"
-                />
+                >
+                  <option value="">Select district</option>
+                  {productForm.location &&
+                  !SRI_LANKAN_DISTRICTS.includes(
+                    productForm.location as (typeof SRI_LANKAN_DISTRICTS)[number],
+                  ) ? (
+                    <option value={productForm.location}>{productForm.location}</option>
+                  ) : null}
+                  {SRI_LANKAN_DISTRICTS.map((district) => (
+                    <option key={district} value={district}>
+                      {district}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label>
                 Listing status
@@ -1664,8 +1743,14 @@ function SellerWorkspaceContent({
                 <dd>{modalListing.category || 'Produce'}</dd>
               </div>
               <div>
-                <dt>Price per kg</dt>
+                <dt>
+                  {modalListing.saleType === 'bid' ? 'Starting price per kg' : 'Price per kg'}
+                </dt>
                 <dd>{formatMoney(modalListing.pricePerKg)}</dd>
+              </div>
+              <div>
+                <dt>Sale type</dt>
+                <dd>{formatSaleTypeLabel(modalListing.saleType)}</dd>
               </div>
               <div>
                 <dt>Available / Total stock</dt>

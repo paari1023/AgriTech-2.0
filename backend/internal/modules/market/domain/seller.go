@@ -18,6 +18,7 @@ type SellerListing struct {
 	Available       float64    `json:"availableQuantityKg"`
 	MinimumOrder    *float64   `json:"minimumOrderKg,omitempty"`
 	PricePerKg      float64    `json:"pricePerKg"`
+	SaleType        string     `json:"saleType"`
 	Status          string     `json:"status"`
 	HarvestDate     *string    `json:"harvestDate,omitempty"`
 	ImageURL        string     `json:"imageUrl,omitempty"`
@@ -38,6 +39,7 @@ type CreateSellerListing struct {
 	Quantity     float64
 	MinimumOrder *float64
 	PricePerKg   float64
+	SaleType     string
 	Status       string
 	HarvestDate  string
 	ExpiresAt    string
@@ -54,6 +56,7 @@ type UpdateSellerListing struct {
 	Quantity     *float64
 	MinimumOrder *float64
 	PricePerKg   *float64
+	SaleType     *string
 	Status       *string
 	HarvestDate  *string
 	ExpiresAt    *string
@@ -106,6 +109,7 @@ func NormalizeCreateSellerListing(input CreateSellerListing) (CreateSellerListin
 	input.Quality = strings.TrimSpace(input.Quality)
 	input.Description = strings.TrimSpace(input.Description)
 	input.Location = strings.TrimSpace(input.Location)
+	input.SaleType = strings.ToLower(strings.TrimSpace(input.SaleType))
 	input.Status = strings.ToLower(strings.TrimSpace(input.Status))
 	input.HarvestDate = strings.TrimSpace(input.HarvestDate)
 	input.ExpiresAt = strings.TrimSpace(input.ExpiresAt)
@@ -129,6 +133,12 @@ func NormalizeCreateSellerListing(input CreateSellerListing) (CreateSellerListin
 		if math.IsNaN(minOrd) || math.IsInf(minOrd, 0) || minOrd < 0 || minOrd > input.Quantity || !roundWithin(minOrd, 3) {
 			return CreateSellerListing{}, ErrInvalidInput
 		}
+	}
+	if input.SaleType == "" {
+		input.SaleType = "direct"
+	}
+	if !isValidSaleType(input.SaleType) {
+		return CreateSellerListing{}, ErrInvalidInput
 	}
 	if input.Status == "" {
 		input.Status = "draft"
@@ -210,6 +220,13 @@ func NormalizeUpdateSellerListing(input UpdateSellerListing) (UpdateSellerListin
 	if input.Quantity != nil && input.MinimumOrder != nil && *input.MinimumOrder > *input.Quantity {
 		return UpdateSellerListing{}, ErrInvalidInput
 	}
+	if input.SaleType != nil {
+		saleType := strings.ToLower(strings.TrimSpace(*input.SaleType))
+		if !isValidSaleType(saleType) {
+			return UpdateSellerListing{}, ErrInvalidInput
+		}
+		input.SaleType = &saleType
+	}
 	if input.Status != nil {
 		status := strings.ToLower(strings.TrimSpace(*input.Status))
 		if !isValidListingStatus(status) {
@@ -265,6 +282,15 @@ func CanAdvanceSellerOrderStatus(current, next string) bool {
 		return current == "ready_for_dispatch"
 	case "delivered":
 		return current == "in_transit"
+	default:
+		return false
+	}
+}
+
+func isValidSaleType(saleType string) bool {
+	switch saleType {
+	case "direct", "bid":
+		return true
 	default:
 		return false
 	}

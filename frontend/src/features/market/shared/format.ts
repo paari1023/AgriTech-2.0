@@ -31,8 +31,9 @@ export function formatDateTime(value?: string | null): string {
   }).format(parsed);
 }
 
-export function formatStatusLabel(value: string): string {
-  const lower = value.trim().toLowerCase();
+export function formatStatusLabel(value?: string | null): string {
+  const lower = (value ?? '').trim().toLowerCase();
+  if (!lower) return '—';
   const labels: Record<string, string> = {
     published: 'Published',
     draft: 'Draft',

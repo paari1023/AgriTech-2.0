@@ -11,6 +11,7 @@ func TestNormalizeCreateSellerListingValidatesRequiredAndOptionalFields(t *testi
 		Quantity:     250,
 		MinimumOrder: &minOrder,
 		PricePerKg:   310.50,
+		SaleType:     "DIRECT",
 		Status:       "PUBLISHED",
 		HarvestDate:  "2026-12-10",
 		ImageURL:     "/assets/produce-tomatoes.jpg",
@@ -18,8 +19,17 @@ func TestNormalizeCreateSellerListingValidatesRequiredAndOptionalFields(t *testi
 	if err != nil {
 		t.Fatalf("expected valid listing, got error: %v", err)
 	}
-	if normalized.Product != "Red Onions" || normalized.Status != "published" || normalized.Location != "Dambulla" {
+	if normalized.Product != "Red Onions" || normalized.Status != "published" || normalized.Location != "Dambulla" || normalized.SaleType != "direct" {
 		t.Fatalf("unexpected normalized listing: %+v", normalized)
+	}
+	defaultSaleType, err := NormalizeCreateSellerListing(CreateSellerListing{
+		Product:    "Carrots",
+		Location:   "Nuwara Eliya",
+		Quantity:   50,
+		PricePerKg: 200,
+	})
+	if err != nil || defaultSaleType.SaleType != "direct" {
+		t.Fatalf("expected default saleType=direct, got %+v err=%v", defaultSaleType, err)
 	}
 
 	tooLargeMin := 300.0
@@ -30,6 +40,7 @@ func TestNormalizeCreateSellerListingValidatesRequiredAndOptionalFields(t *testi
 		{Product: "Carrots", Location: "Kandy", Quantity: 10, PricePerKg: 0},
 		{Product: "Carrots", Location: "Kandy", Quantity: 100, MinimumOrder: &tooLargeMin, PricePerKg: 100},
 		{Product: "Carrots", Location: "Kandy", Quantity: 10, PricePerKg: 100, Status: "deleted"},
+		{Product: "Carrots", Location: "Kandy", Quantity: 10, PricePerKg: 100, SaleType: "auction"},
 		{Product: "Carrots", Location: "Kandy", Quantity: 10, PricePerKg: 100, HarvestDate: "12-10-2026"},
 		{Product: "Carrots", Location: "Kandy", Quantity: 10, PricePerKg: 100, ImageURL: "https://evil.example/a.jpg"},
 		{Product: "Carrots", Location: "Kandy", Quantity: 10, PricePerKg: 100, ImageURL: "javascript:alert(1)"},
