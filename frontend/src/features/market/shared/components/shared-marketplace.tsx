@@ -694,9 +694,7 @@ function SharedMarketplaceContent({
 
         {role === 'buyer' && compareMode ? (
           <div className={styles.compareBar}>
-            <span>
-              Select products to compare · {compareIds.length} of 4 selected
-            </span>
+            <span>Select products to compare · {compareIds.length} of 4 selected</span>
             <div className={styles.sellerBannerActions}>
               <button
                 className={styles.primaryButton}
