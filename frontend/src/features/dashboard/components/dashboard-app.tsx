@@ -31,6 +31,9 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { CroplandRoleWorkspace } from '@/features/cropland/components/cropland-role-workspace';
+import { AuditorPortal } from '@/features/governance/components/auditor-portal';
+import { ConsumerAffairsPortal } from '@/features/governance/components/consumer-affairs-portal';
+import { DepartmentAdminPortal } from '@/features/governance/components/department-admin-portal';
 import { roleLabels } from '@/features/identity/constants';
 import { useCurrentUser, useLogout, useRefreshCurrentUser } from '@/features/identity/api/hooks';
 import { WarehouseWorkspace } from '@/features/inventory/components/warehouse-workspace';
@@ -581,6 +584,42 @@ function DashboardAppInner({
   if ((activeRole === 'farmer' || activeRole === 'landowner') && activeModule === 'cropland') {
     return (
       <CroplandRoleWorkspace
+        user={user}
+        roles={roles}
+        activeRole={activeRole}
+        onSwitchRole={switchRole}
+        onLogout={logout}
+      />
+    );
+  }
+
+  if (activeRole === 'department_admin') {
+    return (
+      <DepartmentAdminPortal
+        user={user}
+        roles={roles}
+        activeRole={activeRole}
+        onSwitchRole={switchRole}
+        onLogout={logout}
+      />
+    );
+  }
+
+  if (activeRole === 'consumer_affairs_officer') {
+    return (
+      <ConsumerAffairsPortal
+        user={user}
+        roles={roles}
+        activeRole={activeRole}
+        onSwitchRole={switchRole}
+        onLogout={logout}
+      />
+    );
+  }
+
+  if (activeRole === 'auditor') {
+    return (
+      <AuditorPortal
         user={user}
         roles={roles}
         activeRole={activeRole}
