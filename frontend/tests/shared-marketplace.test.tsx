@@ -134,7 +134,7 @@ describe('SharedMarketplace', () => {
 
     // Open details & place bid
     const firstCard = screen.getByText('Organic Carrots · Nuwara Eliya').closest('article')!;
-    await user.click(within(firstCard).getByRole('button', { name: /View details/ }));
+    await user.click(firstCard);
     expect(await screen.findByText('Consistent Grade A quality.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: /Place a bid/ }));
@@ -220,9 +220,13 @@ describe('SharedMarketplace', () => {
     expect(screen.getByText('Red Onions')).toBeInTheDocument();
     expect(screen.queryByText('Ceylon Cinnamon')).not.toBeInTheDocument();
 
-    // Add to Cart and place order request via Cart dialog
+    // Add to Cart opens purchase details modal, then confirm adds to cart
     const filteredOnionCard = screen.getByText('Red Onions').closest('article')!;
     await user.click(within(filteredOnionCard).getByRole('button', { name: /Add to Cart/i }));
+    const detailDialog = await screen.findByRole('dialog');
+    await user.type(within(detailDialog).getByLabelText(/Order quantity \(kg\)/), '1');
+    await user.type(within(detailDialog).getByLabelText('Delivery address'), 'Colombo Market Bay 4');
+    await user.click(within(detailDialog).getByRole('button', { name: /^Add to Cart$/i }));
     await user.click(screen.getByRole('button', { name: /Open cart with 1 items/i }));
 
     const cartDialog = await screen.findByRole('dialog', { name: 'Your Marketplace Cart' });

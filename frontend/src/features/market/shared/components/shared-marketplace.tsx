@@ -379,7 +379,7 @@ function SharedMarketplaceContent({
       const full = await api.get<MarketplaceListing>(`/api/market/listings/${listing.id}`, {
         signal: controller.signal,
       });
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && full?.id) {
         setSelectedListing(full);
       }
     } catch {
@@ -1021,11 +1021,11 @@ function SharedMarketplaceContent({
                 </div>
                 <div>
                   <dt>Available Stock (kg)</dt>
-                  <dd>{selectedListing.availableQuantityKg.toLocaleString()} kg</dd>
+                  <dd>{(selectedListing.availableQuantityKg ?? 0).toLocaleString()} kg</dd>
                 </div>
                 <div>
                   <dt>Total listed stock</dt>
-                  <dd>{selectedListing.quantityKg.toLocaleString()} kg</dd>
+                  <dd>{(selectedListing.quantityKg ?? 0).toLocaleString()} kg</dd>
                 </div>
                 <div>
                   <dt>Minimum order</dt>
