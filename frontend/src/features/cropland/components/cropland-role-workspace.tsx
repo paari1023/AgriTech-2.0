@@ -15,11 +15,13 @@ import {
   Map as MapIcon,
   MapPin,
   Menu,
+  RefreshCw,
   Sprout,
   User,
   X,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
+import { Button } from '@/components/ui';
 import { roleLabels } from '@/features/identity/constants';
 import { getErrorMessage } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
@@ -502,6 +504,23 @@ function CroplandRoleWorkspaceContent({
         </div>
 
         <div className="cropland-topbar-right">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Refresh workspace"
+            disabled={workspaceQuery.isFetching}
+            onClick={() => {
+              refreshWorkspace()
+                .then(() => setError(''))
+                .catch(showError);
+            }}
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${workspaceQuery.isFetching ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span className="hidden sm:inline">Refresh</span>
+          </Button>
           <div className="cropland-bell-wrap" ref={notifRef}>
             <button
               type="button"

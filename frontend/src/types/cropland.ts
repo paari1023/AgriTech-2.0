@@ -67,6 +67,8 @@ export type CropProfile = {
 export type LandPlot = {
   id: string;
   ownerId: string;
+  ownerName?: string;
+  ownerPhone?: string;
   regionId: string;
   regionName?: string;
   title: string;
@@ -104,8 +106,12 @@ export type LandAgreement = {
   plotTitle?: string;
   parcelReference?: string;
   plotOwnerId?: string;
+  plotOwnerName?: string;
+  plotOwnerPhone?: string;
   extentUnit?: ExtentUnit;
   farmerId: string;
+  farmerName?: string;
+  farmerPhone?: string;
   agreementType: AgreementType;
   requestedExtent: number;
   leaseMonths: number;
@@ -172,6 +178,7 @@ export type Crop = {
   planTitle?: string;
   landId?: string;
   plotTitle?: string;
+  extentUnit?: ExtentUnit;
   farmerId?: string;
   cropProfileId?: string;
   cropName: string;

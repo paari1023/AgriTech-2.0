@@ -14,6 +14,7 @@ import {
   Sparkles,
   Sun,
 } from 'lucide-react';
+import { Badge } from '@/components/ui';
 import type {
   AgreementType,
   Crop,
@@ -21,6 +22,7 @@ import type {
   CultivationPlan,
   GrowthStage,
   HarvestStatus,
+  LandAgreement,
   LeafDiscoloration,
   QualityGrade,
   SeasonCode,
@@ -37,10 +39,21 @@ import {
   SOIL_TYPE_LABELS,
 } from '../constants';
 import {
+  diagnosticBadgeVariant,
+  firstNameOf,
+  formatExtentUnit,
+  formatExtentWithUnit,
+  formatFileSizeKb,
+  formatPersonContact,
+  formatShortDate,
+  resolveCropExtentUnit,
+  resolveUserRegionLabel,
+} from '../lib/format';
+import { prepareLeafPhotoForUpload } from '../lib/image-compression';
+import {
   createAgreementSchema,
   createCropSchema,
   cultivationPlanSchema,
-  MAX_PHOTO_BYTES,
   recordHarvestSchema,
   recordObservationSchema,
 } from '../schemas';
@@ -57,10 +70,25 @@ import {
   useUpdateCultivationPlan,
   useWithdrawLeaseAgreement,
 } from '../api/hooks';
+import { ConfirmActionDialog } from './confirm-action-dialog';
 import { CropLifecycleExtensionsPanel } from './crop-lifecycle-extensions';
 
 export type FarmerPageId =
   'overview' | 'plans' | 'monitoring' | 'leasing' | 'transactions' | 'profile';
+
+const OBSERVATION_STAGE_RANK: Record<Exclude<GrowthStage, 'harvested'>, number> = {
+  germination: 1,
+  vegetative: 2,
+  flowering: 3,
+  fruiting: 4,
+  maturation: 5,
+  harvest_ready: 6,
+};
+
+function defaultStageForCrop(stage?: GrowthStage): Exclude<GrowthStage, 'harvested'> {
+  if (!stage || stage === 'harvested') return 'vegetative';
+  return stage;
+}
 
 function daysBetween(startIso: string, endDate = new Date()): number {
   const start = Date.parse(`${startIso}T00:00:00Z`);
@@ -72,27 +100,6 @@ function daysUntil(targetIso: string, fromDate = new Date()): number {
   const target = Date.parse(`${targetIso}T00:00:00Z`);
   if (Number.isNaN(target)) return 0;
   return Math.ceil((target - fromDate.getTime()) / 86_400_000);
-}
-
-function formatShortDate(iso?: string): string {
-  if (!iso) return 'TBD';
-  const parsed = Date.parse(iso.length === 10 ? `${iso}T00:00:00Z` : iso);
-  if (Number.isNaN(parsed)) return iso;
-  return new Date(parsed).toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
-function formatRegionPill(snapshot: CroplandWorkspaceSnapshot): string {
-  const first = snapshot.regions[0];
-  if (!first) return 'Sri Lanka · Cropland';
-  return `${first.regionName} · ${first.season || first.agroEcologicalZone}`;
-}
-
-function firstNameOf(fullName: string): string {
-  return fullName.trim().split(/\s+/)[0] || fullName;
 }
 
 /* ============================================================================
@@ -174,7 +181,7 @@ export function FarmerOverviewView({
         </div>
         <span className="cl-region-pill">
           <Sun className="h-4 w-4 text-[#d69e2e]" aria-hidden="true" />
-          {formatRegionPill(snapshot)}
+          {resolveUserRegionLabel(snapshot, currentUserId, 'farmer')}
         </span>
       </div>
 
@@ -190,7 +197,11 @@ export function FarmerOverviewView({
               <p className="cl-hero-title">
                 {primaryCrop.planTitle || 'Cultivation Plan'} · {primaryCrop.cropName} (
                 {primaryCrop.variety}) · {primaryCrop.plotTitle || 'Assigned Plot'} (
-                {primaryCrop.plantedExtent} Acres)
+                {formatExtentWithUnit(
+                  primaryCrop.plantedExtent,
+                  resolveCropExtentUnit(primaryCrop, snapshot.plots, snapshot.plans),
+                )}
+                )
               </p>
               <p className="cl-hero-meta">
                 Officer Approved · Day {elapsedPrimaryDays} of {primaryCrop.daysToHarvest || 105} ·
@@ -424,7 +435,7 @@ export function FarmerPlansView({
           key: `own:${plot.id}`,
           landId: plot.id,
           agreementId: '',
-          label: `Own Verified Plot · ${plot.title} (${plot.extent} ${plot.extentUnit})`,
+          label: `Own Verified Plot · ${plot.title} (${formatExtentWithUnit(plot.extent, plot.extentUnit)})`,
           maxExtent: plot.extent,
           unit: plot.extentUnit,
         });
@@ -436,7 +447,7 @@ export function FarmerPlansView({
           key: `lease:${agreement.id}`,
           landId: agreement.landId,
           agreementId: agreement.id,
-          label: `Active Lease · ${agreement.plotTitle || agreement.landId} (${agreement.requestedExtent} ${agreement.extentUnit || 'acres'})`,
+          label: `Active Lease · ${agreement.plotTitle || agreement.parcelReference || 'Leased Plot'} (${formatExtentWithUnit(agreement.requestedExtent, agreement.extentUnit)})`,
           maxExtent: agreement.requestedExtent,
           unit: agreement.extentUnit || 'acres',
         });
@@ -781,6 +792,17 @@ export function FarmerPlansView({
                 </label>
               </div>
 
+              <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                Farmer Notes &amp; Revision Response (Optional)
+                <textarea
+                  rows={2}
+                  className="cl-textarea"
+                  value={farmerNotes}
+                  onChange={(e) => setFarmerNotes(e.target.value)}
+                  placeholder="Add field remarks or explain changes made in response to Agriculture Officer feedback"
+                />
+              </label>
+
               <div className="flex flex-wrap justify-end gap-2.5">
                 <button
                   type="button"
@@ -830,8 +852,8 @@ export function FarmerPlansView({
                       {plan.title} · {plan.selectedCropName} ({plan.selectedVariety})
                     </h3>
                     <p className="mt-0.5 text-sm text-[#5d6658]">
-                      Plot: {plan.plotTitle || plan.landId} ({plan.cultivableExtent}{' '}
-                      {plan.extentUnit || 'Acres'})
+                      Plot: {plan.plotTitle || plan.parcelReference || 'Verified Plot'} (
+                      {formatExtentWithUnit(plan.cultivableExtent, plan.extentUnit)})
                     </p>
                   </div>
                   {approved ? (
@@ -884,7 +906,9 @@ export function FarmerPlansView({
                     </button>
                   ) : editable ? (
                     <button type="button" className="cl-btn-outline" onClick={() => openEdit(plan)}>
-                      Edit Draft
+                      {plan.approvalStatus === 'revision_requested'
+                        ? 'Revise & Resubmit'
+                        : 'Edit Draft'}
                     </button>
                   ) : (
                     <span className="text-xs font-semibold text-[#5d6658]">
@@ -971,14 +995,29 @@ export function FarmerMonitoringView({
   const [dragging, setDragging] = useState(false);
   const [photoDataUrl, setPhotoDataUrl] = useState('');
   const [photoFileName, setPhotoFileName] = useState('');
-  const [stageObserved, setStageObserved] =
-    useState<Exclude<GrowthStage, 'harvested'>>('vegetative');
+  const [photoSummary, setPhotoSummary] = useState('');
+  const [photoError, setPhotoError] = useState('');
+  const [compressingPhoto, setCompressingPhoto] = useState(false);
+  const [stageObservedOverride, setStageObservedOverride] = useState<{
+    cropId: string;
+    stage: Exclude<GrowthStage, 'harvested'>;
+  } | null>(null);
   const [leafDiscoloration, setLeafDiscoloration] = useState<LeafDiscoloration>('none');
   const [lesionCoveragePct, setLesionCoveragePct] = useState('0');
   const [canopyVigorPct, setCanopyVigorPct] = useState('88');
   const [obsNotes, setObsNotes] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [diagnosticError, setDiagnosticError] = useState('');
   const [showStageControls, setShowStageControls] = useState(false);
+
+  const minStageForSelectedCrop = defaultStageForCrop(selectedCrop?.growthStage);
+  const minStageRank = OBSERVATION_STAGE_RANK[minStageForSelectedCrop];
+  const stageObserved: Exclude<GrowthStage, 'harvested'> =
+    stageObservedOverride &&
+    stageObservedOverride.cropId === cropId &&
+    OBSERVATION_STAGE_RANK[stageObservedOverride.stage] >= minStageRank
+      ? stageObservedOverride.stage
+      : minStageForSelectedCrop;
 
   // Harvest form state
   const [showHarvestForm, setShowHarvestForm] = useState(false);
@@ -986,48 +1025,63 @@ export function FarmerMonitoringView({
   const [harvestDate, setHarvestDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [actualQtyKg, setActualQtyKg] = useState('');
   const [lossQtyKg, setLossQtyKg] = useState('0');
+  const [surplusQtyKg, setSurplusQtyKg] = useState('');
+  const [harvestUnit, setHarvestUnit] = useState<'kg' | 'mt'>('kg');
   const [qualityGrade, setQualityGrade] = useState<QualityGrade>('A');
   const [harvestStatus, setHarvestStatus] = useState<HarvestStatus>('completed');
   const [harvestNotes, setHarvestNotes] = useState('');
+  const [harvestError, setHarvestError] = useState('');
   const [submittingHarvest, setSubmittingHarvest] = useState(false);
+  const [pendingFinalHarvestPayload, setPendingFinalHarvestPayload] = useState<
+    import('../schemas').RecordHarvestPayload | null
+  >(null);
 
-  function handleLeafFile(file: File | undefined) {
+  async function handleLeafFile(file: File | undefined) {
     if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      onError(new Error('Please select a JPEG, PNG, or WebP leaf image.'));
-      return;
-    }
-    if (file.size > MAX_PHOTO_BYTES) {
-      onError(
-        new Error(
-          `Leaf photo must be ${Math.round(MAX_PHOTO_BYTES / 1024)} KB or smaller for diagnostic upload.`,
-        ),
+    setPhotoError('');
+    setDiagnosticError('');
+    setCompressingPhoto(true);
+    try {
+      const prepared = await prepareLeafPhotoForUpload(file);
+      setPhotoDataUrl(prepared.dataUrl);
+      setPhotoFileName(file.name);
+      setPhotoSummary(
+        prepared.wasCompressed
+          ? `Optimized from ${formatFileSizeKb(prepared.originalBytes)} to ${formatFileSizeKb(prepared.compressedBytes)}`
+          : formatFileSizeKb(prepared.compressedBytes),
       );
-      return;
+    } catch (problem) {
+      const msg =
+        problem instanceof Error
+          ? problem.message
+          : 'Unable to prepare the selected leaf photo for upload.';
+      setPhotoError(msg);
+      onError(new Error(msg));
+    } finally {
+      setCompressingPhoto(false);
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setPhotoDataUrl(reader.result);
-        setPhotoFileName(file.name);
-      }
-    };
-    reader.readAsDataURL(file);
   }
 
   function onFileInputChange(event: ChangeEvent<HTMLInputElement>) {
-    handleLeafFile(event.target.files?.[0]);
+    void handleLeafFile(event.target.files?.[0]);
   }
 
   function onDropFile(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
     setDragging(false);
-    handleLeafFile(event.dataTransfer.files?.[0]);
+    void handleLeafFile(event.dataTransfer.files?.[0]);
   }
 
   async function runDiagnosticScan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedCrop) return;
+    setDiagnosticError('');
+    if (selectedCrop.growthStage === 'harvested') {
+      const msg = 'Cannot record growth observations after final harvest is completed.';
+      setDiagnosticError(msg);
+      onError(new Error(msg));
+      return;
+    }
     const parsed = recordObservationSchema.safeParse({
       stageObserved,
       photoDataUrl,
@@ -1037,7 +1091,9 @@ export function FarmerMonitoringView({
       notes: obsNotes,
     });
     if (!parsed.success) {
-      onError(new Error(parsed.error.issues[0]?.message ?? 'Check diagnostic observation inputs.'));
+      const msg = parsed.error.issues[0]?.message ?? 'Check diagnostic observation inputs.';
+      setDiagnosticError(msg);
+      onError(new Error(msg));
       return;
     }
     setScanning(true);
@@ -1048,6 +1104,8 @@ export function FarmerMonitoringView({
       });
       setPhotoDataUrl('');
       setPhotoFileName('');
+      setPhotoSummary('');
+      setPhotoError('');
       setObsNotes('');
       setShowStageControls(false);
       onNotice(
@@ -1055,6 +1113,9 @@ export function FarmerMonitoringView({
       );
       await onRefresh();
     } catch (problem) {
+      const msg =
+        problem instanceof Error ? problem.message : 'Diagnostic scan could not be completed.';
+      setDiagnosticError(msg);
       onError(problem);
     } finally {
       setScanning(false);
@@ -1089,42 +1150,62 @@ export function FarmerMonitoringView({
     }
   }
 
-  async function handleRecordHarvest(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function executeRecordHarvest(payload: import('../schemas').RecordHarvestPayload) {
     if (!selectedCrop) return;
-    const parsed = recordHarvestSchema.safeParse({
-      batchReference,
-      harvestDate,
-      actualQtyKg: Number(actualQtyKg),
-      lossQtyKg: Number(lossQtyKg || '0'),
-      surplusQtyKg: null,
-      qualityGrade,
-      harvestStatus,
-      unit: 'kg',
-      notes: harvestNotes,
-    });
-    if (!parsed.success) {
-      onError(new Error(parsed.error.issues[0]?.message ?? 'Verify harvest output fields.'));
-      return;
-    }
     setSubmittingHarvest(true);
     try {
       await recordHarvestMutation.mutateAsync({
         cropId: selectedCrop.id,
-        payload: parsed.data,
+        payload,
       });
       setBatchReference('');
       setActualQtyKg('');
       setLossQtyKg('0');
+      setSurplusQtyKg('');
+      setHarvestUnit('kg');
       setHarvestNotes('');
+      setHarvestError('');
       setShowHarvestForm(false);
-      onNotice(`Harvest batch ${parsed.data.batchReference} recorded.`);
+      onNotice(`Harvest batch ${payload.batchReference} recorded.`);
       await onRefresh();
     } catch (problem) {
       onError(problem);
     } finally {
       setSubmittingHarvest(false);
     }
+  }
+
+  async function handleRecordHarvest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCrop) return;
+    setHarvestError('');
+    const parsedSurplus = surplusQtyKg.trim() === '' ? null : Number(surplusQtyKg);
+    if (parsedSurplus !== null && Number.isNaN(parsedSurplus)) {
+      setHarvestError('Surplus quantity must be a valid number.');
+      return;
+    }
+    const parsed = recordHarvestSchema.safeParse({
+      batchReference,
+      harvestDate,
+      actualQtyKg: Number(actualQtyKg),
+      lossQtyKg: Number(lossQtyKg || '0'),
+      surplusQtyKg: parsedSurplus,
+      qualityGrade,
+      harvestStatus,
+      unit: harvestUnit,
+      notes: harvestNotes,
+    });
+    if (!parsed.success) {
+      const msg = parsed.error.issues[0]?.message ?? 'Verify harvest output fields.';
+      setHarvestError(msg);
+      onError(new Error(msg));
+      return;
+    }
+    if (parsed.data.harvestStatus === 'completed') {
+      setPendingFinalHarvestPayload(parsed.data);
+      return;
+    }
+    await executeRecordHarvest(parsed.data);
   }
 
   const totalDays = selectedCrop?.daysToHarvest || 110;
@@ -1185,7 +1266,7 @@ export function FarmerMonitoringView({
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="cl-region-pill">
             <Sun className="h-4 w-4 text-[#d69e2e]" aria-hidden="true" />
-            {formatRegionPill(snapshot)}
+            {resolveUserRegionLabel(snapshot, currentUserId, 'farmer')}
           </span>
           {approvedPlans.length > 0 ? (
             <button
@@ -1319,8 +1400,11 @@ export function FarmerMonitoringView({
                     {selectedCrop.plotTitle || 'Assigned Plot'}
                   </h3>
                   <p className="mt-1 text-xs text-[#5d6658]">
-                    {selectedCrop.plantedExtent} Acres · Planted:{' '}
-                    {formatShortDate(selectedCrop.plantedDate)} · Estimated Harvest:{' '}
+                    {formatExtentWithUnit(
+                      selectedCrop.plantedExtent,
+                      resolveCropExtentUnit(selectedCrop, snapshot.plots, snapshot.plans),
+                    )}{' '}
+                    · Planted: {formatShortDate(selectedCrop.plantedDate)} · Estimated Harvest:{' '}
                     {formatShortDate(selectedCrop.expectedHarvestDate)}
                   </p>
                 </div>
@@ -1411,6 +1495,13 @@ export function FarmerMonitoringView({
                   </p>
                 </div>
 
+                {photoError || diagnosticError ? (
+                  <p className="cl-alert-box" role="alert">
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {photoError || diagnosticError}
+                  </p>
+                ) : null}
+
                 {/* Dropzone */}
                 <div
                   className={`cl-dropzone ${dragging ? 'dragging' : ''}`}
@@ -1437,7 +1528,11 @@ export function FarmerMonitoringView({
                     className="hidden"
                     onChange={onFileInputChange}
                   />
-                  {photoDataUrl ? (
+                  {compressingPhoto ? (
+                    <p className="text-xs font-semibold text-[#1f5c2d]" role="status">
+                      Optimizing leaf photo for upload…
+                    </p>
+                  ) : photoDataUrl ? (
                     <div className="grid place-items-center gap-2">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -1447,6 +1542,7 @@ export function FarmerMonitoringView({
                       />
                       <span className="text-xs font-semibold text-[#1f5c2d]">
                         Ready: {photoFileName}
+                        {photoSummary ? ` (${photoSummary})` : ''}
                       </span>
                     </div>
                   ) : (
@@ -1456,7 +1552,8 @@ export function FarmerMonitoringView({
                         Upload Leaf Photo for Instant Check
                       </p>
                       <p className="text-xs text-[#6b7566]">
-                        Drag and drop or click to browse (JPEG, PNG, WebP up to 350 KB)
+                        Drag and drop or click to browse (JPEG, PNG, WebP · large mobile photos are
+                        auto-resized)
                       </p>
                     </>
                   )}
@@ -1471,11 +1568,18 @@ export function FarmerMonitoringView({
                         className="cl-select"
                         value={stageObserved}
                         onChange={(e) =>
-                          setStageObserved(e.target.value as Exclude<GrowthStage, 'harvested'>)
+                          setStageObservedOverride({
+                            cropId,
+                            stage: e.target.value as Exclude<GrowthStage, 'harvested'>,
+                          })
                         }
                       >
                         {OBSERVATION_STAGES.map((st) => (
-                          <option key={st} value={st}>
+                          <option
+                            key={st}
+                            value={st}
+                            disabled={OBSERVATION_STAGE_RANK[st] < minStageRank}
+                          >
                             {GROWTH_STAGE_LABELS[st]}
                           </option>
                         ))}
@@ -1550,11 +1654,23 @@ export function FarmerMonitoringView({
                       </p>
                       {latestObservation ? (
                         <>
-                          <span className="cl-badge cl-badge-green mt-1">
-                            ✓ {formatStatusBadge(latestObservation.issueType)} ·{' '}
-                            {Math.round(latestObservation.aiDetectionScore * 100)}% confidence ·
-                            Checked {formatShortDate(latestObservation.observedDate)}
-                          </span>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <Badge
+                              variant={diagnosticBadgeVariant(
+                                latestObservation.issueType,
+                                latestObservation.severity,
+                              )}
+                            >
+                              {formatStatusBadge(latestObservation.issueType)}
+                              {latestObservation.severity && latestObservation.severity !== 'none'
+                                ? ` · ${formatStatusBadge(latestObservation.severity)}`
+                                : ''}
+                            </Badge>
+                            <span className="text-[11px] font-medium text-[#5d6658]">
+                              {Math.round(latestObservation.aiDetectionScore * 100)}% confidence ·
+                              Checked {formatShortDate(latestObservation.observedDate)}
+                            </span>
+                          </div>
                           <p className="mt-1.5 text-xs text-[#5d6658]">
                             {latestObservation.recommendedAction ||
                               'No leaf blast, bacterial blight, or brown spot detected.'}
@@ -1570,9 +1686,19 @@ export function FarmerMonitoringView({
                   </div>
                 </div>
 
-                <button type="submit" disabled={scanning} className="cl-btn-primary w-full">
+                <button
+                  type="submit"
+                  disabled={
+                    scanning || compressingPhoto || selectedCrop.growthStage === 'harvested'
+                  }
+                  className="cl-btn-primary w-full"
+                >
                   <Bug className="h-4 w-4" aria-hidden="true" />
-                  {scanning ? 'Running Diagnostic Scan…' : 'Run Diagnostic Scan'}
+                  {scanning
+                    ? 'Running Diagnostic Scan…'
+                    : compressingPhoto
+                      ? 'Optimizing Photo…'
+                      : 'Run Diagnostic Scan'}
                 </button>
               </form>
             </section>
@@ -1596,6 +1722,12 @@ export function FarmerMonitoringView({
                   Close
                 </button>
               </div>
+              {harvestError ? (
+                <p className="cl-alert-box" role="alert">
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {harvestError}
+                </p>
+              ) : null}
               <form
                 className="grid gap-3.5 md:grid-cols-3"
                 onSubmit={(e) => void handleRecordHarvest(e)}
@@ -1621,7 +1753,18 @@ export function FarmerMonitoringView({
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
-                  Actual Harvest (kg)
+                  Unit
+                  <select
+                    className="cl-select"
+                    value={harvestUnit}
+                    onChange={(e) => setHarvestUnit(e.target.value as 'kg' | 'mt')}
+                  >
+                    <option value="kg">Kilograms (kg)</option>
+                    <option value="mt">Metric Tons (mt)</option>
+                  </select>
+                </label>
+                <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                  Actual Harvest ({harvestUnit})
                   <input
                     type="number"
                     step="0.1"
@@ -1633,7 +1776,7 @@ export function FarmerMonitoringView({
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
-                  Post-Harvest Loss (kg)
+                  Post-Harvest Loss ({harvestUnit})
                   <input
                     type="number"
                     step="0.1"
@@ -1641,6 +1784,18 @@ export function FarmerMonitoringView({
                     className="cl-input"
                     value={lossQtyKg}
                     onChange={(e) => setLossQtyKg(e.target.value)}
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                  Marketable Surplus ({harvestUnit}, Optional)
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    className="cl-input"
+                    value={surplusQtyKg}
+                    onChange={(e) => setSurplusQtyKg(e.target.value)}
+                    placeholder="Auto-calculated if blank"
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
@@ -1668,6 +1823,16 @@ export function FarmerMonitoringView({
                     <option value="completed">Completed Harvest</option>
                   </select>
                 </label>
+                <label className="grid gap-1 text-xs font-semibold text-[#0f4021] md:col-span-3">
+                  Harvest Notes (Optional)
+                  <textarea
+                    rows={2}
+                    className="cl-textarea"
+                    value={harvestNotes}
+                    onChange={(e) => setHarvestNotes(e.target.value)}
+                    placeholder="Moisture level, crate count, grading remarks, or storage handoff notes"
+                  />
+                </label>
                 <div className="md:col-span-3">
                   <button type="submit" disabled={submittingHarvest} className="cl-btn-primary">
                     {submittingHarvest ? 'Recording…' : 'Record Harvest Batch'}
@@ -1686,6 +1851,26 @@ export function FarmerMonitoringView({
             syncToken={selectedCrop?.id ?? ''}
             onNotice={onNotice}
             onError={onError}
+          />
+
+          <ConfirmActionDialog
+            open={Boolean(pendingFinalHarvestPayload)}
+            title="Confirm Final Harvest?"
+            description={
+              pendingFinalHarvestPayload
+                ? `Recording batch ${pendingFinalHarvestPayload.batchReference} as a Completed Harvest will mark ${selectedCrop.cropName} (${selectedCrop.variety}) as Harvested and lock further growth observations or input applications.`
+                : ''
+            }
+            confirmLabel="Confirm Final Harvest"
+            variant="primary"
+            busy={submittingHarvest}
+            onCancel={() => setPendingFinalHarvestPayload(null)}
+            onConfirm={() => {
+              if (!pendingFinalHarvestPayload) return;
+              const payload = pendingFinalHarvestPayload;
+              setPendingFinalHarvestPayload(null);
+              void executeRecordHarvest(payload);
+            }}
           />
         </>
       )}
@@ -1720,21 +1905,68 @@ export function FarmerLeasingView({
   const [fixedAmountLkr, setFixedAmountLkr] = useState('65000');
   const [profitSharePercentage, setProfitSharePercentage] = useState('0');
   const [description, setDescription] = useState('');
+  const [leaseFormError, setLeaseFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [pendingWithdrawAgreement, setPendingWithdrawAgreement] = useState<LandAgreement | null>(
+    null,
+  );
+  const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
+
+  const selectedMarketPlot =
+    snapshot.marketPlots.find((p) => p.id === selectedLandId) ?? snapshot.marketPlots[0];
 
   const farmerAgreements = useMemo(
     () => snapshot.agreements.filter((a) => a.farmerId === currentUserId),
     [snapshot.agreements, currentUserId],
   );
 
+  function handleAgreementTypeChange(nextType: AgreementType) {
+    setAgreementType(nextType);
+    setLeaseFormError('');
+    if (nextType === 'fixed_lease') {
+      setProfitSharePercentage('0');
+      if (Number(fixedAmountLkr) <= 0) {
+        setFixedAmountLkr(String(selectedMarketPlot?.leaseRateLkr || 65000));
+      }
+    } else if (nextType === 'profit_share') {
+      setFixedAmountLkr('0');
+      if (Number(profitSharePercentage) <= 0) setProfitSharePercentage('25');
+    } else {
+      if (Number(fixedAmountLkr) <= 0) {
+        setFixedAmountLkr(String(selectedMarketPlot?.leaseRateLkr || 40000));
+      }
+      if (Number(profitSharePercentage) <= 0) setProfitSharePercentage('15');
+    }
+  }
+
   async function submitLeaseRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const targetLandId = selectedLandId || snapshot.marketPlots[0]?.id || '';
+    setLeaseFormError('');
+    const targetLandId = selectedMarketPlot?.id || '';
+    const parsedExtent = Number(requestedExtent);
+    const parsedMonths = Number(leaseMonths);
+    if (selectedMarketPlot) {
+      if (parsedExtent > selectedMarketPlot.extent) {
+        const msg = `Requested extent cannot exceed plot extent (${formatExtentWithUnit(selectedMarketPlot.extent, selectedMarketPlot.extentUnit)}).`;
+        setLeaseFormError(msg);
+        onError(new Error(msg));
+        return;
+      }
+      if (
+        parsedMonths < selectedMarketPlot.minLeaseMonths ||
+        parsedMonths > selectedMarketPlot.maxLeaseMonths
+      ) {
+        const msg = `Lease duration must be between ${selectedMarketPlot.minLeaseMonths} and ${selectedMarketPlot.maxLeaseMonths} months for this plot.`;
+        setLeaseFormError(msg);
+        onError(new Error(msg));
+        return;
+      }
+    }
     const parsed = createAgreementSchema.safeParse({
       landId: targetLandId,
       agreementType,
-      requestedExtent: Number(requestedExtent),
-      leaseMonths: Number(leaseMonths),
+      requestedExtent: parsedExtent,
+      leaseMonths: parsedMonths,
       startDate,
       proposedCrop,
       description,
@@ -1743,7 +1975,9 @@ export function FarmerLeasingView({
         agreementType === 'fixed_lease' ? 0 : Number(profitSharePercentage || '0'),
     });
     if (!parsed.success) {
-      onError(new Error(parsed.error.issues[0]?.message ?? 'Please check lease proposal details.'));
+      const msg = parsed.error.issues[0]?.message ?? 'Please check lease proposal details.';
+      setLeaseFormError(msg);
+      onError(new Error(msg));
       return;
     }
     setSubmitting(true);
@@ -1799,13 +2033,18 @@ export function FarmerLeasingView({
                           <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                           {plot.locationAddress}
                         </span>
-                        <span>
-                          · {plot.extent} {plot.extentUnit}
-                        </span>
+                        <span>· {formatExtentWithUnit(plot.extent, plot.extentUnit)}</span>
                         <span>· {SOIL_TYPE_LABELS[plot.soilType] || plot.soilType}</span>
                         <span>
                           · {IRRIGATION_LABELS[plot.irrigationSource] || plot.irrigationSource}
                         </span>
+                      </p>
+                      <p className="mt-1 text-xs text-[#5d6658]">
+                        Owner:{' '}
+                        <strong>
+                          {formatPersonContact(plot.ownerName, plot.ownerPhone, 'Verified Landowner')}
+                        </strong>{' '}
+                        · Term: {plot.minLeaseMonths}–{plot.maxLeaseMonths} months
                       </p>
                     </div>
                     <span className="cl-badge cl-badge-green">✓ Dual Verified</span>
@@ -1820,6 +2059,16 @@ export function FarmerLeasingView({
                       onClick={() => {
                         setSelectedLandId(plot.id);
                         setFixedAmountLkr(String(plot.leaseRateLkr || 65000));
+                        setRequestedExtent((prev) =>
+                          String(Math.min(Number(prev) || plot.extent, plot.extent)),
+                        );
+                        setLeaseMonths((prev) => {
+                          const current = Number(prev) || plot.minLeaseMonths;
+                          return String(
+                            Math.min(plot.maxLeaseMonths, Math.max(plot.minLeaseMonths, current)),
+                          );
+                        });
+                        setLeaseFormError('');
                       }}
                     >
                       Select Plot
@@ -1833,13 +2082,19 @@ export function FarmerLeasingView({
 
         <section className="cl-card grid content-start gap-4 lg:col-span-5">
           <h2 className="text-lg">Request a Verified Land Lease</h2>
+          {leaseFormError ? (
+            <p className="cl-alert-box" role="alert">
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {leaseFormError}
+            </p>
+          ) : null}
           <form className="grid gap-3" onSubmit={(e) => void submitLeaseRequest(e)}>
             <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
               Agreement Type
               <select
                 className="cl-select"
                 value={agreementType}
-                onChange={(e) => setAgreementType(e.target.value as AgreementType)}
+                onChange={(e) => handleAgreementTypeChange(e.target.value as AgreementType)}
               >
                 {Object.entries(AGREEMENT_TYPE_LABELS).map(([k, lbl]) => (
                   <option key={k} value={k}>
@@ -1850,11 +2105,12 @@ export function FarmerLeasingView({
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
-                Requested Extent
+                Requested Extent ({formatExtentUnit(selectedMarketPlot?.extentUnit)})
                 <input
                   type="number"
                   step="0.1"
                   min="0.1"
+                  max={selectedMarketPlot?.extent}
                   className="cl-input"
                   value={requestedExtent}
                   onChange={(e) => setRequestedExtent(e.target.value)}
@@ -1862,11 +2118,15 @@ export function FarmerLeasingView({
                 />
               </label>
               <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
-                Duration (Months)
+                Duration (Months
+                {selectedMarketPlot
+                  ? `: ${selectedMarketPlot.minLeaseMonths}–${selectedMarketPlot.maxLeaseMonths}`
+                  : ''}
+                )
                 <input
                   type="number"
-                  min="1"
-                  max="120"
+                  min={selectedMarketPlot?.minLeaseMonths ?? 1}
+                  max={selectedMarketPlot?.maxLeaseMonths ?? 120}
                   className="cl-input"
                   value={leaseMonths}
                   onChange={(e) => setLeaseMonths(e.target.value)}
@@ -1913,7 +2173,8 @@ export function FarmerLeasingView({
                 Profit Share (%)
                 <input
                   type="number"
-                  min="1"
+                  step="0.01"
+                  min="0.01"
                   max="100"
                   className="cl-input"
                   value={profitSharePercentage}
@@ -1922,6 +2183,16 @@ export function FarmerLeasingView({
                 />
               </label>
             ) : null}
+            <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+              Proposal Notes (Optional)
+              <textarea
+                rows={2}
+                className="cl-textarea"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Cultivation schedule, irrigation care, or handover terms"
+              />
+            </label>
             <button
               type="submit"
               disabled={submitting || snapshot.marketPlots.length === 0}
@@ -1944,39 +2215,35 @@ export function FarmerLeasingView({
               >
                 <div>
                   <p className="text-sm font-bold text-[#17231a]">
-                    {agr.plotTitle || agr.landId} · {agr.proposedCrop} ({agr.requestedExtent}{' '}
-                    {agr.extentUnit || 'acres'})
+                    {agr.plotTitle || agr.parcelReference || 'Land Plot'} · {agr.proposedCrop} (
+                    {formatExtentWithUnit(agr.requestedExtent, agr.extentUnit)})
                   </p>
                   <p className="mt-0.5 text-xs text-[#5d6658]">
                     {formatShortDate(agr.startDate)} → {formatShortDate(agr.endDate)} ·{' '}
                     {AGREEMENT_TYPE_LABELS[agr.agreementType]}
+                    {agr.plotOwnerName || agr.plotOwnerPhone
+                      ? ` · Owner: ${formatPersonContact(agr.plotOwnerName, agr.plotOwnerPhone, 'Landowner')}`
+                      : ''}
                   </p>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <span
-                    className={`cl-badge ${
+                  <Badge
+                    variant={
                       agr.status === 'active'
-                        ? 'cl-badge-green'
+                        ? 'success'
                         : agr.status === 'pending'
-                          ? 'cl-badge-amber'
-                          : 'cl-badge-neutral'
-                    }`}
+                          ? 'warning'
+                          : 'neutral'
+                    }
                   >
                     {formatStatusBadge(agr.status)}
-                  </span>
+                  </Badge>
                   {agr.status === 'pending' ? (
                     <button
                       type="button"
                       className="cl-btn-outline"
-                      onClick={async () => {
-                        try {
-                          await withdrawLeaseMutation.mutateAsync(agr.id);
-                          onNotice('Pending lease request withdrawn.');
-                          await onRefresh();
-                        } catch (problem) {
-                          onError(problem);
-                        }
-                      }}
+                      disabled={withdrawingId === agr.id}
+                      onClick={() => setPendingWithdrawAgreement(agr)}
                     >
                       Withdraw
                     </button>
@@ -1987,6 +2254,34 @@ export function FarmerLeasingView({
           </div>
         </section>
       ) : null}
+
+      <ConfirmActionDialog
+        open={Boolean(pendingWithdrawAgreement)}
+        title="Withdraw Lease Request?"
+        description={
+          pendingWithdrawAgreement
+            ? `Your pending lease proposal for ${pendingWithdrawAgreement.plotTitle || pendingWithdrawAgreement.parcelReference || 'this plot'} (${pendingWithdrawAgreement.proposedCrop}) will be cancelled and removed from the landowner's review queue.`
+            : ''
+        }
+        confirmLabel="Withdraw Lease"
+        variant="danger"
+        busy={withdrawingId === pendingWithdrawAgreement?.id}
+        onCancel={() => setPendingWithdrawAgreement(null)}
+        onConfirm={() => {
+          if (!pendingWithdrawAgreement) return;
+          const targetId = pendingWithdrawAgreement.id;
+          setWithdrawingId(targetId);
+          void withdrawLeaseMutation
+            .mutateAsync(targetId)
+            .then(async () => {
+              setPendingWithdrawAgreement(null);
+              onNotice('Pending lease request withdrawn.');
+              await onRefresh();
+            })
+            .catch(onError)
+            .finally(() => setWithdrawingId(null));
+        }}
+      />
     </div>
   );
 }
@@ -2031,7 +2326,7 @@ export function FarmerTransactionsView({
         </div>
         <span className="cl-region-pill">
           <Calendar className="h-4 w-4 text-[#1f5c2d]" aria-hidden="true" />
-          {formatRegionPill(snapshot)}
+          {resolveUserRegionLabel(snapshot, currentUserId, 'farmer')}
         </span>
       </div>
 
@@ -2104,17 +2399,17 @@ export function FarmerTransactionsView({
                         : `${agr.profitSharePercentage}% share`}
                     </td>
                     <td>
-                      <span
-                        className={`cl-badge ${
+                      <Badge
+                        variant={
                           agr.status === 'active' || agr.status === 'completed'
-                            ? 'cl-badge-green'
+                            ? 'success'
                             : agr.status === 'pending'
-                              ? 'cl-badge-amber'
-                              : 'cl-badge-neutral'
-                        }`}
+                              ? 'warning'
+                              : 'neutral'
+                        }
                       >
                         {formatStatusBadge(agr.status)}
-                      </span>
+                      </Badge>
                     </td>
                   </tr>
                 ))
