@@ -51,6 +51,7 @@ import {
   useLandTransfers,
   useLandVerificationHistory,
   useRecordLandVerification,
+  useRegisteredLandPlots,
   useUpdateLandTransfer,
 } from '../sub-admin/api/hooks';
 import { formatSubAdminDateTime, sanitizeCsvCell } from '../sub-admin/constants';
@@ -190,6 +191,7 @@ function LandRegistryPortalInner({ user, roles, onSwitchRole, onLogout }: LandRe
 
   // Queries
   const overviewQuery = useLandRegistryOverview();
+  const registeredPlotsQuery = useRegisteredLandPlots();
   const verificationsQuery = useLandVerificationHistory({
     q: verifSearch || undefined,
     status: verifStatus || undefined,
@@ -244,6 +246,8 @@ function LandRegistryPortalInner({ user, roles, onSwitchRole, onLogout }: LandRe
   }, [selectedTransfer, transferForm]);
 
   const overview = overviewQuery.data?.data;
+  const verificationRows = verificationsQuery.data?.data ?? [];
+  const transferRows = transfersQuery.data?.data ?? [];
 
   const navItems: SubAdminNavItem<LandRegistryTabId>[] = [
     {
@@ -312,8 +316,31 @@ function LandRegistryPortalInner({ user, roles, onSwitchRole, onLogout }: LandRe
   const isRefreshing =
     overviewQuery.isFetching || verificationsQuery.isFetching || transfersQuery.isFetching;
 
+  const registeredPlots = registeredPlotsQuery.data ?? [];
+  const plotDropdownOptions: DropdownOption[] = registeredPlots.map((plot) => ({
+    value: plot.id,
+    label: `${plot.title}${plot.deedReference ? ` · ${plot.deedReference}` : ''}${plot.regionName ? ` (${plot.regionName})` : ''}`,
+  }));
+
+  const handleSelectRegisteredPlot = (plotId: string) => {
+    deedForm.setValue('plotId', plotId, { shouldValidate: true });
+    const match = registeredPlots.find((p) => p.id === plotId);
+    if (match) {
+      if (match.title) deedForm.setValue('plotLabel', match.title, { shouldValidate: true });
+      if (match.regionName)
+        deedForm.setValue('district', match.regionName, { shouldValidate: true });
+      if (match.deedReference) {
+        deedForm.setValue('deedNumber', match.deedReference, { shouldValidate: true });
+      }
+      if (typeof match.extent === 'number' && !Number.isNaN(match.extent)) {
+        deedForm.setValue('extentAcres', match.extent, { shouldValidate: true });
+      }
+    }
+  };
+
   const refreshAll = () => {
     void overviewQuery.refetch();
+    void registeredPlotsQuery.refetch();
     void verificationsQuery.refetch();
     void transfersQuery.refetch();
   };
@@ -578,7 +605,7 @@ function LandRegistryPortalInner({ user, roles, onSwitchRole, onLogout }: LandRe
           />
           <DataTable
             columns={verificationColumns}
-            data={verificationsQuery.data?.data ?? []}
+            data={verificationRows}
             isLoading={verificationsQuery.isLoading}
             emptyTitle="No land verification records match the current filters."
           />
@@ -614,7 +641,7 @@ function LandRegistryPortalInner({ user, roles, onSwitchRole, onLogout }: LandRe
           />
           <DataTable
             columns={transferColumns}
-            data={transfersQuery.data?.data ?? []}
+            data={transferRows}
             isLoading={transfersQuery.isLoading}
             emptyTitle="No ownership transfers match the current filters."
           />
@@ -630,8 +657,8 @@ function LandRegistryPortalInner({ user, roles, onSwitchRole, onLogout }: LandRe
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={(verificationsQuery.data?.data ?? []).length === 0}
-                onClick={() => downloadLandHistoryCsv(verificationsQuery.data?.data ?? [])}
+                disabled={verificationRows.length === 0}
+                onClick={() => downloadLandHistoryCsv(verificationRows)}
               >
                 <Download className="mr-1.5 h-4 w-4" />
                 Export CSV
@@ -640,7 +667,7 @@ function LandRegistryPortalInner({ user, roles, onSwitchRole, onLogout }: LandRe
           />
           <DataTable
             columns={verificationColumns}
-            data={verificationsQuery.data?.data ?? []}
+            data={verificationRows}
             isLoading={verificationsQuery.isLoading}
             emptyTitle="No verification history recorded yet."
           />
@@ -658,22 +685,49 @@ function LandRegistryPortalInner({ user, roles, onSwitchRole, onLogout }: LandRe
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={submitDeedVerification} className="space-y-4">
-            <FormField label="Plot UUID" error={deedForm.formState.errors.plotId?.message}>
-              <Input
-                placeholder="55555555-5555-4555-8555-555555555555"
-                hasError={Boolean(deedForm.formState.errors.plotId)}
-                {...deedForm.register('plotId')}
-              />
-            </FormField>
+            {plotDropdownOptions.length > 0 ? (
+              <FormField
+                label="Registered Land Plot"
+                hint="Selecting a registered plot auto-fills its label, district, deed number, and extent."
+                error={deedForm.formState.errors.plotId?.message}
+              >
+                <Controller
+                  control={deedForm.control}
+                  name="plotId"
+                  render={({ field }) => (
+                    <Dropdown
+                      value={field.value}
+                      onChange={handleSelectRegisteredPlot}
+                      options={plotDropdownOptions}
+                      placeholder="Select a registered land plot..."
+                    />
+                  )}
+                />
+              </FormField>
+            ) : (
+              <FormField
+                label="Registered Plot ID"
+                hint="No registered plots found yet. Register a plot in Cropland, or paste its Plot ID here."
+                error={deedForm.formState.errors.plotId?.message}
+              >
+                <Input
+                  placeholder="e.g. 55555555-5555-4555-8555-555555555555"
+                  hasError={Boolean(deedForm.formState.errors.plotId)}
+                  {...deedForm.register('plotId')}
+                />
+              </FormField>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <FormField label="Plot Label" error={deedForm.formState.errors.plotLabel?.message}>
                 <Input
+                  placeholder="e.g. North Paddy Block A-12"
                   hasError={Boolean(deedForm.formState.errors.plotLabel)}
                   {...deedForm.register('plotLabel')}
                 />
               </FormField>
               <FormField label="Owner Name" error={deedForm.formState.errors.ownerName?.message}>
                 <Input
+                  placeholder="e.g. Sunil Wijesinghe"
                   hasError={Boolean(deedForm.formState.errors.ownerName)}
                   {...deedForm.register('ownerName')}
                 />
@@ -682,12 +736,14 @@ function LandRegistryPortalInner({ user, roles, onSwitchRole, onLogout }: LandRe
             <div className="grid gap-3 sm:grid-cols-3">
               <FormField label="District" error={deedForm.formState.errors.district?.message}>
                 <Input
+                  placeholder="e.g. Anuradhapura"
                   hasError={Boolean(deedForm.formState.errors.district)}
                   {...deedForm.register('district')}
                 />
               </FormField>
               <FormField label="Deed Number" error={deedForm.formState.errors.deedNumber?.message}>
                 <Input
+                  placeholder="e.g. DEED-ANR-2026-091"
                   hasError={Boolean(deedForm.formState.errors.deedNumber)}
                   {...deedForm.register('deedNumber')}
                 />
@@ -699,6 +755,7 @@ function LandRegistryPortalInner({ user, roles, onSwitchRole, onLogout }: LandRe
                 <Input
                   type="number"
                   step="0.01"
+                  placeholder="e.g. 4.50"
                   hasError={Boolean(deedForm.formState.errors.extentAcres)}
                   {...deedForm.register('extentAcres', { valueAsNumber: true })}
                 />
@@ -739,6 +796,7 @@ function LandRegistryPortalInner({ user, roles, onSwitchRole, onLogout }: LandRe
             >
               <Textarea
                 rows={3}
+                placeholder="e.g. Deed extract and Survey Plan #4412 confirmed against boundary markers."
                 hasError={Boolean(deedForm.formState.errors.officerNotes)}
                 {...deedForm.register('officerNotes')}
               />
@@ -804,6 +862,7 @@ function LandRegistryPortalInner({ user, roles, onSwitchRole, onLogout }: LandRe
             >
               <Textarea
                 rows={2}
+                placeholder="e.g. Adjacent parcel holder filed an eastern boundary encroachment objection."
                 hasError={Boolean(transferForm.formState.errors.disputeSummary)}
                 {...transferForm.register('disputeSummary')}
               />
@@ -814,6 +873,7 @@ function LandRegistryPortalInner({ user, roles, onSwitchRole, onLogout }: LandRe
             >
               <Textarea
                 rows={3}
+                placeholder="e.g. Succession affidavit verified; awaiting final divisional sign-off."
                 hasError={Boolean(transferForm.formState.errors.officerNotes)}
                 {...transferForm.register('officerNotes')}
               />

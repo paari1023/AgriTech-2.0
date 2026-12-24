@@ -17,6 +17,7 @@ const fieldLandApiMocks = vi.hoisted(() => ({
   listDistrictReports: vi.fn(),
 
   getLandRegistryOverview: vi.fn(),
+  listRegisteredLandPlots: vi.fn(),
   listLandVerificationHistory: vi.fn(),
   recordLandVerification: vi.fn(),
   listLandTransfers: vi.fn(),
@@ -156,6 +157,20 @@ beforeEach(() => {
       activeDisputes: 1,
     },
   });
+  fieldLandApiMocks.listRegisteredLandPlots.mockResolvedValue([
+    {
+      id: '55555555-5555-4555-8555-555555555555',
+      ownerId: 'owner-1',
+      title: 'South Irrigation Block',
+      parcelReference: 'PAR-PL-01',
+      deedReference: 'DEED-PL-2041',
+      regionName: 'Polonnaruwa',
+      locationAddress: 'Hingurakgoda',
+      extent: 4.5,
+      extentUnit: 'acres',
+      ownershipStatus: 'pending',
+    },
+  ]);
   fieldLandApiMocks.listLandVerificationHistory.mockResolvedValue({
     data: [
       {

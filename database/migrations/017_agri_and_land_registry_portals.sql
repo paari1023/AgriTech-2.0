@@ -15,8 +15,8 @@ begin
     raise exception 'agritech_runtime must exist before migration 017 is applied';
   end if;
   if to_regclass('identity.profiles') is null
-    or to_regclass('cropland.land_plots') is null
-    or to_regclass('cropland.cultivation_plans') is null
+    or to_regclass('crop_land.land_plots') is null
+    or to_regclass('crop_land.cultivation_plans') is null
     or to_regclass('governance.audit_logs') is null then
     raise exception 'baseline schema and cropland/governance objects must exist before migration 017';
   end if;
@@ -93,8 +93,8 @@ create policy agri_officer_update_farmer_verifications on governance.farmer_veri
 
 create table if not exists governance.field_inspections (
   id uuid primary key default gen_random_uuid(),
-  plot_id uuid references cropland.land_plots(id),
-  cultivation_plan_id uuid references cropland.cultivation_plans(id),
+  plot_id uuid references crop_land.land_plots(id),
+  cultivation_plan_id uuid references crop_land.cultivation_plans(id),
   farmer_user_id uuid references identity.profiles(id),
   plot_label text not null default '',
   district text not null default '',
@@ -226,7 +226,7 @@ create policy agri_officer_update_assistance_requests on governance.assistance_r
 
 create table if not exists governance.land_verification_history (
   id uuid primary key default gen_random_uuid(),
-  plot_id uuid not null references cropland.land_plots(id),
+  plot_id uuid not null references crop_land.land_plots(id),
   plot_label text not null default '',
   owner_user_id uuid references identity.profiles(id),
   owner_name text not null default '',
@@ -284,7 +284,7 @@ create policy land_registry_insert_verification_history on governance.land_verif
 
 create table if not exists governance.land_ownership_transfers (
   id uuid primary key default gen_random_uuid(),
-  plot_id uuid not null references cropland.land_plots(id),
+  plot_id uuid not null references crop_land.land_plots(id),
   plot_label text not null default '',
   deed_number text not null default '',
   district text not null default '',

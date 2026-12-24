@@ -67,6 +67,7 @@ export const subAdminKeys = {
   landRegistry: {
     all: () => [...subAdminKeys.all, 'land-registry'] as const,
     overview: () => [...subAdminKeys.landRegistry.all(), 'overview'] as const,
+    registeredPlots: () => [...subAdminKeys.landRegistry.all(), 'registered-plots'] as const,
     verificationHistory: (query: LandVerificationsQuery = {}) =>
       [...subAdminKeys.landRegistry.all(), 'verification-history', query] as const,
     transfers: (query: LandTransfersQuery = {}) =>

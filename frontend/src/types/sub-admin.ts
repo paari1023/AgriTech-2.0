@@ -531,3 +531,16 @@ export type UpdateLandTransferPayload = {
   disputeSummary: string;
   officerNotes: string;
 };
+
+export type RegisteredLandPlotSummary = {
+  id: string;
+  ownerId: string;
+  title: string;
+  parcelReference: string;
+  deedReference: string;
+  regionName?: string;
+  locationAddress: string;
+  extent: number;
+  extentUnit: string;
+  ownershipStatus: string;
+};

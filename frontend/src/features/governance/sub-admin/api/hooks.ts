@@ -53,6 +53,7 @@ import {
   listGovernanceDisputes,
   listLandTransfers,
   listLandVerificationHistory,
+  listRegisteredLandPlots,
   listRegulatedPriceRecords,
   recordLandVerification,
   resolveGovernanceDispute,
@@ -348,6 +349,13 @@ export function useLandRegistryOverview() {
   return useQuery({
     queryKey: subAdminKeys.landRegistry.overview(),
     queryFn: getLandRegistryOverview,
+  });
+}
+
+export function useRegisteredLandPlots() {
+  return useQuery({
+    queryKey: subAdminKeys.landRegistry.registeredPlots(),
+    queryFn: listRegisteredLandPlots,
   });
 }
 

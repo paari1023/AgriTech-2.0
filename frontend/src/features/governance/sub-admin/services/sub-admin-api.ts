@@ -42,6 +42,7 @@ import type {
   PaginatedApiResponse,
   PriceRecordsQuery,
   RecordLandVerificationPayload,
+  RegisteredLandPlotSummary,
   RegulatedPriceRecord,
   ResolveDisputePayload,
   UpdateAssistanceRequestPayload,
@@ -329,4 +330,9 @@ export function updateLandTransfer(
     `/api/v1/governance/land-transfers/${encodeURIComponent(transferId)}`,
     payload,
   );
+}
+
+export async function listRegisteredLandPlots(): Promise<RegisteredLandPlotSummary[]> {
+  const res = await api.get<{ plots?: RegisteredLandPlotSummary[] }>('/api/cropland/plots');
+  return res.plots ?? [];
 }

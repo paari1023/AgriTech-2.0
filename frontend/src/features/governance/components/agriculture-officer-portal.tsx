@@ -342,6 +342,10 @@ function AgricultureOfficerPortalInner({
   }, [selectedAssistance, assistForm]);
 
   const overview = overviewQuery.data?.data;
+  const farmerRows = farmersQuery.data?.data ?? [];
+  const inspectionRows = inspectionsQuery.data?.data ?? [];
+  const assistanceRows = assistanceQuery.data?.data ?? [];
+  const districtRows = districtReportsQuery.data?.data ?? [];
 
   const navItems: SubAdminNavItem<AgriTabId>[] = [
     {
@@ -797,7 +801,7 @@ function AgricultureOfficerPortalInner({
           />
           <DataTable
             columns={farmerColumns}
-            data={farmersQuery.data?.data ?? []}
+            data={farmerRows}
             isLoading={farmersQuery.isLoading}
             emptyTitle="No farmer verification records match the current filters."
           />
@@ -839,7 +843,7 @@ function AgricultureOfficerPortalInner({
           />
           <DataTable
             columns={inspectionColumns}
-            data={inspectionsQuery.data?.data ?? []}
+            data={inspectionRows}
             isLoading={inspectionsQuery.isLoading}
             emptyTitle="No field inspections scheduled yet."
           />
@@ -875,7 +879,7 @@ function AgricultureOfficerPortalInner({
           />
           <DataTable
             columns={assistanceColumns}
-            data={assistanceQuery.data?.data ?? []}
+            data={assistanceRows}
             isLoading={assistanceQuery.isLoading}
             emptyTitle="No government assistance requests found."
           />
@@ -891,8 +895,8 @@ function AgricultureOfficerPortalInner({
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={(districtReportsQuery.data?.data ?? []).length === 0}
-                onClick={() => downloadDistrictCsv(districtReportsQuery.data?.data ?? [])}
+                disabled={districtRows.length === 0}
+                onClick={() => downloadDistrictCsv(districtRows)}
               >
                 <Download className="mr-1.5 h-4 w-4" />
                 Export CSV
@@ -901,7 +905,7 @@ function AgricultureOfficerPortalInner({
           />
           <DataTable
             columns={districtColumns}
-            data={districtReportsQuery.data?.data ?? []}
+            data={districtRows}
             isLoading={districtReportsQuery.isLoading}
             emptyTitle="No district report data available yet."
           />
@@ -939,12 +943,14 @@ function AgricultureOfficerPortalInner({
             <div className="grid gap-3 sm:grid-cols-2">
               <FormField label="District" error={farmerForm.formState.errors.district?.message}>
                 <Input
+                  placeholder="e.g. Anuradhapura"
                   hasError={Boolean(farmerForm.formState.errors.district)}
                   {...farmerForm.register('district')}
                 />
               </FormField>
               <FormField label="Division" error={farmerForm.formState.errors.division?.message}>
                 <Input
+                  placeholder="e.g. Mihintale"
                   hasError={Boolean(farmerForm.formState.errors.division)}
                   {...farmerForm.register('division')}
                 />
@@ -955,6 +961,7 @@ function AgricultureOfficerPortalInner({
               error={farmerForm.formState.errors.assignedArea?.message}
             >
               <Input
+                placeholder="e.g. Block B - Irrigation Zone"
                 hasError={Boolean(farmerForm.formState.errors.assignedArea)}
                 {...farmerForm.register('assignedArea')}
               />
@@ -965,6 +972,7 @@ function AgricultureOfficerPortalInner({
             >
               <Textarea
                 rows={3}
+                placeholder="e.g. National ID and Grama Niladhari residency confirmed."
                 hasError={Boolean(farmerForm.formState.errors.officerNotes)}
                 {...farmerForm.register('officerNotes')}
               />
@@ -996,6 +1004,7 @@ function AgricultureOfficerPortalInner({
               error={createInspForm.formState.errors.plotLabel?.message}
             >
               <Input
+                placeholder="e.g. North Paddy Block A-12"
                 hasError={Boolean(createInspForm.formState.errors.plotLabel)}
                 {...createInspForm.register('plotLabel')}
               />
@@ -1003,6 +1012,7 @@ function AgricultureOfficerPortalInner({
             <div className="grid gap-3 sm:grid-cols-2">
               <FormField label="District" error={createInspForm.formState.errors.district?.message}>
                 <Input
+                  placeholder="e.g. Anuradhapura"
                   hasError={Boolean(createInspForm.formState.errors.district)}
                   {...createInspForm.register('district')}
                 />
@@ -1035,7 +1045,11 @@ function AgricultureOfficerPortalInner({
               />
             </div>
             <FormField label="Initial Notes / Checklist">
-              <Textarea rows={2} {...createInspForm.register('findings')} />
+              <Textarea
+                rows={2}
+                placeholder="e.g. Verify leaf blight treatment and irrigation channel status."
+                {...createInspForm.register('findings')}
+              />
             </FormField>
             <FormField label="Evidence References (comma-separated)">
               <Input
@@ -1100,12 +1114,16 @@ function AgricultureOfficerPortalInner({
             >
               <Textarea
                 rows={3}
+                placeholder="e.g. Crop canopy uniform; PHI pre-harvest interval compliance confirmed."
                 hasError={Boolean(updateInspForm.formState.errors.findings)}
                 {...updateInspForm.register('findings')}
               />
             </FormField>
             <FormField label="Evidence References (comma-separated)">
-              <Input {...updateInspForm.register('evidenceRefsText')} />
+              <Input
+                placeholder="e.g. photo-001.jpg, gps-pin-anr"
+                {...updateInspForm.register('evidenceRefsText')}
+              />
             </FormField>
             <DialogFooter>
               <Button type="button" variant="secondary" onClick={() => setSelectedInspection(null)}>
@@ -1154,6 +1172,7 @@ function AgricultureOfficerPortalInner({
             >
               <Textarea
                 rows={3}
+                placeholder="e.g. Approved under regional Maha season fertilizer quota."
                 hasError={Boolean(assistForm.formState.errors.decisionNotes)}
                 {...assistForm.register('decisionNotes')}
               />
