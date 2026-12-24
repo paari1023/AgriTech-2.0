@@ -256,3 +256,151 @@ export const updateLandTransferSchema = z
   });
 
 export type UpdateLandTransferFormValues = z.infer<typeof updateLandTransferSchema>;
+
+export const updateEnvPermitSchema = z
+  .object({
+    permitStatus: z.enum(['pending', 'approved', 'rejected', 'info_requested']),
+    conditionsSummary: z.string().trim().max(600),
+    officerNotes: z.string().trim().max(1000),
+    validUntil: z
+      .string()
+      .trim()
+      .regex(/^$|^\d{4}-\d{2}-\d{2}$/, 'Enter date in YYYY-MM-DD format.'),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      (data.permitStatus === 'rejected' || data.permitStatus === 'info_requested') &&
+      data.officerNotes.length < 5
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Provide officer notes (at least 5 characters) when rejecting or requesting info.',
+        path: ['officerNotes'],
+      });
+    }
+  });
+
+export type UpdateEnvPermitFormValues = z.infer<typeof updateEnvPermitSchema>;
+
+export const createEnvInspectionSchema = z.object({
+  plotLabel: z.string().trim().min(2, 'Enter a plot label.').max(120),
+  district: z.string().trim().min(2, 'Enter a district.').max(80),
+  inspectionScope: z.enum([
+    'chemical_compliance',
+    'water_quality',
+    'soil_health',
+    'protected_buffer',
+    'waste_audit',
+  ]),
+  scheduledDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter date in YYYY-MM-DD format.'),
+  findings: z.string().trim().max(1000),
+});
+
+export type CreateEnvInspectionFormValues = z.infer<typeof createEnvInspectionSchema>;
+
+export const createEnvMonitoringSchema = z.object({
+  plotLabel: z.string().trim().min(2, 'Enter a plot label.').max(120),
+  district: z.string().trim().min(2, 'Enter a district.').max(80),
+  metricCategory: z.enum(['water', 'soil', 'chemical']),
+  parameterName: z.string().trim().min(2, 'Enter parameter name.').max(100),
+  measuredValue: z.number({ message: 'Enter measured numeric value.' }),
+  unit: z.string().trim().min(1, 'Enter unit (e.g. mg/L, pH).').max(24),
+  thresholdLimit: z.number({ message: 'Enter threshold limit.' }),
+  complianceStatus: z.enum(['compliant', 'warning', 'exceeded']),
+  notes: z.string().trim().max(600),
+});
+
+export type CreateEnvMonitoringFormValues = z.infer<typeof createEnvMonitoringSchema>;
+
+export const updateEnvViolationSchema = z
+  .object({
+    severity: z.enum(['low', 'medium', 'high', 'critical']),
+    investigationStatus: z.enum([
+      'open',
+      'investigating',
+      'remediation_ordered',
+      'resolved',
+      'dismissed',
+    ]),
+    resolutionNotes: z.string().trim().max(1000),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      (data.investigationStatus === 'resolved' ||
+        data.investigationStatus === 'dismissed' ||
+        data.investigationStatus === 'remediation_ordered') &&
+      data.resolutionNotes.length < 5
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Provide resolution notes (at least 5 characters).',
+        path: ['resolutionNotes'],
+      });
+    }
+  });
+
+export type UpdateEnvViolationFormValues = z.infer<typeof updateEnvViolationSchema>;
+
+export const createFinancialProductSchema = z.object({
+  planName: z.string().trim().min(3, 'Enter a product name (at least 3 characters).').max(120),
+  planType: z.string().trim().min(2, 'Enter a product category.').max(60),
+  interestRate: z
+    .number({ message: 'Enter annual interest rate (%).' })
+    .min(0, 'Interest rate cannot be negative.')
+    .max(100, 'Interest rate cannot exceed 100%.'),
+  maxAmount: z
+    .number({ message: 'Enter maximum financing amount in LKR.' })
+    .positive('Maximum amount must be greater than 0.'),
+  tenureMonths: z
+    .number({ message: 'Enter tenure in months.' })
+    .int()
+    .min(1, 'Minimum 1 month.')
+    .max(360, 'Maximum 360 months.'),
+  description: z.string().trim().max(600),
+  eligibilityCriteria: z.string().trim().max(600),
+  isActive: z.boolean(),
+});
+
+export type CreateFinancialProductFormValues = z.infer<typeof createFinancialProductSchema>;
+
+export const updateLoanApplicationSchema = z
+  .object({
+    status: z.enum([
+      'pending',
+      'docs_requested',
+      'under_review',
+      'approved',
+      'rejected',
+      'disbursed',
+      'repaid',
+    ]),
+    documentsVerified: z.boolean(),
+    disbursedAmount: z.number({ message: 'Enter disbursed amount in LKR.' }).min(0),
+    repaymentStatus: z.enum(['not_started', 'current', 'overdue', 'repaid', 'defaulted']),
+    repaidAmount: z.number({ message: 'Enter repaid amount in LKR.' }).min(0),
+    officerNotes: z.string().trim().max(1000),
+  })
+  .superRefine((data, ctx) => {
+    if ((data.status === 'approved' || data.status === 'disbursed') && !data.documentsVerified) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Confirm document verification before approving or disbursing.',
+        path: ['documentsVerified'],
+      });
+    }
+    if (
+      (data.status === 'rejected' || data.status === 'docs_requested') &&
+      data.officerNotes.length < 5
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Provide officer notes (at least 5 characters) when rejecting or requesting docs.',
+        path: ['officerNotes'],
+      });
+    }
+  });
+
+export type UpdateLoanApplicationFormValues = z.infer<typeof updateLoanApplicationSchema>;

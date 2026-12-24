@@ -33,8 +33,10 @@ import { clsx } from 'clsx';
 import { CroplandRoleWorkspace } from '@/features/cropland/components/cropland-role-workspace';
 import { AgricultureOfficerPortal } from '@/features/governance/components/agriculture-officer-portal';
 import { AuditorPortal } from '@/features/governance/components/auditor-portal';
+import { BankOfficerPortal } from '@/features/governance/components/bank-officer-portal';
 import { ConsumerAffairsPortal } from '@/features/governance/components/consumer-affairs-portal';
 import { DepartmentAdminPortal } from '@/features/governance/components/department-admin-portal';
+import { EnvironmentalOfficerPortal } from '@/features/governance/components/environmental-officer-portal';
 import { LandRegistryPortal } from '@/features/governance/components/land-registry-portal';
 import { roleLabels } from '@/features/identity/constants';
 import { useCurrentUser, useLogout, useRefreshCurrentUser } from '@/features/identity/api/hooks';
@@ -621,6 +623,23 @@ function DashboardAppInner({
   if (activeRole === 'land_registry_officer') {
     return (
       <LandRegistryPortal user={user} roles={roles} onSwitchRole={switchRole} onLogout={logout} />
+    );
+  }
+
+  if (activeRole === 'environmental_officer') {
+    return (
+      <EnvironmentalOfficerPortal
+        user={user}
+        roles={roles}
+        onSwitchRole={switchRole}
+        onLogout={logout}
+      />
+    );
+  }
+
+  if (activeRole === 'bank_officer') {
+    return (
+      <BankOfficerPortal user={user} roles={roles} onSwitchRole={switchRole} onLogout={logout} />
     );
   }
 

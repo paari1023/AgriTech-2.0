@@ -8,7 +8,10 @@ import type {
   AuditorReportsQuery,
   AuditorTransactionsQuery,
   CreateDemandThresholdPayload,
+  CreateEnvInspectionPayload,
+  CreateEnvMonitoringPayload,
   CreateFieldInspectionPayload,
+  CreateFinancialProductPayload,
   CreatePriceRecordPayload,
   DemandThresholdsQuery,
   DepartmentRequestsQuery,
@@ -16,27 +19,42 @@ import type {
   DepartmentStaffQuery,
   DepartmentStaffStatusPayload,
   DisputesQuery,
+  EnvInspectionsQuery,
+  EnvMonitoringQuery,
+  EnvPermitsQuery,
+  EnvViolationsQuery,
   FarmerVerificationsQuery,
   FieldInspectionsQuery,
   LandTransfersQuery,
   LandVerificationsQuery,
+  LoanApplicationsQuery,
   PriceRecordsQuery,
   RecordLandVerificationPayload,
   ResolveDisputePayload,
   UpdateAssistanceRequestPayload,
+  UpdateEnvInspectionPayload,
+  UpdateEnvPermitPayload,
+  UpdateEnvViolationPayload,
   UpdateFarmerVerificationPayload,
   UpdateFieldInspectionPayload,
   UpdateLandTransferPayload,
+  UpdateLoanApplicationPayload,
   UpdatePriceRecordPayload,
 } from '@/types/sub-admin';
 import {
   createDemandThreshold,
+  createEnvironmentalInspection,
+  createEnvironmentalMonitoring,
   createFieldInspection,
+  createFinancialProduct,
   createRegulatedPriceRecord,
   getAgricultureOfficerOverview,
   getAuditorOverview,
+  getBankOverview,
+  getConsentGatedDossier,
   getConsumerAffairsOverview,
   getDepartmentAdminOverview,
+  getEnvironmentalOverview,
   getLandRegistryOverview,
   listAssistanceRequests,
   listAuditorAnomalies,
@@ -47,22 +65,35 @@ import {
   listDepartmentAccessRequests,
   listDepartmentAdminStaff,
   listDepartmentAdminUnits,
+  listDistrictFinancingReports,
   listDistrictReports,
+  listEnvironmentalInspections,
+  listEnvironmentalMonitoring,
+  listEnvironmentalPermits,
+  listEnvironmentalReports,
+  listEnvironmentalViolations,
   listFarmerVerifications,
   listFieldInspections,
+  listFinancialProducts,
   listGovernanceDisputes,
   listLandTransfers,
   listLandVerificationHistory,
+  listLoanApplications,
   listRegisteredLandPlots,
   listRegulatedPriceRecords,
   recordLandVerification,
   resolveGovernanceDispute,
   reviewDepartmentAccessRequest,
+  runCreditAssessment,
   updateAssistanceRequest,
   updateDepartmentStaffStatus,
+  updateEnvironmentalInspection,
+  updateEnvironmentalPermit,
+  updateEnvironmentalViolation,
   updateFarmerVerification,
   updateFieldInspection,
   updateLandTransfer,
+  updateLoanApplication,
   updateRegulatedPriceRecord,
 } from '../services/sub-admin-api';
 import { subAdminKeys } from './queries';
@@ -397,5 +428,190 @@ export function useUpdateLandTransfer() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: subAdminKeys.landRegistry.all() });
     },
+  });
+}
+
+// ============================================================================
+// 6. Environmental Officer Hooks (AGR-20)
+// ============================================================================
+
+export function useEnvironmentalOverview() {
+  return useQuery({
+    queryKey: subAdminKeys.environmental.overview(),
+    queryFn: getEnvironmentalOverview,
+  });
+}
+
+export function useEnvironmentalPermits(query: EnvPermitsQuery = {}) {
+  return useQuery({
+    queryKey: subAdminKeys.environmental.permits(query),
+    queryFn: () => listEnvironmentalPermits(query),
+  });
+}
+
+export function useUpdateEnvironmentalPermit() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ permitId, payload }: { permitId: string; payload: UpdateEnvPermitPayload }) =>
+      updateEnvironmentalPermit(permitId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.environmental.all() });
+    },
+  });
+}
+
+export function useEnvironmentalInspections(query: EnvInspectionsQuery = {}) {
+  return useQuery({
+    queryKey: subAdminKeys.environmental.inspections(query),
+    queryFn: () => listEnvironmentalInspections(query),
+  });
+}
+
+export function useCreateEnvironmentalInspection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateEnvInspectionPayload) => createEnvironmentalInspection(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.environmental.all() });
+    },
+  });
+}
+
+export function useUpdateEnvironmentalInspection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      inspectionId,
+      payload,
+    }: {
+      inspectionId: string;
+      payload: UpdateEnvInspectionPayload;
+    }) => updateEnvironmentalInspection(inspectionId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.environmental.all() });
+    },
+  });
+}
+
+export function useEnvironmentalMonitoring(query: EnvMonitoringQuery = {}) {
+  return useQuery({
+    queryKey: subAdminKeys.environmental.monitoring(query),
+    queryFn: () => listEnvironmentalMonitoring(query),
+  });
+}
+
+export function useCreateEnvironmentalMonitoring() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateEnvMonitoringPayload) => createEnvironmentalMonitoring(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.environmental.all() });
+    },
+  });
+}
+
+export function useEnvironmentalViolations(query: EnvViolationsQuery = {}) {
+  return useQuery({
+    queryKey: subAdminKeys.environmental.violations(query),
+    queryFn: () => listEnvironmentalViolations(query),
+  });
+}
+
+export function useUpdateEnvironmentalViolation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      violationId,
+      payload,
+    }: {
+      violationId: string;
+      payload: UpdateEnvViolationPayload;
+    }) => updateEnvironmentalViolation(violationId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.environmental.all() });
+    },
+  });
+}
+
+export function useEnvironmentalReports() {
+  return useQuery({
+    queryKey: subAdminKeys.environmental.reports(),
+    queryFn: listEnvironmentalReports,
+  });
+}
+
+// ============================================================================
+// 7. Bank Officer Hooks (AGR-20)
+// ============================================================================
+
+export function useBankOverview() {
+  return useQuery({
+    queryKey: subAdminKeys.bank.overview(),
+    queryFn: getBankOverview,
+  });
+}
+
+export function useFinancialProducts() {
+  return useQuery({
+    queryKey: subAdminKeys.bank.products(),
+    queryFn: listFinancialProducts,
+  });
+}
+
+export function useCreateFinancialProduct() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateFinancialProductPayload) => createFinancialProduct(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.bank.all() });
+    },
+  });
+}
+
+export function useLoanApplications(query: LoanApplicationsQuery = {}) {
+  return useQuery({
+    queryKey: subAdminKeys.bank.applications(query),
+    queryFn: () => listLoanApplications(query),
+  });
+}
+
+export function useUpdateLoanApplication() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      applicationId,
+      payload,
+    }: {
+      applicationId: string;
+      payload: UpdateLoanApplicationPayload;
+    }) => updateLoanApplication(applicationId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.bank.all() });
+    },
+  });
+}
+
+export function useConsentGatedDossier(applicationId: string | null) {
+  return useQuery({
+    queryKey: subAdminKeys.bank.consentDossier(applicationId ?? ''),
+    queryFn: () => getConsentGatedDossier(applicationId!),
+    enabled: Boolean(applicationId),
+  });
+}
+
+export function useRunCreditAssessment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (applicationId: string) => runCreditAssessment(applicationId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.bank.all() });
+    },
+  });
+}
+
+export function useDistrictFinancingReports() {
+  return useQuery({
+    queryKey: subAdminKeys.bank.districtReports(),
+    queryFn: listDistrictFinancingReports,
   });
 }

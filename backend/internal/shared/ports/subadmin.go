@@ -98,3 +98,31 @@ type DeedRegistryCheckResult struct {
 type DeedRegistryVerifier interface {
 	VerifyDeedRecord(ctx context.Context, req DeedRegistryCheckRequest) (DeedRegistryCheckResult, error)
 }
+
+type CreditRiskRequest struct {
+	ApplicationID      string
+	ApplicantUserID    string
+	RequestedAmountLKR float64
+	MaxPlanAmountLKR   float64
+	TenureMonths       int
+	DocumentsVerified  bool
+	VerifiedLandCount  int
+	ActiveConsentCount int
+	District           string
+}
+
+type CreditRiskEvaluation struct {
+	ScoreValue        float64
+	ScoreBand         string
+	RecommendedAction string
+	BasisSummary      string
+	ModelVersion      string
+	HumanDecisionNote string
+}
+
+// CreditRiskAssessor is a Go backend outbound port for AI Credit Assessment
+// decision support (stubbed until Phase 7 live AI integration). The bank
+// officer always makes the final loan approval or rejection decision.
+type CreditRiskAssessor interface {
+	EvaluateCreditRisk(ctx context.Context, req CreditRiskRequest) (CreditRiskEvaluation, error)
+}
