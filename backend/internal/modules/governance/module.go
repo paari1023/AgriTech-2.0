@@ -6,15 +6,17 @@ import (
 
 	buyerhttp "github.com/paari1023/AgriTech/backend/internal/modules/governance/adapters/inbound/http"
 	"github.com/paari1023/AgriTech/backend/internal/modules/governance/adapters/outbound/postgres"
+	"github.com/paari1023/AgriTech/backend/internal/modules/governance/adapters/outbound/registry"
 	"github.com/paari1023/AgriTech/backend/internal/modules/governance/application"
 	"github.com/paari1023/AgriTech/backend/internal/shared/moduledeps"
 )
 
 type Module struct {
-	dependencies    moduledeps.Dependencies
-	handler         *buyerhttp.BuyerHandler
-	subAdminService *application.SubAdminGovernanceService
-	subAdminHandler *buyerhttp.SubAdminHandler
+	dependencies     moduledeps.Dependencies
+	handler          *buyerhttp.BuyerHandler
+	subAdminService  *application.SubAdminGovernanceService
+	subAdminHandler  *buyerhttp.SubAdminHandler
+	fieldLandHandler *buyerhttp.FieldLandHandler
 }
 
 func NewModule(dependencies moduledeps.Dependencies) *Module {
@@ -27,11 +29,20 @@ func NewModule(dependencies moduledeps.Dependencies) *Module {
 		dependencies.MarketPrices,
 		dependencies.PaymentLedger,
 	)
+	fieldLandRepo := postgres.NewFieldLandRepository(dependencies.Database)
+	fieldLandService := application.NewFieldLandGovernanceService(
+		fieldLandRepo,
+		dependencies.Actors,
+		dependencies.Cropland,
+		registry.NewSimulatedDeedRegistryVerifier(),
+		subAdminService,
+	)
 	return &Module{
-		dependencies:    dependencies,
-		handler:         buyerhttp.NewBuyerHandler(service),
-		subAdminService: subAdminService,
-		subAdminHandler: buyerhttp.NewSubAdminHandler(subAdminService, dependencies.Logger),
+		dependencies:     dependencies,
+		handler:          buyerhttp.NewBuyerHandler(service),
+		subAdminService:  subAdminService,
+		subAdminHandler:  buyerhttp.NewSubAdminHandler(subAdminService, dependencies.Logger),
+		fieldLandHandler: buyerhttp.NewFieldLandHandler(fieldLandService, dependencies.Logger),
 	}
 }
 
@@ -46,4 +57,5 @@ func (m *Module) RecordSubAdminAudit(
 func (m *Module) Register(mux *http.ServeMux) {
 	m.handler.Register(mux, m.dependencies.Identity, m.dependencies.AppOrigin)
 	m.subAdminHandler.Register(mux, m.dependencies.Identity, m.dependencies.AppOrigin)
+	m.fieldLandHandler.Register(mux, m.dependencies.Identity, m.dependencies.AppOrigin)
 }

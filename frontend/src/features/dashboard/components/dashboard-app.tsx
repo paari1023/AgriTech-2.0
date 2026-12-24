@@ -31,9 +31,11 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { CroplandRoleWorkspace } from '@/features/cropland/components/cropland-role-workspace';
+import { AgricultureOfficerPortal } from '@/features/governance/components/agriculture-officer-portal';
 import { AuditorPortal } from '@/features/governance/components/auditor-portal';
 import { ConsumerAffairsPortal } from '@/features/governance/components/consumer-affairs-portal';
 import { DepartmentAdminPortal } from '@/features/governance/components/department-admin-portal';
+import { LandRegistryPortal } from '@/features/governance/components/land-registry-portal';
 import { roleLabels } from '@/features/identity/constants';
 import { useCurrentUser, useLogout, useRefreshCurrentUser } from '@/features/identity/api/hooks';
 import { WarehouseWorkspace } from '@/features/inventory/components/warehouse-workspace';
@@ -602,6 +604,23 @@ function DashboardAppInner({
         onSwitchRole={switchRole}
         onLogout={logout}
       />
+    );
+  }
+
+  if (activeRole === 'agriculture_officer') {
+    return (
+      <AgricultureOfficerPortal
+        user={user}
+        roles={roles}
+        onSwitchRole={switchRole}
+        onLogout={logout}
+      />
+    );
+  }
+
+  if (activeRole === 'land_registry_officer') {
+    return (
+      <LandRegistryPortal user={user} roles={roles} onSwitchRole={switchRole} onLogout={logout} />
     );
   }
 

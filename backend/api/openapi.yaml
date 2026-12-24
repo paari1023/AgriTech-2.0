@@ -1534,6 +1534,172 @@ paths:
         '200': { description: Paginated read-only governance anomalies. }
         '401': { description: Missing or expired session. }
         '403': { description: Forbidden. }
+  /api/v1/governance/agriculture-officer/overview:
+    get:
+      summary: Get Agriculture Officer portal KPIs
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Agriculture Officer KPI overview. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/governance/farmer-verifications:
+    get:
+      summary: List farmer identity and document verifications
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: district, in: query, schema: { type: string } }
+        - { name: search, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Paginated farmer verifications. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/governance/farmer-verifications/{id}:
+    patch:
+      summary: Update a farmer identity verification decision and area assignment
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Farmer verification updated. }
+        '400': { description: Validation error. }
+        '401': { description: Missing or expired session. }
+        '403': { description: "Origin, role, or permission denied." }
+        '404': { description: Record not found. }
+  /api/v1/governance/field-inspections:
+    get:
+      summary: List scheduled and completed field inspections
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Paginated field inspections. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+    post:
+      summary: Schedule a new field inspection
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '201': { description: Field inspection scheduled. }
+        '400': { description: Validation error. }
+        '401': { description: Missing or expired session. }
+        '403': { description: "Origin, role, or permission denied." }
+  /api/v1/governance/field-inspections/{id}:
+    patch:
+      summary: Update field inspection status and evidence findings
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Field inspection updated. }
+        '400': { description: Validation error. }
+        '401': { description: Missing or expired session. }
+        '403': { description: "Origin, role, or permission denied." }
+        '404': { description: Record not found. }
+  /api/v1/governance/assistance-requests:
+    get:
+      summary: List government assistance requests for fertilizer, seeds, and subsidies
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Paginated government assistance requests. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/governance/assistance-requests/{id}:
+    patch:
+      summary: Approve, disburse, or reject a government assistance request
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Assistance request updated. }
+        '400': { description: Validation error. }
+        '401': { description: Missing or expired session. }
+        '403': { description: "Origin, role, or permission denied." }
+        '404': { description: Record not found. }
+  /api/v1/governance/district-reports:
+    get:
+      summary: Get district-level agriculture and verification summary report
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: District summary rows. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/governance/land-registry/overview:
+    get:
+      summary: Get Land Registry Officer verification and transfer KPIs
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Land Registry KPI overview. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/governance/land-verifications/history:
+    get:
+      summary: List immutable land and deed verification history
+      description: Readable by land_registry_officer, agriculture_officer, bank_officer, and auditor roles.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Paginated land verification history. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/governance/land-verifications/{plotId}/review:
+    post:
+      summary: Record a simulated institutional deed, extent, and boundary verification decision
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: plotId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: Land verification decision recorded. }
+        '400': { description: Validation error. }
+        '401': { description: Missing or expired session. }
+        '403': { description: "Origin, role, or permission denied." }
+  /api/v1/governance/land-transfers:
+    get:
+      summary: List land ownership transfer requests and dispute flags
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Paginated ownership transfer queue. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/governance/land-transfers/{id}:
+    patch:
+      summary: Update ownership transfer decision and dispute flag
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Ownership transfer updated. }
+        '400': { description: Validation error. }
+        '401': { description: Missing or expired session. }
+        '403': { description: "Origin, role, or permission denied." }
+        '404': { description: Record not found. }
 components:
   securitySchemes:
     sessionCookie:

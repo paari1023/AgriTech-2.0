@@ -55,8 +55,10 @@ func main() {
 		AppOrigin: cfg.AppOrigin,
 		Actors:    identityModule.Actors,
 	}
+	croplandModule := cropland.NewModule(sharedDependencies)
 	marketModule := market.NewModule(sharedDependencies)
 	paymentModule := payment.NewModule(sharedDependencies)
+	sharedDependencies.Cropland = croplandModule
 	sharedDependencies.MarketPrices = marketModule
 	sharedDependencies.PaymentLedger = paymentModule
 	governanceModule := governance.NewModule(sharedDependencies)
@@ -64,7 +66,7 @@ func main() {
 
 	httpServer := server.New(cfg, db, identityModule.HTTP, logger,
 		identityModule,
-		cropland.NewModule(sharedDependencies),
+		croplandModule,
 		marketModule,
 		logistics.NewModule(sharedDependencies),
 		inventory.NewModule(sharedDependencies),

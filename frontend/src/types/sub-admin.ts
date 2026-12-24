@@ -287,3 +287,247 @@ export type AuditorAnomaliesQuery = {
 };
 
 export type PaginatedApiResponse<T> = ApiResponse<T[]>;
+
+// ============================================================================
+// 4. Agriculture Officer Portal (AGR-19)
+// ============================================================================
+
+export type VerificationDecisionStatus = 'pending' | 'verified' | 'rejected' | 'info_requested';
+export type FieldInspectionStatus = 'scheduled' | 'completed' | 'cancelled';
+export type FieldInspectionType =
+  'land_verification' | 'cultivation_check' | 'disease_followup' | 'phi_compliance';
+export type AssistanceRequestStatus = 'pending' | 'approved' | 'disbursed' | 'rejected';
+export type AssistanceType = 'fertilizer' | 'seeds' | 'subsidy' | 'extension_support';
+
+export type AgricultureOfficerOverview = {
+  assignedFarmers: number;
+  awaitingVerification: number;
+  activeCultivations: number;
+  upcomingInspections: number;
+  reportedCropDiseases: number;
+  pendingRequests: number;
+  pendingPlanReviews: number;
+};
+
+export type FarmerVerificationRecord = {
+  id: string;
+  farmerUserId: string;
+  farmerName: string;
+  nicOrRegNo: string;
+  district: string;
+  division: string;
+  assignedArea: string;
+  documentType: string;
+  documentRef: string;
+  verificationStatus: VerificationDecisionStatus;
+  officerNotes: string;
+  reviewedBy?: string;
+  reviewedByName?: string;
+  reviewedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type FarmerVerificationsQuery = {
+  page?: number;
+  limit?: number;
+  q?: string;
+  status?: string;
+  district?: string;
+  sort?: string;
+};
+
+export type UpdateFarmerVerificationPayload = {
+  verificationStatus: VerificationDecisionStatus;
+  district?: string;
+  division?: string;
+  assignedArea?: string;
+  officerNotes: string;
+};
+
+export type FieldInspectionRecord = {
+  id: string;
+  plotId?: string;
+  cultivationPlanId?: string;
+  farmerUserId?: string;
+  plotLabel: string;
+  district: string;
+  inspectionType: FieldInspectionType;
+  scheduledDate: string;
+  completedAt?: string;
+  inspectionStatus: FieldInspectionStatus;
+  findings: string;
+  evidenceRefs: string[];
+  inspectorId: string;
+  inspectorName?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type FieldInspectionsQuery = {
+  page?: number;
+  limit?: number;
+  q?: string;
+  status?: string;
+  inspectionType?: string;
+  district?: string;
+  sort?: string;
+};
+
+export type CreateFieldInspectionPayload = {
+  plotId?: string;
+  cultivationPlanId?: string;
+  farmerUserId?: string;
+  plotLabel: string;
+  district: string;
+  inspectionType: FieldInspectionType;
+  scheduledDate: string;
+  findings?: string;
+  evidenceRefs?: string[];
+};
+
+export type UpdateFieldInspectionPayload = {
+  inspectionStatus: FieldInspectionStatus;
+  scheduledDate?: string;
+  findings: string;
+  evidenceRefs?: string[];
+};
+
+export type AssistanceRequestRecord = {
+  id: string;
+  farmerUserId: string;
+  farmerName: string;
+  district: string;
+  assistanceType: AssistanceType;
+  cropType: string;
+  requestedQty: number;
+  unit: string;
+  estimatedValueLkr: number;
+  requestStatus: AssistanceRequestStatus;
+  justification: string;
+  decisionNotes: string;
+  reviewedBy?: string;
+  reviewedByName?: string;
+  reviewedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AssistanceRequestsQuery = {
+  page?: number;
+  limit?: number;
+  q?: string;
+  status?: string;
+  assistanceType?: string;
+  district?: string;
+  sort?: string;
+};
+
+export type UpdateAssistanceRequestPayload = {
+  requestStatus: AssistanceRequestStatus;
+  decisionNotes: string;
+};
+
+export type DistrictReportRow = {
+  district: string;
+  verifiedFarmers: number;
+  pendingFarmers: number;
+  registeredPlots: number;
+  verifiedPlots: number;
+  activeCultivations: number;
+  reportedDiseases: number;
+  completedInspections: number;
+  approvedAssistanceLkr: number;
+};
+
+// ============================================================================
+// 5. Land Registry Officer Portal (AGR-19)
+// ============================================================================
+
+export type LandTransferStatus = 'pending' | 'approved' | 'rejected' | 'info_requested';
+
+export type LandRegistryOverview = {
+  pendingVerifications: number;
+  verifiedLands: number;
+  rejectedLands: number;
+  infoRequestedVerifications: number;
+  pendingTransfers: number;
+  activeDisputes: number;
+};
+
+export type LandVerificationRecord = {
+  id: string;
+  plotId: string;
+  plotLabel: string;
+  ownerUserId?: string;
+  ownerName: string;
+  district: string;
+  deedNumber: string;
+  extentAcres: number;
+  boundaryVerified: boolean;
+  decisionStatus: VerificationDecisionStatus;
+  registryReference: string;
+  officerNotes: string;
+  verifiedBy?: string;
+  verifiedByName?: string;
+  verifiedAt: string;
+};
+
+export type LandVerificationsQuery = {
+  page?: number;
+  limit?: number;
+  q?: string;
+  status?: string;
+  district?: string;
+  plotId?: string;
+  sort?: string;
+};
+
+export type RecordLandVerificationPayload = {
+  plotLabel: string;
+  ownerUserId?: string;
+  ownerName: string;
+  district: string;
+  deedNumber: string;
+  extentAcres: number;
+  boundaryVerified: boolean;
+  decisionStatus: 'verified' | 'rejected' | 'info_requested';
+  officerNotes: string;
+};
+
+export type LandOwnershipTransferRecord = {
+  id: string;
+  plotId: string;
+  plotLabel: string;
+  deedNumber: string;
+  district: string;
+  fromOwnerName: string;
+  toOwnerName: string;
+  transferType: 'sale' | 'inheritance' | 'lease_assignment' | 'partition';
+  transferStatus: LandTransferStatus;
+  disputeFlag: boolean;
+  disputeSummary: string;
+  officerNotes: string;
+  reviewedBy?: string;
+  reviewedByName?: string;
+  reviewedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type LandTransfersQuery = {
+  page?: number;
+  limit?: number;
+  q?: string;
+  status?: string;
+  district?: string;
+  disputeOnly?: boolean;
+  sort?: string;
+};
+
+export type UpdateLandTransferPayload = {
+  transferStatus: LandTransferStatus;
+  disputeFlag: boolean;
+  disputeSummary: string;
+  officerNotes: string;
+};

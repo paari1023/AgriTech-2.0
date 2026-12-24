@@ -50,3 +50,51 @@ type PaymentLedgerSummary struct {
 type PaymentLedgerSummaryReader interface {
 	GetAuditorLedgerSummary(ctx context.Context, principalID string) (PaymentLedgerSummary, error)
 }
+
+type DistrictCroplandStat struct {
+	District           string
+	PlotCount          int64
+	VerifiedPlots      int64
+	ActiveCultivations int64
+	ReportedDiseases   int64
+}
+
+type CroplandOverviewSummary struct {
+	TotalPlots               int64
+	ActiveCultivations       int64
+	PendingPlanReviews       int64
+	ReportedCropDiseases     int64
+	PendingLandVerifications int64
+	VerifiedLandPlots        int64
+	RejectedLandPlots        int64
+	InfoRequestedLandPlots   int64
+	DistrictBreakdown        []DistrictCroplandStat
+}
+
+// CroplandVerificationReader exposes read-only cropland cultivation, disease,
+// and land verification summaries from the cropland module to governance
+// portals without cross-schema SQL queries.
+type CroplandVerificationReader interface {
+	GetCroplandVerificationSummary(ctx context.Context, principalID string, roles []string) (CroplandOverviewSummary, error)
+}
+
+type DeedRegistryCheckRequest struct {
+	PlotID           string
+	DeedNumber       string
+	ExtentAcres      float64
+	BoundaryVerified bool
+	Decision         string
+}
+
+type DeedRegistryCheckResult struct {
+	RegistryReference string
+	Matched           bool
+	Summary           string
+}
+
+// DeedRegistryVerifier is an outbound port for institutional Land Registry
+// deed/extent/boundary verification (backed by a deterministic simulated adapter
+// until external government registry APIs are integrated).
+type DeedRegistryVerifier interface {
+	VerifyDeedRecord(ctx context.Context, req DeedRegistryCheckRequest) (DeedRegistryCheckResult, error)
+}

@@ -102,3 +102,157 @@ export const resolveDisputeSchema = z
   });
 
 export type ResolveDisputeFormValues = z.infer<typeof resolveDisputeSchema>;
+
+export const updateFarmerVerificationSchema = z
+  .object({
+    verificationStatus: z.enum(['pending', 'verified', 'rejected', 'info_requested']),
+    district: z.string().trim().max(80),
+    division: z.string().trim().max(80),
+    assignedArea: z.string().trim().max(120),
+    officerNotes: z.string().trim().max(1000),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      (data.verificationStatus === 'rejected' || data.verificationStatus === 'info_requested') &&
+      data.officerNotes.length < 5
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Provide officer notes (at least 5 characters) when rejecting or requesting info.',
+        path: ['officerNotes'],
+      });
+    }
+  });
+
+export type UpdateFarmerVerificationFormValues = z.infer<typeof updateFarmerVerificationSchema>;
+
+export const createFieldInspectionSchema = z.object({
+  plotLabel: z.string().trim().min(2, 'Enter a plot or parcel label.').max(120),
+  district: z.string().trim().min(2, 'Enter a district name.').max(80),
+  inspectionType: z.enum([
+    'land_verification',
+    'cultivation_check',
+    'disease_followup',
+    'phi_compliance',
+  ]),
+  scheduledDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter date in YYYY-MM-DD format.'),
+  findings: z.string().trim().max(1000),
+  evidenceRefsText: z.string().trim().max(1000),
+});
+
+export type CreateFieldInspectionFormValues = z.infer<typeof createFieldInspectionSchema>;
+
+export const updateFieldInspectionSchema = z
+  .object({
+    inspectionStatus: z.enum(['scheduled', 'completed', 'cancelled']),
+    scheduledDate: z
+      .string()
+      .trim()
+      .regex(/^$|^\d{4}-\d{2}-\d{2}$/, 'Enter date in YYYY-MM-DD format.'),
+    findings: z.string().trim().max(1000),
+    evidenceRefsText: z.string().trim().max(1000),
+  })
+  .superRefine((data, ctx) => {
+    if (data.inspectionStatus === 'completed' && data.findings.length < 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Enter inspection findings (at least 5 characters) before completing.',
+        path: ['findings'],
+      });
+    }
+  });
+
+export type UpdateFieldInspectionFormValues = z.infer<typeof updateFieldInspectionSchema>;
+
+export const updateAssistanceRequestSchema = z
+  .object({
+    requestStatus: z.enum(['pending', 'approved', 'disbursed', 'rejected']),
+    decisionNotes: z.string().trim().max(1000),
+  })
+  .superRefine((data, ctx) => {
+    if (data.requestStatus === 'rejected' && data.decisionNotes.length < 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Provide a rejection reason (at least 5 characters).',
+        path: ['decisionNotes'],
+      });
+    }
+  });
+
+export type UpdateAssistanceRequestFormValues = z.infer<typeof updateAssistanceRequestSchema>;
+
+export const recordLandVerificationSchema = z
+  .object({
+    plotId: z.string().trim().uuid('Enter a valid plot UUID.'),
+    plotLabel: z.string().trim().min(2, 'Enter a plot label.').max(120),
+    ownerName: z.string().trim().min(2, 'Enter the landowner name.').max(120),
+    district: z.string().trim().min(2, 'Enter the district.').max(80),
+    deedNumber: z.string().trim().min(2, 'Enter the deed reference number.').max(80),
+    extentAcres: z
+      .number({ message: 'Enter land extent in acres.' })
+      .min(0, 'Extent cannot be negative.')
+      .max(100_000, 'Extent is too large.'),
+    boundaryVerified: z.boolean(),
+    decisionStatus: z.enum(['verified', 'rejected', 'info_requested']),
+    officerNotes: z.string().trim().max(1000),
+  })
+  .superRefine((data, ctx) => {
+    if (data.decisionStatus === 'verified' && !data.boundaryVerified) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Confirm boundary verification before marking the deed verified.',
+        path: ['boundaryVerified'],
+      });
+    }
+    if (
+      (data.decisionStatus === 'rejected' || data.decisionStatus === 'info_requested') &&
+      data.officerNotes.length < 5
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Provide officer notes (at least 5 characters) when rejecting or requesting info.',
+        path: ['officerNotes'],
+      });
+    }
+  });
+
+export type RecordLandVerificationFormValues = z.infer<typeof recordLandVerificationSchema>;
+
+export const updateLandTransferSchema = z
+  .object({
+    transferStatus: z.enum(['pending', 'approved', 'rejected', 'info_requested']),
+    disputeFlag: z.boolean(),
+    disputeSummary: z.string().trim().max(600),
+    officerNotes: z.string().trim().max(1000),
+  })
+  .superRefine((data, ctx) => {
+    if (data.disputeFlag && data.disputeSummary.length < 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Provide a dispute summary (at least 5 characters) when flagging a dispute.',
+        path: ['disputeSummary'],
+      });
+    }
+    if (data.transferStatus === 'approved' && data.disputeFlag) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Resolve or clear the dispute flag before approving this transfer.',
+        path: ['transferStatus'],
+      });
+    }
+    if (
+      (data.transferStatus === 'rejected' || data.transferStatus === 'info_requested') &&
+      data.officerNotes.length < 5
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Provide officer notes (at least 5 characters) when rejecting or requesting info.',
+        path: ['officerNotes'],
+      });
+    }
+  });
+
+export type UpdateLandTransferFormValues = z.infer<typeof updateLandTransferSchema>;

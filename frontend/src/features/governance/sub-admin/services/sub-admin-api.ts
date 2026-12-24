@@ -1,6 +1,9 @@
 import { api } from '@/lib/api';
 import { buildQueryString, type ApiResponse } from '@/types/api';
 import type {
+  AgricultureOfficerOverview,
+  AssistanceRequestRecord,
+  AssistanceRequestsQuery,
   AuditorAnomaliesQuery,
   AuditorAuditLogsQuery,
   AuditorLedgerTransaction,
@@ -10,6 +13,7 @@ import type {
   ComplianceAssuranceReport,
   ConsumerAffairsOverview,
   CreateDemandThresholdPayload,
+  CreateFieldInspectionPayload,
   CreatePriceRecordPayload,
   DemandThresholdRecord,
   DemandThresholdsQuery,
@@ -22,13 +26,28 @@ import type {
   DepartmentStaffStatusPayload,
   DepartmentUnitSummary,
   DisputesQuery,
+  DistrictReportRow,
+  FarmerVerificationRecord,
+  FarmerVerificationsQuery,
+  FieldInspectionRecord,
+  FieldInspectionsQuery,
   GovernanceAnomaly,
   GovernanceAuditEvent,
   GovernanceDisputeRecord,
+  LandOwnershipTransferRecord,
+  LandRegistryOverview,
+  LandTransfersQuery,
+  LandVerificationRecord,
+  LandVerificationsQuery,
   PaginatedApiResponse,
   PriceRecordsQuery,
+  RecordLandVerificationPayload,
   RegulatedPriceRecord,
   ResolveDisputePayload,
+  UpdateAssistanceRequestPayload,
+  UpdateFarmerVerificationPayload,
+  UpdateFieldInspectionPayload,
+  UpdateLandTransferPayload,
   UpdatePriceRecordPayload,
 } from '@/types/sub-admin';
 
@@ -188,5 +207,126 @@ export function listAuditorAnomalies(
 ): Promise<PaginatedApiResponse<GovernanceAnomaly>> {
   return api.get<PaginatedApiResponse<GovernanceAnomaly>>(
     `/api/v1/governance/anomalies${buildQueryString(query)}`,
+  );
+}
+
+// ============================================================================
+// 4. Agriculture Officer Endpoints (AGR-19)
+// ============================================================================
+
+export function getAgricultureOfficerOverview(): Promise<ApiResponse<AgricultureOfficerOverview>> {
+  return api.get<ApiResponse<AgricultureOfficerOverview>>(
+    '/api/v1/governance/agriculture-officer/overview',
+  );
+}
+
+export function listFarmerVerifications(
+  query: FarmerVerificationsQuery = {},
+): Promise<PaginatedApiResponse<FarmerVerificationRecord>> {
+  return api.get<PaginatedApiResponse<FarmerVerificationRecord>>(
+    `/api/v1/governance/farmer-verifications${buildQueryString(query)}`,
+  );
+}
+
+export function updateFarmerVerification(
+  verificationId: string,
+  payload: UpdateFarmerVerificationPayload,
+): Promise<ApiResponse<FarmerVerificationRecord>> {
+  return api.patch<ApiResponse<FarmerVerificationRecord>>(
+    `/api/v1/governance/farmer-verifications/${encodeURIComponent(verificationId)}`,
+    payload,
+  );
+}
+
+export function listFieldInspections(
+  query: FieldInspectionsQuery = {},
+): Promise<PaginatedApiResponse<FieldInspectionRecord>> {
+  return api.get<PaginatedApiResponse<FieldInspectionRecord>>(
+    `/api/v1/governance/field-inspections${buildQueryString(query)}`,
+  );
+}
+
+export function createFieldInspection(
+  payload: CreateFieldInspectionPayload,
+): Promise<ApiResponse<FieldInspectionRecord>> {
+  return api.post<ApiResponse<FieldInspectionRecord>>(
+    '/api/v1/governance/field-inspections',
+    payload,
+  );
+}
+
+export function updateFieldInspection(
+  inspectionId: string,
+  payload: UpdateFieldInspectionPayload,
+): Promise<ApiResponse<FieldInspectionRecord>> {
+  return api.patch<ApiResponse<FieldInspectionRecord>>(
+    `/api/v1/governance/field-inspections/${encodeURIComponent(inspectionId)}`,
+    payload,
+  );
+}
+
+export function listAssistanceRequests(
+  query: AssistanceRequestsQuery = {},
+): Promise<PaginatedApiResponse<AssistanceRequestRecord>> {
+  return api.get<PaginatedApiResponse<AssistanceRequestRecord>>(
+    `/api/v1/governance/assistance-requests${buildQueryString(query)}`,
+  );
+}
+
+export function updateAssistanceRequest(
+  requestId: string,
+  payload: UpdateAssistanceRequestPayload,
+): Promise<ApiResponse<AssistanceRequestRecord>> {
+  return api.patch<ApiResponse<AssistanceRequestRecord>>(
+    `/api/v1/governance/assistance-requests/${encodeURIComponent(requestId)}`,
+    payload,
+  );
+}
+
+export function listDistrictReports(): Promise<ApiResponse<DistrictReportRow[]>> {
+  return api.get<ApiResponse<DistrictReportRow[]>>('/api/v1/governance/district-reports');
+}
+
+// ============================================================================
+// 5. Land Registry Officer Endpoints (AGR-19)
+// ============================================================================
+
+export function getLandRegistryOverview(): Promise<ApiResponse<LandRegistryOverview>> {
+  return api.get<ApiResponse<LandRegistryOverview>>('/api/v1/governance/land-registry/overview');
+}
+
+export function listLandVerificationHistory(
+  query: LandVerificationsQuery = {},
+): Promise<PaginatedApiResponse<LandVerificationRecord>> {
+  return api.get<PaginatedApiResponse<LandVerificationRecord>>(
+    `/api/v1/governance/land-verifications/history${buildQueryString(query)}`,
+  );
+}
+
+export function recordLandVerification(
+  plotId: string,
+  payload: RecordLandVerificationPayload,
+): Promise<ApiResponse<LandVerificationRecord>> {
+  return api.post<ApiResponse<LandVerificationRecord>>(
+    `/api/v1/governance/land-verifications/${encodeURIComponent(plotId)}/review`,
+    payload,
+  );
+}
+
+export function listLandTransfers(
+  query: LandTransfersQuery = {},
+): Promise<PaginatedApiResponse<LandOwnershipTransferRecord>> {
+  return api.get<PaginatedApiResponse<LandOwnershipTransferRecord>>(
+    `/api/v1/governance/land-transfers${buildQueryString(query)}`,
+  );
+}
+
+export function updateLandTransfer(
+  transferId: string,
+  payload: UpdateLandTransferPayload,
+): Promise<ApiResponse<LandOwnershipTransferRecord>> {
+  return api.patch<ApiResponse<LandOwnershipTransferRecord>>(
+    `/api/v1/governance/land-transfers/${encodeURIComponent(transferId)}`,
+    payload,
   );
 }
