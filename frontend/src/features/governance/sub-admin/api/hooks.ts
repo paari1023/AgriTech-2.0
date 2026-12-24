@@ -2,11 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  AssistanceRequestsQuery,
   AuditorAnomaliesQuery,
   AuditorAuditLogsQuery,
   AuditorReportsQuery,
   AuditorTransactionsQuery,
   CreateDemandThresholdPayload,
+  CreateFieldInspectionPayload,
   CreatePriceRecordPayload,
   DemandThresholdsQuery,
   DepartmentRequestsQuery,
@@ -14,16 +16,29 @@ import type {
   DepartmentStaffQuery,
   DepartmentStaffStatusPayload,
   DisputesQuery,
+  FarmerVerificationsQuery,
+  FieldInspectionsQuery,
+  LandTransfersQuery,
+  LandVerificationsQuery,
   PriceRecordsQuery,
+  RecordLandVerificationPayload,
   ResolveDisputePayload,
+  UpdateAssistanceRequestPayload,
+  UpdateFarmerVerificationPayload,
+  UpdateFieldInspectionPayload,
+  UpdateLandTransferPayload,
   UpdatePriceRecordPayload,
 } from '@/types/sub-admin';
 import {
   createDemandThreshold,
+  createFieldInspection,
   createRegulatedPriceRecord,
+  getAgricultureOfficerOverview,
   getAuditorOverview,
   getConsumerAffairsOverview,
   getDepartmentAdminOverview,
+  getLandRegistryOverview,
+  listAssistanceRequests,
   listAuditorAnomalies,
   listAuditorAuditLogs,
   listAuditorComplianceReports,
@@ -32,11 +47,22 @@ import {
   listDepartmentAccessRequests,
   listDepartmentAdminStaff,
   listDepartmentAdminUnits,
+  listDistrictReports,
+  listFarmerVerifications,
+  listFieldInspections,
   listGovernanceDisputes,
+  listLandTransfers,
+  listLandVerificationHistory,
+  listRegisteredLandPlots,
   listRegulatedPriceRecords,
+  recordLandVerification,
   resolveGovernanceDispute,
   reviewDepartmentAccessRequest,
+  updateAssistanceRequest,
   updateDepartmentStaffStatus,
+  updateFarmerVerification,
+  updateFieldInspection,
+  updateLandTransfer,
   updateRegulatedPriceRecord,
 } from '../services/sub-admin-api';
 import { subAdminKeys } from './queries';
@@ -215,5 +241,161 @@ export function useAuditorAnomalies(query: AuditorAnomaliesQuery = {}) {
   return useQuery({
     queryKey: subAdminKeys.auditor.anomalies(query),
     queryFn: () => listAuditorAnomalies(query),
+  });
+}
+
+// ============================================================================
+// 4. Agriculture Officer Hooks (AGR-19)
+// ============================================================================
+
+export function useAgricultureOfficerOverview() {
+  return useQuery({
+    queryKey: subAdminKeys.agricultureOfficer.overview(),
+    queryFn: getAgricultureOfficerOverview,
+  });
+}
+
+export function useFarmerVerifications(query: FarmerVerificationsQuery = {}) {
+  return useQuery({
+    queryKey: subAdminKeys.agricultureOfficer.farmerVerifications(query),
+    queryFn: () => listFarmerVerifications(query),
+  });
+}
+
+export function useUpdateFarmerVerification() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      verificationId,
+      payload,
+    }: {
+      verificationId: string;
+      payload: UpdateFarmerVerificationPayload;
+    }) => updateFarmerVerification(verificationId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.agricultureOfficer.all() });
+    },
+  });
+}
+
+export function useFieldInspections(query: FieldInspectionsQuery = {}) {
+  return useQuery({
+    queryKey: subAdminKeys.agricultureOfficer.fieldInspections(query),
+    queryFn: () => listFieldInspections(query),
+  });
+}
+
+export function useCreateFieldInspection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateFieldInspectionPayload) => createFieldInspection(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.agricultureOfficer.all() });
+    },
+  });
+}
+
+export function useUpdateFieldInspection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      inspectionId,
+      payload,
+    }: {
+      inspectionId: string;
+      payload: UpdateFieldInspectionPayload;
+    }) => updateFieldInspection(inspectionId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.agricultureOfficer.all() });
+    },
+  });
+}
+
+export function useAssistanceRequests(query: AssistanceRequestsQuery = {}) {
+  return useQuery({
+    queryKey: subAdminKeys.agricultureOfficer.assistanceRequests(query),
+    queryFn: () => listAssistanceRequests(query),
+  });
+}
+
+export function useUpdateAssistanceRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      requestId,
+      payload,
+    }: {
+      requestId: string;
+      payload: UpdateAssistanceRequestPayload;
+    }) => updateAssistanceRequest(requestId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.agricultureOfficer.all() });
+    },
+  });
+}
+
+export function useDistrictReports() {
+  return useQuery({
+    queryKey: subAdminKeys.agricultureOfficer.districtReports(),
+    queryFn: listDistrictReports,
+  });
+}
+
+// ============================================================================
+// 5. Land Registry Officer Hooks (AGR-19)
+// ============================================================================
+
+export function useLandRegistryOverview() {
+  return useQuery({
+    queryKey: subAdminKeys.landRegistry.overview(),
+    queryFn: getLandRegistryOverview,
+  });
+}
+
+export function useRegisteredLandPlots() {
+  return useQuery({
+    queryKey: subAdminKeys.landRegistry.registeredPlots(),
+    queryFn: listRegisteredLandPlots,
+  });
+}
+
+export function useLandVerificationHistory(query: LandVerificationsQuery = {}) {
+  return useQuery({
+    queryKey: subAdminKeys.landRegistry.verificationHistory(query),
+    queryFn: () => listLandVerificationHistory(query),
+  });
+}
+
+export function useRecordLandVerification() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ plotId, payload }: { plotId: string; payload: RecordLandVerificationPayload }) =>
+      recordLandVerification(plotId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.landRegistry.all() });
+    },
+  });
+}
+
+export function useLandTransfers(query: LandTransfersQuery = {}) {
+  return useQuery({
+    queryKey: subAdminKeys.landRegistry.transfers(query),
+    queryFn: () => listLandTransfers(query),
+  });
+}
+
+export function useUpdateLandTransfer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      transferId,
+      payload,
+    }: {
+      transferId: string;
+      payload: UpdateLandTransferPayload;
+    }) => updateLandTransfer(transferId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: subAdminKeys.landRegistry.all() });
+    },
   });
 }

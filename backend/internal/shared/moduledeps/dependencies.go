@@ -17,4 +17,5 @@ type Dependencies struct {
 	Auditor       sharedports.AuditRecorder
 	MarketPrices  sharedports.MarketPriceSummaryReader
 	PaymentLedger sharedports.PaymentLedgerSummaryReader
+	Cropland      sharedports.CroplandVerificationReader
 }
