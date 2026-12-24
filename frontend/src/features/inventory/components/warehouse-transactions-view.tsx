@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { MapPin, Search } from 'lucide-react';
 import { clsx } from 'clsx';
 import { DataTable, type DataTableColumnDef } from '@/components/data-table/data-table';
-import { Alert, Badge } from '@/components/ui';
+import { Alert, Badge, Dropdown } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
 import type { StorageFeeTransaction } from '@/types/warehouse';
 import { formatFullDate, formatKg, formatLkr } from '../constants';
@@ -130,41 +130,38 @@ export function WarehouseTransactionsView({ regionLabel }: WarehouseTransactions
           </div>
 
           <div className="drv-filter-group">
-            <select
-              className="drv-select"
-              style={{ width: 'auto', minWidth: 120 }}
+            <Dropdown
               aria-label="Date range"
               value={dateRange}
-              onChange={(event) => setDateRange(event.target.value)}
-            >
-              <option value="all">All dates</option>
-              <option value="30d">Last 30 days</option>
-              <option value="90d">Last 90 days</option>
-            </select>
+              onChange={setDateRange}
+              options={[
+                { value: 'all', label: 'All dates' },
+                { value: '30d', label: 'Last 30 days' },
+                { value: '90d', label: 'Last 90 days' },
+              ]}
+            />
 
-            <select
-              className="drv-select"
-              style={{ width: 'auto', minWidth: 168 }}
+            <Dropdown
               aria-label="Fee type"
               value={feeType}
-              onChange={(event) => setFeeType(event.target.value)}
-            >
-              <option value="storage_booking_fees">Storage booking fees</option>
-              <option value="all">All fee types</option>
-            </select>
+              onChange={setFeeType}
+              options={[
+                { value: 'storage_booking_fees', label: 'Storage booking fees' },
+                { value: 'all', label: 'All fee types' },
+              ]}
+            />
 
-            <select
-              className="drv-select"
-              style={{ width: 'auto', minWidth: 128 }}
+            <Dropdown
               aria-label="Payment status"
               value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-            >
-              <option value="all">All statuses</option>
-              <option value="incoming">Incoming</option>
-              <option value="pending">Pending</option>
-              <option value="verified">Verified</option>
-            </select>
+              onChange={setStatusFilter}
+              options={[
+                { value: 'all', label: 'All statuses' },
+                { value: 'incoming', label: 'Incoming' },
+                { value: 'pending', label: 'Pending' },
+                { value: 'verified', label: 'Verified' },
+              ]}
+            />
           </div>
         </div>
 

@@ -50,10 +50,16 @@
 
 .sellerWorkspace button:focus-visible,
 .sellerWorkspace a:focus-visible,
-.sellerWorkspace input:focus-visible,
 .sellerWorkspace select:focus-visible {
   outline: 3px solid var(--leaf);
   outline-offset: 3px;
+}
+
+.sellerWorkspace input:focus,
+.sellerWorkspace input:focus-visible,
+.sellerWorkspace textarea:focus,
+.sellerWorkspace textarea:focus-visible {
+  outline: none;
 }
 
 .sellerWorkspace svg {

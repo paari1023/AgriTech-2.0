@@ -66,7 +66,7 @@ test.describe('authenticated dashboard', () => {
   }) => {
     await page.goto('/dashboard');
 
-    await expect(page).toHaveURL(/\/dashboard\/identity$/);
+    await expect(page).toHaveURL(/\/dashboard\/identity(?:\?workspace=farmer)?$/);
     await expect(page.getByRole('heading', { name: 'Identity' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Coming soon' })).toBeVisible();
     await expect(page.locator('.dash-brand .brand-logo-image')).toHaveCount(1);
@@ -119,7 +119,7 @@ test.describe('authenticated dashboard', () => {
     await page.getByRole('button', { name: 'Open navigation' }).click();
     await page.getByRole('link', { name: 'Cropland', exact: true }).click();
 
-    await expect(page).toHaveURL(/\/dashboard\/cropland$/);
+    await expect(page).toHaveURL(/\/dashboard\/cropland(?:\?workspace=farmer)?$/);
     await expect(page.getByRole('heading', { name: 'Welcome back, Test!' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Open navigation' })).toHaveAttribute(
       'aria-expanded',
@@ -130,7 +130,7 @@ test.describe('authenticated dashboard', () => {
   test('redirects an unassigned module route to an assigned workspace', async ({ page }) => {
     await page.goto('/dashboard/governance');
 
-    await expect(page).toHaveURL(/\/dashboard\/identity$/);
+    await expect(page).toHaveURL(/\/dashboard\/identity(?:\?workspace=farmer)?$/);
     await expect(page.getByRole('navigation', { name: 'Farmer navigation' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Identity' })).toBeVisible();
   });

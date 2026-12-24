@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Check, Copy, MailPlus, RefreshCw, RotateCw, XCircle } from 'lucide-react';
+import { Dropdown } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import {
@@ -343,81 +344,88 @@ function InvitationsContent({
 
                 <div className="sa-field">
                   <label htmlFor="inv-sector">Sector</label>
-                  <select
+                  <Dropdown
                     id="inv-sector"
-                    className="sa-select"
+                    fullWidth
                     value={sectorId}
-                    onChange={(e) => handleSectorChange(e.target.value)}
-                  >
-                    <option value="">Select a sector…</option>
-                    {sectors.map((sec) => (
-                      <option key={sec.id} value={sec.id}>
-                        {sec.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={handleSectorChange}
+                    placeholder="Select a sector…"
+                    options={[
+                      { value: '', label: 'Select a sector…' },
+                      ...sectors.map((sec) => ({ value: sec.id, label: sec.name })),
+                    ]}
+                  />
                 </div>
 
                 <div className="sa-field">
                   <label htmlFor="inv-role">Administrative role</label>
-                  <select
+                  <Dropdown
                     id="inv-role"
-                    className="sa-select"
+                    fullWidth
                     value={roleCode}
                     disabled={!selectedSector}
-                    onChange={(e) => {
-                      setRoleCode(e.target.value);
-                      applyRoleDefaults(e.target.value);
+                    onChange={(val) => {
+                      setRoleCode(val);
+                      applyRoleDefaults(val);
                     }}
-                  >
-                    <option value="">Select a role…</option>
-                    {availableRolesForSector.map((code) => (
-                      <option key={code} value={code}>
-                        {ADMIN_ROLE_LABELS[code] ?? code}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="Select a role…"
+                    options={[
+                      { value: '', label: 'Select a role…' },
+                      ...availableRolesForSector.map((code) => ({
+                        value: code,
+                        label: ADMIN_ROLE_LABELS[code] ?? code,
+                      })),
+                    ]}
+                  />
                 </div>
 
                 <div className="sa-field">
                   <label htmlFor="inv-scope">Access scope</label>
-                  <select
+                  <Dropdown
                     id="inv-scope"
-                    className="sa-select"
+                    fullWidth
                     value={scopeLevel}
-                    onChange={(e) => {
-                      const next = e.target.value as 'sector' | 'unit';
+                    onChange={(val) => {
+                      const next = val as 'sector' | 'unit';
                       setScopeLevel(next);
                       if (next === 'sector') setUnitId('');
                     }}
-                  >
-                    <option value="sector">Sector-level access</option>
-                    <option value="unit">Unit-level access (specific unit)</option>
-                  </select>
+                    options={[
+                      { value: 'sector', label: 'Sector-level access' },
+                      { value: 'unit', label: 'Unit-level access (specific unit)' },
+                    ]}
+                  />
                 </div>
 
                 <div className="sa-field">
                   <label htmlFor="inv-unit">
                     Unit {scopeLevel === 'unit' ? '(required)' : '(none for sector scope)'}
                   </label>
-                  <select
+                  <Dropdown
                     id="inv-unit"
-                    className="sa-select"
+                    fullWidth
                     value={unitId}
                     disabled={scopeLevel !== 'unit' || !selectedSector}
-                    onChange={(e) => setUnitId(e.target.value)}
-                  >
-                    <option value="">
-                      {sectorUnits.length === 0
+                    onChange={setUnitId}
+                    placeholder={
+                      sectorUnits.length === 0
                         ? 'No active units in this sector yet'
-                        : 'Select a unit…'}
-                    </option>
-                    {sectorUnits.map((unit) => (
-                      <option key={unit.id} value={unit.id}>
-                        {unit.unitType} — {unit.name}
-                      </option>
-                    ))}
-                  </select>
+                        : 'Select a unit…'
+                    }
+                    options={[
+                      {
+                        value: '',
+                        label:
+                          sectorUnits.length === 0
+                            ? 'No active units in this sector yet'
+                            : 'Select a unit…',
+                      },
+                      ...sectorUnits.map((unit) => ({
+                        value: unit.id,
+                        label: `${unit.unitType} — ${unit.name}`,
+                      })),
+                    ]}
+                  />
                 </div>
 
                 <div className="sa-field sa-field-full">
