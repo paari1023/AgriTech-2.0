@@ -11,6 +11,13 @@ export {
 } from './button';
 export { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './card';
 export {
+  DataTable,
+  dataTableFeatures,
+  type DataTableColumnDef,
+  type DataTableFeatures,
+  type DataTableProps,
+} from '../data-table/data-table';
+export {
   Dialog,
   DialogClose,
   DialogContent,
@@ -24,7 +31,9 @@ export { Dropdown, type DropdownOption, type DropdownProps } from './dropdown';
 export { EmptyState, type EmptyStateProps } from './empty-state';
 export { FormField, type FormFieldProps } from './form-field';
 export { Input, type InputProps } from './input';
+export { PageHeader, type PageHeaderProps } from './page-header';
 export { Pagination, type PaginationProps } from './pagination';
+export { RefreshButton, type RefreshButtonProps } from './refresh-button';
 export { Select, type SelectProps } from './select';
 export { Skeleton } from './skeleton';
 export { Textarea, type TextareaProps } from './textarea';

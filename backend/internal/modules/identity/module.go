@@ -14,10 +14,12 @@ import (
 	"github.com/paari1023/AgriTech/backend/internal/modules/identity/adapters/outbound/firebase"
 	"github.com/paari1023/AgriTech/backend/internal/modules/identity/adapters/outbound/postgres"
 	"github.com/paari1023/AgriTech/backend/internal/modules/identity/application"
+	sharedports "github.com/paari1023/AgriTech/backend/internal/shared/ports"
 )
 
 type Module struct {
-	HTTP *identityhttp.Handler
+	HTTP   *identityhttp.Handler
+	Actors sharedports.ActorDirectory
 }
 
 func NewModule(cfg config.Config, db *database.Pool, logger *slog.Logger) (*Module, error) {
@@ -40,9 +42,11 @@ func NewModule(cfg config.Config, db *database.Pool, logger *slog.Logger) (*Modu
 		repository, repository, repository, emailSender, cfg.AppOrigin, cfg.Environment,
 	)
 	superAdminService.SetEmailLinkVerifier(verifier)
+	departmentAdminService := application.NewDepartmentAdminService(repository)
 	handler := identityhttp.NewHandler(service, cfg, logger)
 	handler.SetSuperAdminService(superAdminService)
-	return &Module{HTTP: handler}, nil
+	handler.SetDepartmentAdminService(departmentAdminService)
+	return &Module{HTTP: handler, Actors: departmentAdminService}, nil
 }
 
 const identityAuthReadinessQuery = `

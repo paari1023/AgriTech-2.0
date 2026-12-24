@@ -1191,6 +1191,349 @@ paths:
         - bearerSession: []
       responses:
         '200': { description: Buyer-visible transaction records. }
+  /api/v1/identity/department-admin/overview:
+    get:
+      summary: Get scoped sector/unit KPI summary for a Department Admin
+      description: Requires active department_admin role and records.read permission. Counts are strictly scoped to the caller's active sector or unit assignments.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200':
+          description: Scoped Department Admin KPI overview.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/DepartmentAdminOverview' }
+                  requestId: { type: string }
+        '401': { description: Missing or expired session. }
+        '403': { description: Caller lacks department_admin role or records.read permission. }
+        '503': { description: Migration 015 permissions unavailable. }
+  /api/v1/identity/department-admin/units:
+    get:
+      summary: List institutional units within the Department Admin's assigned scope
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Scoped institutional units. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/identity/department-admin/staff:
+    get:
+      summary: List unit/sector operational staff within the Department Admin's scope
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: unitId, in: query, schema: { type: string, format: uuid } }
+        - { name: role, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [active, suspended] } }
+      responses:
+        '200': { description: Paginated scoped staff directory with meta envelope. }
+        '400': { description: Invalid pagination or filter query parameters. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/identity/department-admin/staff/{assignmentId}:
+    patch:
+      summary: Suspend or restore an operational staff assignment within the Department Admin's scope
+      description: Enforces fail-closed same-origin check, department_admin role, and users.unit.manage permission.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: assignmentId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [suspend, restore] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Assignment status updated and governance audit event recorded. }
+        '400': { description: Invalid action or note. }
+        '401': { description: Missing or expired session. }
+        '403': { description: "Origin, role, permission, or scope denied." }
+        '404': { description: Assignment not found. }
+  /api/v1/identity/department-admin/requests:
+    get:
+      summary: List institutional staff access requests within the Department Admin's scope
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, rejected] } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Paginated scoped institutional access requests. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/identity/department-admin/requests/{requestId}:
+    patch:
+      summary: Approve or reject a pending institutional access request within scope
+      description: Enforces fail-closed same-origin check, department_admin role, and requests.review permission.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approve, reject] }
+                assignedUnitId: { type: string, format: uuid }
+                permissions: { type: array, items: { type: string } }
+                rejectionReason: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Institutional access request reviewed. }
+        '400': { description: Invalid decision parameters. }
+        '401': { description: Missing or expired session. }
+        '403': { description: "Origin, role, permission, or scope denied." }
+        '404': { description: Access request not found. }
+  /api/v1/market/price-records:
+    get:
+      summary: List regulated market price benchmarks and active price overrides
+      description: Requires consumer_affairs_officer role and records.read permission.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: region, in: query, schema: { type: string } }
+        - { name: overridden, in: query, schema: { type: boolean } }
+        - { name: sort, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Paginated regulated market price records. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+    post:
+      summary: Publish a new fair market price benchmark or regulated price override
+      description: Enforces fail-closed same-origin validation, consumer_affairs_officer role, and records.update permission.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePriceRecordRequest' }
+      responses:
+        '201': { description: Regulated price record created. }
+        '400': { description: Validation error. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/market/price-records/{id}:
+    patch:
+      summary: Update a fair market price or set/clear a regulated override
+      description: Enforces fail-closed same-origin validation, consumer_affairs_officer role, and records.update permission.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePriceRecordRequest' }
+      responses:
+        '200': { description: Regulated price record updated. }
+        '400': { description: Validation error. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+        '404': { description: Price record not found. }
+  /api/v1/governance/consumer-affairs/overview:
+    get:
+      summary: Get Consumer Affairs market regulation and dispute queue KPIs
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Consumer Affairs KPI overview. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/governance/demand-thresholds:
+    get:
+      summary: List regional crop demand thresholds
+      description: Accessible to consumer_affairs_officer and read-only auditor roles with records.read.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: region, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Paginated crop demand thresholds. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+    post:
+      summary: Configure a new regional crop demand threshold
+      description: Enforces fail-closed same-origin validation, consumer_affairs_officer role, and records.update permission.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cropType, thresholdQty]
+              properties:
+                cropType: { type: string, minLength: 2, maxLength: 80 }
+                region: { type: string, maxLength: 80 }
+                thresholdQty: { type: number, exclusiveMinimum: 0 }
+                effectiveFrom: { type: string, format: date-time }
+      responses:
+        '201': { description: Demand threshold configured. }
+        '400': { description: Validation error. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/governance/disputes:
+    get:
+      summary: List buyer and seller marketplace order disputes
+      description: Accessible to consumer_affairs_officer and read-only auditor roles with records.read.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [open, under_review, resolved, dismissed, escalated] } }
+        - { name: disputeType, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Paginated order dispute queue. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/governance/disputes/{id}:
+    patch:
+      summary: Adjudicate or update resolution status on a marketplace order dispute
+      description: Enforces fail-closed same-origin validation, consumer_affairs_officer role, and requests.review permission.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolutionStatus]
+              properties:
+                resolutionStatus: { type: string, enum: [open, under_review, resolved, dismissed, escalated] }
+                resolutionNote: { type: string, maxLength: 600 }
+      responses:
+        '200': { description: Dispute resolution status updated and audited. }
+        '400': { description: Validation error. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+        '404': { description: Dispute not found. }
+  /api/v1/governance/auditor/overview:
+    get:
+      summary: Get strictly read-only Auditor governance and ledger assurance KPIs
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Read-only Auditor overview metrics. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Caller lacks auditor role. }
+  /api/v1/governance/audit-logs:
+    get:
+      summary: List immutable governance audit logs (Auditor read-only)
+      description: Strictly read-only endpoint requiring auditor role and audit.logs.read permission.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: actionType, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Paginated immutable governance audit logs. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/payment/transactions:
+    get:
+      summary: List platform transaction, escrow, settlement, and refund ledger records (Auditor read-only)
+      description: Strictly read-only endpoint requiring auditor role and records.read permission.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: paymentMethod, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Paginated read-only platform transaction ledger. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/governance/reports:
+    get:
+      summary: List compliance assurance reports (Auditor read-only)
+      description: Strictly read-only endpoint requiring auditor role and reports.read permission.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: reportType, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Paginated read-only compliance assurance reports. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/governance/anomalies:
+    get:
+      summary: List flagged governance anomalies (Auditor read-only)
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: severity, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Paginated read-only governance anomalies. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
 components:
   securitySchemes:
     sessionCookie:
@@ -1300,3 +1643,32 @@ components:
         plans: { type: array, items: { type: object } }
         crops: { type: array, items: { type: object } }
         alerts: { type: array, items: { type: object } }
+    DepartmentAdminOverview:
+      type: object
+      required: [activeUnits, totalStaff, activeStaff, suspendedStaff, pendingRequests, reviewedRequests30d]
+      properties:
+        activeUnits: { type: integer }
+        totalStaff: { type: integer }
+        activeStaff: { type: integer }
+        suspendedStaff: { type: integer }
+        pendingRequests: { type: integer }
+        reviewedRequests30d: { type: integer }
+    CreatePriceRecordRequest:
+      type: object
+      required: [cropType, fairPrice, isOverridden]
+      properties:
+        cropType: { type: string, minLength: 2, maxLength: 80 }
+        region: { type: string, maxLength: 80 }
+        fairPrice: { type: number, exclusiveMinimum: 0 }
+        effectiveFrom: { type: string, format: date-time }
+        isOverridden: { type: boolean }
+        overridePrice: { type: number, exclusiveMinimum: 0 }
+        overrideReason: { type: string, maxLength: 400 }
+    UpdatePriceRecordRequest:
+      type: object
+      required: [fairPrice, isOverridden]
+      properties:
+        fairPrice: { type: number, exclusiveMinimum: 0 }
+        isOverridden: { type: boolean }
+        overridePrice: { type: number, exclusiveMinimum: 0 }
+        overrideReason: { type: string, maxLength: 400 }

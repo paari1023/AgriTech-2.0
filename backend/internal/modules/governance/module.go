@@ -1,6 +1,7 @@
 package governance
 
 import (
+	"context"
 	"net/http"
 
 	buyerhttp "github.com/paari1023/AgriTech/backend/internal/modules/governance/adapters/inbound/http"
@@ -10,19 +11,39 @@ import (
 )
 
 type Module struct {
-	dependencies moduledeps.Dependencies
-	handler      *buyerhttp.BuyerHandler
+	dependencies    moduledeps.Dependencies
+	handler         *buyerhttp.BuyerHandler
+	subAdminService *application.SubAdminGovernanceService
+	subAdminHandler *buyerhttp.SubAdminHandler
 }
 
 func NewModule(dependencies moduledeps.Dependencies) *Module {
 	repository := postgres.NewBuyerRepository(dependencies.Database)
 	service := application.NewBuyerService(repository)
+	subAdminRepo := postgres.NewSubAdminRepository(dependencies.Database)
+	subAdminService := application.NewSubAdminGovernanceService(
+		subAdminRepo,
+		dependencies.Actors,
+		dependencies.MarketPrices,
+		dependencies.PaymentLedger,
+	)
 	return &Module{
-		dependencies: dependencies,
-		handler:      buyerhttp.NewBuyerHandler(service),
+		dependencies:    dependencies,
+		handler:         buyerhttp.NewBuyerHandler(service),
+		subAdminService: subAdminService,
+		subAdminHandler: buyerhttp.NewSubAdminHandler(subAdminService, dependencies.Logger),
 	}
+}
+
+func (m *Module) RecordSubAdminAudit(
+	ctx context.Context,
+	actorID, actionType, entityReference string,
+	oldValue, newValue map[string]any,
+) error {
+	return m.subAdminService.RecordSubAdminAudit(ctx, actorID, actionType, entityReference, oldValue, newValue)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
 	m.handler.Register(mux, m.dependencies.Identity, m.dependencies.AppOrigin)
+	m.subAdminHandler.Register(mux, m.dependencies.Identity, m.dependencies.AppOrigin)
 }
