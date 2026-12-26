@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import { Edit3, Plus, RefreshCw, Users } from 'lucide-react';
-import { Dropdown } from '@/components/ui';
+import { Edit3, Plus, Users } from 'lucide-react';
+import { Button, Dropdown, RefreshButton } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { useCreateUnit, useSectors, useUnits, useUpdateUnit } from '../api/hooks';
@@ -138,18 +138,15 @@ function UnitsContent() {
           </p>
         </div>
         <div className="sa-actions-row">
-          <button type="button" className="sa-btn" onClick={loadAll} disabled={loading}>
-            <RefreshCw size={14} />
-            Refresh
-          </button>
-          <button
-            type="button"
-            className="sa-btn sa-btn-primary"
+          <RefreshButton isRefreshing={loading} onClick={loadAll} />
+          <Button
+            variant="primary"
+            size="sm"
+            leftIcon={<Plus size={14} aria-hidden="true" />}
             onClick={() => setShowCreate((prev) => !prev)}
           >
-            <Plus size={14} />
             Create Unit
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -173,21 +170,19 @@ function UnitsContent() {
             <div className="sa-form-grid">
               <div className="sa-field">
                 <label htmlFor="unit-sector">Parent Sector</label>
-                <select
+                <Dropdown
                   id="unit-sector"
-                  className="sa-select"
+                  fullWidth
                   value={sectorId}
-                  onChange={(e) => setSectorId(e.target.value)}
-                >
-                  <option value="">Select sector…</option>
-                  {sectors
-                    .filter((s) => s.status === 'active')
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                </select>
+                  onChange={setSectorId}
+                  placeholder="Select sector…"
+                  options={[
+                    { value: '', label: 'Select sector…' },
+                    ...sectors
+                      .filter((s) => s.status === 'active')
+                      .map((s) => ({ value: s.id, label: s.name })),
+                  ]}
+                />
               </div>
               <div className="sa-field">
                 <label htmlFor="unit-type">Unit Type</label>
@@ -390,15 +385,16 @@ function UnitsContent() {
                 </div>
                 <div className="sa-field">
                   <label htmlFor="edit-unit-status">Status</label>
-                  <select
+                  <Dropdown
                     id="edit-unit-status"
-                    className="sa-select"
+                    fullWidth
                     value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value as 'active' | 'inactive')}
-                  >
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                  </select>
+                    onChange={(val) => setEditStatus(val as 'active' | 'inactive')}
+                    options={[
+                      { value: 'active', label: 'Active' },
+                      { value: 'inactive', label: 'Inactive' },
+                    ]}
+                  />
                 </div>
                 <div className="sa-field sa-field-full">
                   <label htmlFor="edit-unit-name">Unit Name</label>

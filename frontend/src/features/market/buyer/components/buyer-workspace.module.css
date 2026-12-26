@@ -43,11 +43,16 @@
 }
 
 .workspace button:focus-visible,
-.workspace input:focus-visible,
-.workspace select:focus-visible,
-.workspace textarea:focus-visible {
+.workspace select:focus-visible {
   outline: 3px solid var(--leaf);
   outline-offset: 2px;
+}
+
+.workspace input:focus,
+.workspace input:focus-visible,
+.workspace textarea:focus,
+.workspace textarea:focus-visible {
+  outline: none;
 }
 
 .heading {

@@ -124,7 +124,8 @@ describe('SharedMarketplace', () => {
       ),
     );
 
-    await user.selectOptions(screen.getByLabelText('Filter by category'), 'Vegetables');
+    await user.click(screen.getByLabelText('Filter by category'));
+    await user.click(screen.getByRole('button', { name: 'Vegetables' }));
     await waitFor(() =>
       expect(mocks.apiGet).toHaveBeenCalledWith(
         expect.stringContaining('category=Vegetables'),
