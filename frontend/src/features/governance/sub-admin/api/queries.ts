@@ -8,10 +8,15 @@ import type {
   DepartmentRequestsQuery,
   DepartmentStaffQuery,
   DisputesQuery,
+  EnvInspectionsQuery,
+  EnvMonitoringQuery,
+  EnvPermitsQuery,
+  EnvViolationsQuery,
   FarmerVerificationsQuery,
   FieldInspectionsQuery,
   LandTransfersQuery,
   LandVerificationsQuery,
+  LoanApplicationsQuery,
   PriceRecordsQuery,
 } from '@/types/sub-admin';
 
@@ -72,5 +77,30 @@ export const subAdminKeys = {
       [...subAdminKeys.landRegistry.all(), 'verification-history', query] as const,
     transfers: (query: LandTransfersQuery = {}) =>
       [...subAdminKeys.landRegistry.all(), 'transfers', query] as const,
+  },
+
+  environmental: {
+    all: () => [...subAdminKeys.all, 'environmental'] as const,
+    overview: () => [...subAdminKeys.environmental.all(), 'overview'] as const,
+    permits: (query: EnvPermitsQuery = {}) =>
+      [...subAdminKeys.environmental.all(), 'permits', query] as const,
+    inspections: (query: EnvInspectionsQuery = {}) =>
+      [...subAdminKeys.environmental.all(), 'inspections', query] as const,
+    monitoring: (query: EnvMonitoringQuery = {}) =>
+      [...subAdminKeys.environmental.all(), 'monitoring', query] as const,
+    violations: (query: EnvViolationsQuery = {}) =>
+      [...subAdminKeys.environmental.all(), 'violations', query] as const,
+    reports: () => [...subAdminKeys.environmental.all(), 'reports'] as const,
+  },
+
+  bank: {
+    all: () => [...subAdminKeys.all, 'bank'] as const,
+    overview: () => [...subAdminKeys.bank.all(), 'overview'] as const,
+    products: () => [...subAdminKeys.bank.all(), 'products'] as const,
+    applications: (query: LoanApplicationsQuery = {}) =>
+      [...subAdminKeys.bank.all(), 'applications', query] as const,
+    consentDossier: (applicationId: string) =>
+      [...subAdminKeys.bank.all(), 'consent-dossier', applicationId] as const,
+    districtReports: () => [...subAdminKeys.bank.all(), 'district-reports'] as const,
   },
 };

@@ -10,11 +10,17 @@ import type {
   AuditorOverview,
   AuditorReportsQuery,
   AuditorTransactionsQuery,
+  BankOfficerOverview,
   ComplianceAssuranceReport,
+  ConsentGatedDossierRecord,
   ConsumerAffairsOverview,
   CreateDemandThresholdPayload,
+  CreateEnvInspectionPayload,
+  CreateEnvMonitoringPayload,
   CreateFieldInspectionPayload,
+  CreateFinancialProductPayload,
   CreatePriceRecordPayload,
+  CreditAssessmentResultRecord,
   DemandThresholdRecord,
   DemandThresholdsQuery,
   DepartmentAccessRequest,
@@ -26,11 +32,23 @@ import type {
   DepartmentStaffStatusPayload,
   DepartmentUnitSummary,
   DisputesQuery,
+  DistrictFinancingReportRow,
   DistrictReportRow,
+  EnvInspectionsQuery,
+  EnvironmentalInspectionRecord,
+  EnvironmentalMonitoringRecord,
+  EnvironmentalOverview,
+  EnvironmentalPermitRecord,
+  EnvironmentalReportRow,
+  EnvironmentalViolationRecord,
+  EnvMonitoringQuery,
+  EnvPermitsQuery,
+  EnvViolationsQuery,
   FarmerVerificationRecord,
   FarmerVerificationsQuery,
   FieldInspectionRecord,
   FieldInspectionsQuery,
+  FinancialProductRecord,
   GovernanceAnomaly,
   GovernanceAuditEvent,
   GovernanceDisputeRecord,
@@ -39,6 +57,8 @@ import type {
   LandTransfersQuery,
   LandVerificationRecord,
   LandVerificationsQuery,
+  LoanApplicationRecord,
+  LoanApplicationsQuery,
   PaginatedApiResponse,
   PriceRecordsQuery,
   RecordLandVerificationPayload,
@@ -46,9 +66,13 @@ import type {
   RegulatedPriceRecord,
   ResolveDisputePayload,
   UpdateAssistanceRequestPayload,
+  UpdateEnvInspectionPayload,
+  UpdateEnvPermitPayload,
+  UpdateEnvViolationPayload,
   UpdateFarmerVerificationPayload,
   UpdateFieldInspectionPayload,
   UpdateLandTransferPayload,
+  UpdateLoanApplicationPayload,
   UpdatePriceRecordPayload,
 } from '@/types/sub-admin';
 
@@ -335,4 +359,155 @@ export function updateLandTransfer(
 export async function listRegisteredLandPlots(): Promise<RegisteredLandPlotSummary[]> {
   const res = await api.get<{ plots?: RegisteredLandPlotSummary[] }>('/api/cropland/plots');
   return res.plots ?? [];
+}
+
+// ============================================================================
+// 6. Environmental Officer Endpoints (AGR-20)
+// ============================================================================
+
+export function getEnvironmentalOverview(): Promise<ApiResponse<EnvironmentalOverview>> {
+  return api.get<ApiResponse<EnvironmentalOverview>>('/api/v1/governance/environmental/overview');
+}
+
+export function listEnvironmentalPermits(
+  query: EnvPermitsQuery = {},
+): Promise<PaginatedApiResponse<EnvironmentalPermitRecord>> {
+  return api.get<PaginatedApiResponse<EnvironmentalPermitRecord>>(
+    `/api/v1/governance/environmental/permits${buildQueryString(query)}`,
+  );
+}
+
+export function updateEnvironmentalPermit(
+  permitId: string,
+  payload: UpdateEnvPermitPayload,
+): Promise<ApiResponse<EnvironmentalPermitRecord>> {
+  return api.patch<ApiResponse<EnvironmentalPermitRecord>>(
+    `/api/v1/governance/environmental/permits/${encodeURIComponent(permitId)}`,
+    payload,
+  );
+}
+
+export function listEnvironmentalInspections(
+  query: EnvInspectionsQuery = {},
+): Promise<PaginatedApiResponse<EnvironmentalInspectionRecord>> {
+  return api.get<PaginatedApiResponse<EnvironmentalInspectionRecord>>(
+    `/api/v1/governance/environmental/inspections${buildQueryString(query)}`,
+  );
+}
+
+export function createEnvironmentalInspection(
+  payload: CreateEnvInspectionPayload,
+): Promise<ApiResponse<EnvironmentalInspectionRecord>> {
+  return api.post<ApiResponse<EnvironmentalInspectionRecord>>(
+    '/api/v1/governance/environmental/inspections',
+    payload,
+  );
+}
+
+export function updateEnvironmentalInspection(
+  inspectionId: string,
+  payload: UpdateEnvInspectionPayload,
+): Promise<ApiResponse<EnvironmentalInspectionRecord>> {
+  return api.patch<ApiResponse<EnvironmentalInspectionRecord>>(
+    `/api/v1/governance/environmental/inspections/${encodeURIComponent(inspectionId)}`,
+    payload,
+  );
+}
+
+export function listEnvironmentalMonitoring(
+  query: EnvMonitoringQuery = {},
+): Promise<PaginatedApiResponse<EnvironmentalMonitoringRecord>> {
+  return api.get<PaginatedApiResponse<EnvironmentalMonitoringRecord>>(
+    `/api/v1/governance/environmental/monitoring${buildQueryString(query)}`,
+  );
+}
+
+export function createEnvironmentalMonitoring(
+  payload: CreateEnvMonitoringPayload,
+): Promise<ApiResponse<EnvironmentalMonitoringRecord>> {
+  return api.post<ApiResponse<EnvironmentalMonitoringRecord>>(
+    '/api/v1/governance/environmental/monitoring',
+    payload,
+  );
+}
+
+export function listEnvironmentalViolations(
+  query: EnvViolationsQuery = {},
+): Promise<PaginatedApiResponse<EnvironmentalViolationRecord>> {
+  return api.get<PaginatedApiResponse<EnvironmentalViolationRecord>>(
+    `/api/v1/governance/environmental/violations${buildQueryString(query)}`,
+  );
+}
+
+export function updateEnvironmentalViolation(
+  violationId: string,
+  payload: UpdateEnvViolationPayload,
+): Promise<ApiResponse<EnvironmentalViolationRecord>> {
+  return api.patch<ApiResponse<EnvironmentalViolationRecord>>(
+    `/api/v1/governance/environmental/violations/${encodeURIComponent(violationId)}`,
+    payload,
+  );
+}
+
+export function listEnvironmentalReports(): Promise<ApiResponse<EnvironmentalReportRow[]>> {
+  return api.get<ApiResponse<EnvironmentalReportRow[]>>('/api/v1/governance/environmental/reports');
+}
+
+// ============================================================================
+// 7. Bank Officer Endpoints (AGR-20)
+// ============================================================================
+
+export function getBankOverview(): Promise<ApiResponse<BankOfficerOverview>> {
+  return api.get<ApiResponse<BankOfficerOverview>>('/api/v1/governance/bank/overview');
+}
+
+export function listFinancialProducts(): Promise<ApiResponse<FinancialProductRecord[]>> {
+  return api.get<ApiResponse<FinancialProductRecord[]>>('/api/v1/governance/bank/products');
+}
+
+export function createFinancialProduct(
+  payload: CreateFinancialProductPayload,
+): Promise<ApiResponse<FinancialProductRecord>> {
+  return api.post<ApiResponse<FinancialProductRecord>>('/api/v1/governance/bank/products', payload);
+}
+
+export function listLoanApplications(
+  query: LoanApplicationsQuery = {},
+): Promise<PaginatedApiResponse<LoanApplicationRecord>> {
+  return api.get<PaginatedApiResponse<LoanApplicationRecord>>(
+    `/api/v1/governance/bank/applications${buildQueryString(query)}`,
+  );
+}
+
+export function updateLoanApplication(
+  applicationId: string,
+  payload: UpdateLoanApplicationPayload,
+): Promise<ApiResponse<LoanApplicationRecord>> {
+  return api.patch<ApiResponse<LoanApplicationRecord>>(
+    `/api/v1/governance/bank/applications/${encodeURIComponent(applicationId)}`,
+    payload,
+  );
+}
+
+export function getConsentGatedDossier(
+  applicationId: string,
+): Promise<ApiResponse<ConsentGatedDossierRecord>> {
+  return api.get<ApiResponse<ConsentGatedDossierRecord>>(
+    `/api/v1/governance/bank/applications/${encodeURIComponent(applicationId)}/consent-dossier`,
+  );
+}
+
+export function runCreditAssessment(
+  applicationId: string,
+): Promise<ApiResponse<CreditAssessmentResultRecord>> {
+  return api.post<ApiResponse<CreditAssessmentResultRecord>>(
+    `/api/v1/governance/bank/applications/${encodeURIComponent(applicationId)}/credit-assessment`,
+    {},
+  );
+}
+
+export function listDistrictFinancingReports(): Promise<ApiResponse<DistrictFinancingReportRow[]>> {
+  return api.get<ApiResponse<DistrictFinancingReportRow[]>>(
+    '/api/v1/governance/bank/district-reports',
+  );
 }

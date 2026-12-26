@@ -1700,6 +1700,177 @@ paths:
         '401': { description: Missing or expired session. }
         '403': { description: "Origin, role, or permission denied." }
         '404': { description: Record not found. }
+  /api/v1/governance/environmental/overview:
+    get:
+      summary: Get Environmental Officer compliance and violation KPIs
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Environmental overview metrics. }
+        '401': { description: Missing or expired session. }
+        '403': { description: Forbidden. }
+  /api/v1/governance/environmental/permits:
+    get:
+      summary: List environmental permit applications
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Paginated environmental permits. }
+  /api/v1/governance/environmental/permits/{id}:
+    patch:
+      summary: Approve, reject, or request info on an environmental permit
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Permit updated. }
+        '403': { description: "Origin, role, or permission denied." }
+  /api/v1/governance/environmental/inspections:
+    get:
+      summary: List environmental compliance inspections
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Paginated environmental inspections. }
+    post:
+      summary: Schedule an environmental compliance inspection
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '201': { description: Inspection scheduled. }
+        '403': { description: "Origin, role, or permission denied." }
+  /api/v1/governance/environmental/inspections/{id}:
+    patch:
+      summary: Update environmental inspection outcome and findings
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Inspection updated. }
+        '403': { description: "Origin, role, or permission denied." }
+  /api/v1/governance/environmental/monitoring:
+    get:
+      summary: List water, soil, and chemical usage monitoring readings
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Paginated monitoring readings. }
+    post:
+      summary: Record a water, soil, or chemical usage reading
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '201': { description: Monitoring reading recorded. }
+        '403': { description: "Origin, role, or permission denied." }
+  /api/v1/governance/environmental/violations:
+    get:
+      summary: List environmental violations and public complaints
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Paginated violations and complaints. }
+  /api/v1/governance/environmental/violations/{id}:
+    patch:
+      summary: Update investigation status and remediation notes on a violation or complaint
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Violation updated. }
+        '403': { description: "Origin, role, or permission denied." }
+  /api/v1/governance/environmental/reports:
+    get:
+      summary: Get district environmental compliance summary report
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: District environmental compliance rows. }
+  /api/v1/governance/bank/overview:
+    get:
+      summary: Get Bank Officer loan portfolio and repayment KPIs
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Bank Officer overview metrics. }
+  /api/v1/governance/bank/products:
+    get:
+      summary: List agricultural financial products catalog
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Financial products list. }
+    post:
+      summary: Create an agricultural financial product
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '201': { description: Financial product created. }
+        '403': { description: "Origin, role, or permission denied." }
+  /api/v1/governance/bank/applications:
+    get:
+      summary: List agricultural loan applications with repayment and consent status
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Paginated loan applications. }
+  /api/v1/governance/bank/applications/{id}:
+    patch:
+      summary: Update loan application lifecycle, disbursement, and repayment tracking
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Loan application updated. }
+        '403': { description: "Origin, role, or permission denied." }
+  /api/v1/governance/bank/applications/{id}/consent-dossier:
+    get:
+      summary: Get consent-gated farmer and Land Registry verification dossier for a loan application
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Consent status and unlocked land verification records if granted. }
+  /api/v1/governance/bank/applications/{id}/credit-assessment:
+    post:
+      summary: Run stubbed Go AI Credit Assessment decision support (consent-gated)
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: Decision-support credit score computed and stored. }
+        '403': { description: "Missing farmer consent, origin, role, or permission denied." }
+  /api/v1/governance/bank/district-reports:
+    get:
+      summary: Get district agricultural financing summary report
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: District financing report rows. }
 components:
   securitySchemes:
     sessionCookie:
