@@ -274,7 +274,8 @@ export function LandownerOverviewView({
                         {plot.title} · {plot.parcelReference}
                       </td>
                       <td className="text-[#4a5347]">
-                        {plot.locationAddress} · {formatExtentWithUnit(plot.extent, plot.extentUnit)}
+                        {plot.locationAddress} ·{' '}
+                        {formatExtentWithUnit(plot.extent, plot.extentUnit)}
                       </td>
                       <td>
                         <span className={`cl-badge ${ver.tone}`}>{ver.label}</span>
@@ -901,11 +902,7 @@ export function LandownerPlotsView({
                     />
                   </label>
                   <div className="flex justify-end gap-2 sm:col-span-3">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setEditingTermsPlotId(null)}
-                    >
+                    <Button variant="outline" size="sm" onClick={() => setEditingTermsPlotId(null)}>
                       Cancel
                     </Button>
                     <Button type="submit" size="sm" disabled={busyPlotId === plot.id}>

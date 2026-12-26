@@ -120,7 +120,11 @@ export function diagnosticBadgeVariant(
 ): 'success' | 'warning' | 'danger' | 'neutral' {
   const normalizedIssue = issueType.trim().toLowerCase();
   const normalizedSeverity = severity.trim().toLowerCase();
-  if (normalizedIssue === 'none' || normalizedIssue === 'healthy' || normalizedSeverity === 'none') {
+  if (
+    normalizedIssue === 'none' ||
+    normalizedIssue === 'healthy' ||
+    normalizedSeverity === 'none'
+  ) {
     return 'success';
   }
   if (normalizedSeverity === 'critical' || normalizedSeverity === 'high') {

@@ -799,7 +799,8 @@ function CropLifecycleExtensionsContent({
                     {activePassport.plot.deedReference}
                   </p>
                   <p className="text-[#6b4423]">
-                    Status: <strong>{formatStatusBadge(activePassport.plot.verificationStatus)}</strong>
+                    Status:{' '}
+                    <strong>{formatStatusBadge(activePassport.plot.verificationStatus)}</strong>
                     {activePassport.plot.latestSoilReading
                       ? ` · Soil pH ${activePassport.plot.latestSoilReading.phLevel} (${activePassport.plot.latestSoilReading.moisturePct}% moisture)`
                       : ''}
@@ -809,12 +810,12 @@ function CropLifecycleExtensionsContent({
                 <div className="rounded-xl bg-white p-3">
                   <strong className="text-[#1f4d2b]">Plan &amp; Yield Grade</strong>
                   <p className="mt-1 text-[#6b4423]">
-                    {activePassport.cultivationPlan.title} ({activePassport.cultivationPlan.season} · Score{' '}
-                    {activePassport.cultivationPlan.aiRecommendationScore}/100)
+                    {activePassport.cultivationPlan.title} ({activePassport.cultivationPlan.season}{' '}
+                    · Score {activePassport.cultivationPlan.aiRecommendationScore}/100)
                   </p>
                   <p className="text-[#6b4423]">
-                    Actual <strong>{activePassport.harvest.actualQtyKg.toLocaleString()} kg</strong> ·
-                    Grade <strong>{activePassport.harvest.qualityGrade}</strong> on{' '}
+                    Actual <strong>{activePassport.harvest.actualQtyKg.toLocaleString()} kg</strong>{' '}
+                    · Grade <strong>{activePassport.harvest.qualityGrade}</strong> on{' '}
                     {activePassport.harvest.harvestDate}
                   </p>
                 </div>
@@ -823,7 +824,8 @@ function CropLifecycleExtensionsContent({
                   <strong className="text-[#1f4d2b]">Input &amp; PHI Compliance</strong>
                   <p className="mt-1 text-[#6b4423]">
                     {activePassport.inputCompliance.totalApplications} input(s),{' '}
-                    {activePassport.inputCompliance.pesticideApplications} pesticide application(s) ·{' '}
+                    {activePassport.inputCompliance.pesticideApplications} pesticide application(s)
+                    ·{' '}
                     <strong>
                       {activePassport.inputCompliance.phiCompliantAtHarvest
                         ? 'PHI Elapsed & Compliant'
@@ -836,8 +838,8 @@ function CropLifecycleExtensionsContent({
                   <strong className="text-[#1f4d2b]">Field Health &amp; Scouting</strong>
                   <p className="mt-1 text-[#6b4423]">
                     {activePassport.healthHistory.observationCount} inspection(s) · Max severity:{' '}
-                    <strong>{formatStatusBadge(activePassport.healthHistory.maxSeverity)}</strong> · Final
-                    vigor {activePassport.healthHistory.latestCanopyVigorPct}%
+                    <strong>{formatStatusBadge(activePassport.healthHistory.maxSeverity)}</strong> ·
+                    Final vigor {activePassport.healthHistory.latestCanopyVigorPct}%
                   </p>
                 </div>
               </div>

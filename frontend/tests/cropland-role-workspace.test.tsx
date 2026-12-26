@@ -491,8 +491,7 @@ describe('CroplandRoleWorkspace (Farmer & Landowner)', () => {
     await waitFor(() => {
       const availCall = fetchMock.mock.calls.find(
         ([url, init]) =>
-          url === `/api/cropland/plots/${PLOT_VERIFIED_ID}/availability` &&
-          init?.method === 'POST',
+          url === `/api/cropland/plots/${PLOT_VERIFIED_ID}/availability` && init?.method === 'POST',
       );
       expect(availCall).toBeDefined();
       const body = JSON.parse(String(availCall?.[1]?.body));
@@ -759,7 +758,8 @@ describe('CroplandRoleWorkspace (Farmer & Landowner)', () => {
           { status: 200 },
         );
       }
-      if (url.endsWith('/tasks')) return new Response(JSON.stringify({ tasks: [] }), { status: 200 });
+      if (url.endsWith('/tasks'))
+        return new Response(JSON.stringify({ tasks: [] }), { status: 200 });
       if (url.endsWith('/soil-readings'))
         return new Response(JSON.stringify({ readings: [] }), { status: 200 });
       if (url.endsWith('/inputs'))
@@ -862,7 +862,8 @@ describe('CroplandRoleWorkspace (Farmer & Landowner)', () => {
 
     await waitFor(() => {
       const obsPost = fetchMock.mock.calls.find(
-        ([url, init]) => url === `/api/cropland/crops/${CROP_ID}/observations` && init?.method === 'POST',
+        ([url, init]) =>
+          url === `/api/cropland/crops/${CROP_ID}/observations` && init?.method === 'POST',
       );
       expect(obsPost).toBeDefined();
       const body = JSON.parse(String(obsPost?.[1]?.body));
@@ -875,7 +876,9 @@ describe('CroplandRoleWorkspace (Farmer & Landowner)', () => {
     await user.click(
       await screen.findByRole('button', { name: /Inspect Passport · HRV-EXISTING-1/i }),
     );
-    expect(await screen.findByRole('article', { name: 'Harvest Batch Passport' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('article', { name: 'Harvest Batch Passport' }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: /Maize \(Pacific 999\)/i }));
     await waitFor(() => {
       expect(
@@ -899,7 +902,8 @@ describe('CroplandRoleWorkspace (Farmer & Landowner)', () => {
 
     await waitFor(() => {
       const harvestPost = fetchMock.mock.calls.find(
-        ([url, init]) => url === `/api/cropland/crops/${CROP_ID}/harvests` && init?.method === 'POST',
+        ([url, init]) =>
+          url === `/api/cropland/crops/${CROP_ID}/harvests` && init?.method === 'POST',
       );
       expect(harvestPost).toBeDefined();
       const body = JSON.parse(String(harvestPost?.[1]?.body));

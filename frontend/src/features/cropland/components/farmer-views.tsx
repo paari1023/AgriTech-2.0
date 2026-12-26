@@ -2042,7 +2042,11 @@ export function FarmerLeasingView({
                       <p className="mt-1 text-xs text-[#5d6658]">
                         Owner:{' '}
                         <strong>
-                          {formatPersonContact(plot.ownerName, plot.ownerPhone, 'Verified Landowner')}
+                          {formatPersonContact(
+                            plot.ownerName,
+                            plot.ownerPhone,
+                            'Verified Landowner',
+                          )}
                         </strong>{' '}
                         · Term: {plot.minLeaseMonths}–{plot.maxLeaseMonths} months
                       </p>
