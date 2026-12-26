@@ -1889,6 +1889,8 @@ components:
       properties:
         id: { type: string, format: uuid }
         ownerId: { type: string, format: uuid }
+        ownerName: { type: string }
+        ownerPhone: { type: string }
         regionId: { type: string, format: uuid }
         regionName: { type: string }
         title: { type: string }

@@ -15,17 +15,20 @@ import {
   Map as MapIcon,
   MapPin,
   Menu,
+  RefreshCw,
   Sprout,
   User,
   X,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
+import { Button } from '@/components/ui';
 import { roleLabels } from '@/features/identity/constants';
 import { getErrorMessage } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import type { RoleCode, UserProfile } from '@/types/auth';
 import type { CroplandWorkspaceSnapshot } from '@/types/cropland';
 import { useCroplandWorkspace } from '../api/hooks';
+import { formatExtentWithUnit } from '../lib/format';
 import { CroplandProfileView } from './cropland-profile-view';
 import {
   FarmerLeasingView,
@@ -266,7 +269,7 @@ function CroplandRoleWorkspaceContent({
       .map((agr) => ({
         id: agr.id,
         title: `Incoming lease request · ${agr.parcelReference || agr.plotTitle || 'Plot'}`,
-        message: `${agr.requestedExtent} ${agr.extentUnit || 'acres'} · ${agr.proposedCrop}`,
+        message: `${formatExtentWithUnit(agr.requestedExtent, agr.extentUnit)} · ${agr.proposedCrop}`,
         onClick: () => navigateLandowner('leases'),
       }));
   }, [
@@ -502,6 +505,23 @@ function CroplandRoleWorkspaceContent({
         </div>
 
         <div className="cropland-topbar-right">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Refresh workspace"
+            disabled={workspaceQuery.isFetching}
+            onClick={() => {
+              refreshWorkspace()
+                .then(() => setError(''))
+                .catch(showError);
+            }}
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${workspaceQuery.isFetching ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span className="hidden sm:inline">Refresh</span>
+          </Button>
           <div className="cropland-bell-wrap" ref={notifRef}>
             <button
               type="button"

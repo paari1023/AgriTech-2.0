@@ -401,3 +401,41 @@ func TestSeasonalTasksSoilInputsPHIGuardTimelineAndBatchPassport(t *testing.T) {
 		t.Fatalf("unexpected batch passport compliance state: %+v", passport)
 	}
 }
+
+func TestRefreshCropAlertPreservesDiagnosticMessageWithoutLatestObservation(t *testing.T) {
+	now := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+
+	diseasedCrop := Crop{
+		ID:                  testCropID,
+		CropName:            "Paddy",
+		ExpectedHarvestDate: "2027-02-20",
+		GrowthStage:         "flowering",
+		HealthStatus:        "diseased",
+		AlertLevel:          "disease_alert",
+		AlertMessage:        "Fungal blight detected on lower leaves — apply copper fungicide.",
+	}
+	refreshedDiseased := RefreshCropAlert(diseasedCrop, nil, now)
+	if refreshedDiseased.AlertLevel != "disease_alert" {
+		t.Fatalf("AlertLevel = %q; want disease_alert", refreshedDiseased.AlertLevel)
+	}
+	if refreshedDiseased.AlertMessage != diseasedCrop.AlertMessage {
+		t.Fatalf("AlertMessage = %q; want preserved diagnostic %q", refreshedDiseased.AlertMessage, diseasedCrop.AlertMessage)
+	}
+
+	watchCrop := Crop{
+		ID:                  testCropID,
+		CropName:            "Paddy",
+		ExpectedHarvestDate: "2027-02-20",
+		GrowthStage:         "vegetative",
+		HealthStatus:        "watch",
+		AlertLevel:          "disease_alert",
+		AlertMessage:        "Mild leaf yellowing observed; verify urea top-dressing.",
+	}
+	refreshedWatch := RefreshCropAlert(watchCrop, nil, now)
+	if refreshedWatch.AlertLevel != "disease_alert" {
+		t.Fatalf("AlertLevel = %q; want disease_alert", refreshedWatch.AlertLevel)
+	}
+	if refreshedWatch.AlertMessage != watchCrop.AlertMessage {
+		t.Fatalf("AlertMessage = %q; want preserved watch message %q", refreshedWatch.AlertMessage, watchCrop.AlertMessage)
+	}
+}
