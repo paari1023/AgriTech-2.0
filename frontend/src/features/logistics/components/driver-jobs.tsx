@@ -7,6 +7,7 @@ import { getErrorMessage } from '@/lib/format';
 import type { DeliveryJob } from '@/types/driver';
 import {
   deliveryStatusLabel,
+  formatColomboDateTime,
   formatCurrency,
   formatDateTime,
   formatDistanceKm,
@@ -30,11 +31,24 @@ type DriverJobsProps = {
 };
 
 export function DriverJobs({ regionLabel, onChanged, onOpenStatusUpdate }: DriverJobsProps) {
-  const [tab, setTab] = useState<JobTab>('available');
+  const [userPickedTab, setUserPickedTab] = useState<JobTab | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const param = new URLSearchParams(window.location.search).get('jobTab');
+    return param === 'available' || param === 'active' || param === 'completed' ? param : null;
+  });
   const jobsQuery = useDriverJobs();
   const acceptMutation = useAcceptDriverOffer();
   const declineMutation = useDeclineDriverOffer();
   const jobs = jobsQuery.data ?? null;
+  const tab: JobTab = userPickedTab ?? (jobs && jobs.active.length > 0 ? 'active' : 'available');
+  const setTab = (next: JobTab) => {
+    setUserPickedTab(next);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('jobTab', next);
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
+  };
   const loading = jobsQuery.isPending;
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
@@ -157,7 +171,10 @@ export function DriverJobs({ regionLabel, onChanged, onOpenStatusUpdate }: Drive
           </h3>
           <p style={{ margin: 0 }}>
             {tab === 'available'
-              ? 'New dispatch offers matching your operating region will appear here automatically.'
+              ? jobs?.eligibility && !jobs.eligibility.eligible
+                ? jobs.eligibility.primaryMessage ||
+                  'Complete verification and go On Duty to receive transport offers.'
+                : 'New dispatch offers matching your operating region will appear here automatically.'
               : tab === 'active'
                 ? 'Accept an available offer to begin a shipment.'
                 : 'Completed handovers will be archived here with payout records.'}
@@ -209,16 +226,16 @@ export function DriverJobs({ regionLabel, onChanged, onOpenStatusUpdate }: Drive
                     </div>
                     <div>
                       <span className="drv-job-meta-label">
-                        {tab === 'completed' ? 'Completed' : 'Scheduled'}
+                        {tab === 'completed' ? 'Completed' : 'Pickup'}
                       </span>
                       <span className="drv-job-meta-val">
                         <Calendar size={14} aria-hidden="true" />
                         <span>
-                          {formatDateTime(
-                            tab === 'completed'
-                              ? job.completedAt
-                              : (job.scheduledPickupAt ?? job.assignedDate ?? job.requestedDate),
-                          )}
+                          {tab === 'completed'
+                            ? formatDateTime(job.completedAt)
+                            : formatColomboDateTime(job.scheduledPickupAt)
+                              ? `${formatColomboDateTime(job.scheduledPickupAt)} (Sri Lanka time)`
+                              : 'Pickup time not set'}
                         </span>
                       </span>
                     </div>
@@ -231,7 +248,9 @@ export function DriverJobs({ regionLabel, onChanged, onOpenStatusUpdate }: Drive
                       {tab === 'available' ? 'Offered Fee' : 'Transport Fee'}
                     </span>
                     <div className="drv-job-fee">
-                      {formatCurrency(job.offeredFee, job.currency)}
+                      {job.offeredFee > 0
+                        ? formatCurrency(job.offeredFee, job.currency)
+                        : 'Fee not set'}
                     </div>
                   </div>
 

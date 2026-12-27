@@ -8,6 +8,7 @@ import { getErrorMessage } from '@/lib/format';
 import type { DriverSection } from '@/types/driver';
 import {
   deliveryStatusLabel,
+  formatColomboDateTime,
   formatDistanceKm,
   formatDurationMinutes,
   formatQuantityKg,
@@ -129,7 +130,7 @@ export function DriverRoutes({ regionLabel, onNavigate, onOpenStatusUpdate }: Dr
                       : ''}
                   </p>
                   <p style={{ margin: 0, fontSize: 12.5, color: '#5f6f62' }}>
-                    Est. Time: {formatDurationMinutes(activeRoute.estimatedMinutes)}
+                    Est. Duration: {formatDurationMinutes(activeRoute.estimatedMinutes)}
                   </p>
                 </div>
                 <span className="drv-pill green">{deliveryStatusLabel(activeRoute.status)}</span>
@@ -176,6 +177,13 @@ export function DriverRoutes({ regionLabel, onNavigate, onOpenStatusUpdate }: Dr
                         >
                           {deliveryStatusLabel(stop.status)}
                         </span>
+                        {stop.estimatedArrivalTime ? (
+                          <div style={{ marginTop: 4, fontSize: 11.5, color: '#4d6552' }}>
+                            {activeRoute.totalDistanceKm > 0 || activeRoute.estimatedMinutes > 0
+                              ? `Est. Arrival: ${formatColomboDateTime(stop.estimatedArrivalTime)} (Sri Lanka time)`
+                              : 'Est. Arrival: Pending'}
+                          </div>
+                        ) : null}
                         {isActive ? (
                           <div style={{ marginTop: 6, fontSize: 11.5, color: '#4d6552' }}>
                             Active Stop · Ready for update
@@ -204,6 +212,29 @@ export function DriverRoutes({ regionLabel, onNavigate, onOpenStatusUpdate }: Dr
                               <strong>Cargo:</strong> {stop.produceSummary} ·{' '}
                               {formatQuantityKg(stop.cargoQty)}
                               {stop.crateCount ? ` (${stop.crateCount} crates)` : ''}
+                            </div>
+                            <div
+                              style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6 }}
+                            >
+                              {stop.dropPoint ? (
+                                <a
+                                  href={`https://www.google.com/maps/dir/?api=1&destination=${stop.dropPoint.lat},${stop.dropPoint.lng}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="drv-btn-outline"
+                                  style={{
+                                    padding: '6px 12px',
+                                    fontSize: 12,
+                                    textDecoration: 'none',
+                                  }}
+                                >
+                                  Navigate
+                                </a>
+                              ) : (
+                                <span style={{ fontSize: 12, color: '#6b776e' }}>
+                                  Exact location not provided
+                                </span>
+                              )}
                             </div>
                             {!isCompleted ? (
                               <div style={{ marginTop: 6 }}>

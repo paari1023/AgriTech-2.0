@@ -9,13 +9,16 @@ import (
 )
 
 type Dependencies struct {
-	Database      *database.Pool
-	Identity      *identityhttp.Handler
-	Logger        *slog.Logger
-	AppOrigin     string
-	Actors        sharedports.ActorDirectory
-	Auditor       sharedports.AuditRecorder
-	MarketPrices  sharedports.MarketPriceSummaryReader
-	PaymentLedger sharedports.PaymentLedgerSummaryReader
-	Cropland      sharedports.CroplandVerificationReader
+	Database                 *database.Pool
+	Identity                 *identityhttp.Handler
+	Logger                   *slog.Logger
+	AppOrigin                string
+	Actors                   sharedports.ActorDirectory
+	Auditor                  sharedports.AuditRecorder
+	MarketPrices             sharedports.MarketPriceSummaryReader
+	PaymentLedger            sharedports.PaymentLedgerSummaryReader
+	Cropland                 sharedports.CroplandVerificationReader
+	SupabaseURL              string
+	SupabaseSecretKey        string
+	LogisticsDocumentsBucket string
 }

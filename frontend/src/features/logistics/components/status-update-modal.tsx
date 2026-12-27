@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { getErrorMessage } from '@/lib/format';
 import { deliveryStatusLabel, nextStatusesForDelivery } from '../constants';
 import { deliveryStatusUpdateSchema } from '../schemas';
 import { useUpdateDeliveryStatus } from '../api/hooks';
+import { useModalHistory } from '../hooks/use-modal-history';
 
 type StatusUpdateModalProps = {
   deliveryId: string;
@@ -33,6 +34,66 @@ export function StatusUpdateModal({
   const updateMutation = useUpdateDeliveryStatus();
   const [error, setError] = useState('');
   const submitting = updateMutation.isPending;
+  const modalRef = useRef<HTMLDivElement>(null);
+  useModalHistory(true, submitting, onClose);
+
+  const handleClose = useCallback(() => {
+    if (submitting) return;
+    if (typeof window !== 'undefined') {
+      const state = window.history.state as { logisticsModal?: boolean } | null;
+      if (state?.logisticsModal) {
+        window.history.back();
+        return;
+      }
+    }
+    onClose();
+  }, [submitting, onClose]);
+
+  useEffect(() => {
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const modal = modalRef.current;
+    const focusables = modal?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), select:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    focusables?.[0]?.focus();
+
+    return () => {
+      previousFocus?.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        if (!submitting) {
+          event.preventDefault();
+          handleClose();
+        }
+        return;
+      }
+      if (event.key === 'Tab' && modalRef.current) {
+        const items = Array.from(
+          modalRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), select:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (items.length === 0) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [submitting, handleClose]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -75,7 +136,7 @@ export function StatusUpdateModal({
       aria-modal="true"
       aria-labelledby="drv-status-title"
     >
-      <div className="drv-modal">
+      <div ref={modalRef} className="drv-modal">
         <div
           style={{
             display: 'flex',
@@ -96,7 +157,10 @@ export function StatusUpdateModal({
             type="button"
             className="drv-notif-btn"
             aria-label="Close modal"
-            onClick={onClose}
+            disabled={submitting}
+            onClick={() => {
+              if (!submitting) handleClose();
+            }}
           >
             <X size={16} aria-hidden="true" />
           </button>
@@ -175,7 +239,7 @@ export function StatusUpdateModal({
               <button
                 type="button"
                 className="drv-btn-outline"
-                onClick={onClose}
+                onClick={handleClose}
                 disabled={submitting}
               >
                 Cancel

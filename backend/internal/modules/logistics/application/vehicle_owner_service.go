@@ -66,11 +66,7 @@ func (s *VehicleOwnerService) UpdateVehicle(ctx context.Context, ownerID, vehicl
 	if vehicleID == "" {
 		return domain.FleetVehicle{}, domain.ErrInvalidInput
 	}
-	validated, err := domain.ValidateVehicleUpsert(input)
-	if err != nil {
-		return domain.FleetVehicle{}, err
-	}
-	return s.repo.UpdateVehicle(ctx, ownerID, vehicleID, validated)
+	return s.repo.UpdateVehicle(ctx, ownerID, vehicleID, input)
 }
 
 func (s *VehicleOwnerService) SetVehicleAvailability(ctx context.Context, ownerID, vehicleID string, available bool) (domain.FleetVehicle, error) {

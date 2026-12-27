@@ -111,7 +111,13 @@ function VehicleOwnerWorkspaceContent({
   const overview = overviewQuery.data ?? null;
   const loading = overviewQuery.isPending;
   const [bannerError, setBannerError] = useState('');
-  const [bannerInfo, setBannerInfo] = useState('');
+  const [driverAccessSource, setDriverAccessSource] = useState<
+    'sidebar' | 'overview' | 'settings' | null
+  >(null);
+  const [driverAccessError, setDriverAccessError] = useState('');
+  const [driverAccessErrorCode, setDriverAccessErrorCode] = useState('');
+  const [driverAccessInfo, setDriverAccessInfo] = useState('');
+  const [confirmDisableSidebar, setConfirmDisableSidebar] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -146,11 +152,30 @@ function VehicleOwnerWorkspaceContent({
         } else {
           url.searchParams.set('view', next);
         }
-        window.history.replaceState({}, '', url.pathname + url.search);
+        window.history.pushState({ ownerSection: next }, '', url.pathname + url.search);
       }
     },
     [],
   );
+
+  const openMobileMenu = useCallback(() => {
+    setMenuOpen(true);
+    if (typeof window !== 'undefined') {
+      window.history.pushState({ ownerOverlay: 'menu' }, '', window.location.href);
+    }
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      if (menuOpen) {
+        setMenuOpen(false);
+        return;
+      }
+      setSection(readInitialOwnerSection());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [menuOpen]);
 
   useEffect(() => {
     const titles: Record<OwnerSection, string> = {
@@ -188,24 +213,35 @@ function VehicleOwnerWorkspaceContent({
     return () => document.removeEventListener('pointerdown', handlePointer);
   }, [roleMenuOpen, notifOpen]);
 
-  async function handleToggleActAsDriver() {
+  async function handleToggleActAsDriver(source: 'sidebar' | 'overview' | 'settings') {
     if (!overview) return;
-    setBannerError('');
-    setBannerInfo('');
+    setDriverAccessSource(source);
+    setDriverAccessError('');
+    setDriverAccessErrorCode('');
+    setDriverAccessInfo('');
+    setConfirmDisableSidebar(false);
     try {
       const next = !overview.owner.alsoActAsDriver;
       const res = await setActAsDriverMutation.mutateAsync(next);
       if (onRefreshUser) {
         await onRefreshUser();
       }
-      setBannerInfo(
+      setDriverAccessInfo(
         res.alsoActAsDriver
-          ? 'Driver mode enabled. You can now switch to the Driver workspace from the role switcher.'
-          : 'Driver mode paused.',
+          ? 'Driver Access enabled. You can now open the Driver workspace to complete your profile and verification.'
+          : 'Driver Access disabled. Your driver profile and history are preserved.',
       );
       triggerRefresh();
     } catch (problem) {
-      setBannerError(getErrorMessage(problem, 'Unable to update Driver mode setting.'));
+      const code =
+        problem &&
+        typeof problem === 'object' &&
+        'code' in problem &&
+        typeof problem.code === 'string'
+          ? problem.code
+          : '';
+      setDriverAccessErrorCode(code);
+      setDriverAccessError(getErrorMessage(problem, 'Unable to update Driver Access setting.'));
     }
   }
 
@@ -327,19 +363,75 @@ function VehicleOwnerWorkspaceContent({
           </div>
 
           <div className="drv-sidebar-toggle-row">
-            <span>Also act as Driver</span>
+            <span>Driver Access</span>
             <button
               type="button"
               role="switch"
               aria-checked={Boolean(overview?.owner.alsoActAsDriver)}
-              aria-label="Also act as Driver"
+              aria-label="Driver Access"
               disabled={driverModeBusy || !overview}
               className={clsx('drv-switch', overview?.owner.alsoActAsDriver && 'on')}
-              onClick={() => void handleToggleActAsDriver()}
+              onClick={() => {
+                if (overview?.owner.alsoActAsDriver) {
+                  setConfirmDisableSidebar(true);
+                } else {
+                  void handleToggleActAsDriver('sidebar');
+                }
+              }}
             >
               <span className="drv-switch-knob" />
             </button>
           </div>
+          {confirmDisableSidebar ? (
+            <div
+              style={{ marginTop: 8, fontSize: 11.5, color: '#9c5b10', display: 'grid', gap: 6 }}
+            >
+              <span>Disable Driver Access? Your profile and history will be kept.</span>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="drv-btn-primary"
+                  style={{ padding: '4px 8px', fontSize: 11, minHeight: 32 }}
+                  disabled={driverModeBusy}
+                  onClick={() => void handleToggleActAsDriver('sidebar')}
+                >
+                  Confirm
+                </button>
+                <button
+                  type="button"
+                  className="drv-btn-outline"
+                  style={{ padding: '4px 8px', fontSize: 11, minHeight: 32 }}
+                  disabled={driverModeBusy}
+                  onClick={() => setConfirmDisableSidebar(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {driverAccessSource === 'sidebar' && driverAccessInfo ? (
+            <div
+              className="drv-alert success"
+              role="status"
+              style={{ marginTop: 8, fontSize: 11.5 }}
+            >
+              <span>{driverAccessInfo}</span>
+            </div>
+          ) : null}
+          {driverAccessSource === 'sidebar' && driverAccessError ? (
+            <div className="drv-alert error" role="alert" style={{ marginTop: 8, fontSize: 11.5 }}>
+              <span>{driverAccessError}</span>
+              {driverAccessErrorCode === 'ACTIVE_DELIVERY_IN_PROGRESS' ? (
+                <button
+                  type="button"
+                  className="drv-btn-link"
+                  onClick={() => onSwitchRole('driver')}
+                >
+                  View Active Delivery
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         <p className="drv-nav-heading" aria-hidden="true">
@@ -426,7 +518,7 @@ function VehicleOwnerWorkspaceContent({
           aria-label="Open navigation"
           aria-expanded={menuOpen}
           aria-controls="vehicle-owner-sidebar"
-          onClick={() => setMenuOpen((open) => !open)}
+          onClick={() => (menuOpen ? setMenuOpen(false) : openMobileMenu())}
         >
           <Menu size={18} aria-hidden="true" />
         </button>
@@ -436,7 +528,19 @@ function VehicleOwnerWorkspaceContent({
             <span className="drv-dot" aria-hidden="true" />
             Vehicle Owner Workspace
           </span>
-          <span className="drv-duty-pill on">Active · On Duty</span>
+          {overview && overview.pendingVehicles > 0 ? (
+            <span className="drv-duty-pill">
+              {overview.pendingVehicles === 1
+                ? '1 vehicle needs documents'
+                : `${overview.pendingVehicles} vehicles need documents`}
+            </span>
+          ) : overview && overview.availableVehicles > 0 ? (
+            <span className="drv-duty-pill on">
+              {overview.availableVehicles === 1
+                ? '1 vehicle available'
+                : `${overview.availableVehicles} vehicles available`}
+            </span>
+          ) : null}
         </div>
 
         <div className="drv-notif-wrap" ref={notifRef}>
@@ -533,17 +637,19 @@ function VehicleOwnerWorkspaceContent({
               </button>
             </div>
           ) : null}
-          {bannerInfo ? (
-            <div className="drv-alert success" role="status">
-              <span>{bannerInfo}</span>
-            </div>
-          ) : null}
-
           {section === 'overview' ? (
             <OwnerOverview
               overview={overview}
               fallbackName={user.name}
               loading={loading}
+              isRefreshing={overviewQuery.isFetching}
+              onRefresh={triggerRefresh}
+              driverModeBusy={driverModeBusy}
+              driverModeError={driverAccessSource === 'overview' ? driverAccessError : ''}
+              driverModeErrorCode={driverAccessSource === 'overview' ? driverAccessErrorCode : ''}
+              driverModeInfo={driverAccessSource === 'overview' ? driverAccessInfo : ''}
+              onToggleDriverMode={() => void handleToggleActAsDriver('overview')}
+              onSwitchToDriver={() => onSwitchRole('driver')}
               onNavigate={navigateSection}
             />
           ) : null}
@@ -576,7 +682,8 @@ function VehicleOwnerWorkspaceContent({
               regionLabel={regionLabel}
               refreshKey={refreshKey}
               driverModeBusy={driverModeBusy}
-              onToggleDriverMode={() => void handleToggleActAsDriver()}
+              onToggleDriverMode={() => void handleToggleActAsDriver('settings')}
+              onSwitchToDriver={() => onSwitchRole('driver')}
               onUpdated={triggerRefresh}
             />
           ) : null}
@@ -587,7 +694,11 @@ function VehicleOwnerWorkspaceContent({
               regionLabel={regionLabel}
               refreshKey={refreshKey}
               driverModeBusy={driverModeBusy}
-              onToggleDriverMode={() => void handleToggleActAsDriver()}
+              driverModeError={driverAccessSource === 'settings' ? driverAccessError : ''}
+              driverModeErrorCode={driverAccessSource === 'settings' ? driverAccessErrorCode : ''}
+              driverModeInfo={driverAccessSource === 'settings' ? driverAccessInfo : ''}
+              onToggleDriverMode={() => void handleToggleActAsDriver('settings')}
+              onSwitchToDriver={() => onSwitchRole('driver')}
               onUpdated={triggerRefresh}
             />
           ) : null}

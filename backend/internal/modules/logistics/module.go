@@ -5,6 +5,7 @@ import (
 
 	logisticshttp "github.com/paari1023/AgriTech/backend/internal/modules/logistics/adapters/inbound/http"
 	"github.com/paari1023/AgriTech/backend/internal/modules/logistics/adapters/outbound/postgres"
+	"github.com/paari1023/AgriTech/backend/internal/modules/logistics/adapters/outbound/storage"
 	"github.com/paari1023/AgriTech/backend/internal/modules/logistics/application"
 	"github.com/paari1023/AgriTech/backend/internal/shared/moduledeps"
 )
@@ -13,6 +14,7 @@ type Module struct {
 	dependencies  moduledeps.Dependencies
 	HTTP          *logisticshttp.Handler
 	OwnerHTTP     *logisticshttp.VehicleOwnerHandler
+	DocumentsHTTP *logisticshttp.DocumentsHandler
 	buyerHandler  *logisticshttp.BuyerHandler
 	sellerHandler *logisticshttp.SellerHandler
 }
@@ -32,10 +34,24 @@ func NewModule(dependencies moduledeps.Dependencies) *Module {
 	sellerRepo := postgres.NewSellerRepository(dependencies.Database)
 	sellerService := application.NewSellerService(sellerRepo)
 
+	docStore := storage.NewSupabaseStorage(
+		dependencies.SupabaseURL,
+		dependencies.SupabaseSecretKey,
+		dependencies.LogisticsDocumentsBucket,
+	)
+	docsHandler := logisticshttp.NewDocumentsHandler(
+		dependencies.Database,
+		docStore,
+		dependencies.Identity,
+		dependencies.AppOrigin,
+		dependencies.Logger,
+	)
+
 	return &Module{
 		dependencies:  dependencies,
 		HTTP:          driverHandler,
 		OwnerHTTP:     ownerHandler,
+		DocumentsHTTP: docsHandler,
 		buyerHandler:  logisticshttp.NewBuyerHandler(buyerService),
 		sellerHandler: logisticshttp.NewSellerHandler(sellerService),
 	}
@@ -47,6 +63,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	}
 	if m.OwnerHTTP != nil {
 		m.OwnerHTTP.Register(mux)
+	}
+	if m.DocumentsHTTP != nil {
+		m.DocumentsHTTP.Register(mux)
 	}
 	if m.buyerHandler != nil {
 		m.buyerHandler.Register(mux, m.dependencies.Identity)

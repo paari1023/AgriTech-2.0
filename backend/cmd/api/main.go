@@ -49,12 +49,16 @@ func main() {
 		os.Exit(1)
 	}
 	sharedDependencies := moduledeps.Dependencies{
-		Database:  db,
-		Identity:  identityModule.HTTP,
-		Logger:    logger,
-		AppOrigin: cfg.AppOrigin,
-		Actors:    identityModule.Actors,
+		Database:                 db,
+		Identity:                 identityModule.HTTP,
+		Logger:                   logger,
+		AppOrigin:                cfg.AppOrigin,
+		Actors:                   identityModule.Actors,
+		SupabaseURL:              cfg.SupabaseURL,
+		SupabaseSecretKey:        cfg.SupabaseSecretKey,
+		LogisticsDocumentsBucket: cfg.LogisticsDocumentsBucket,
 	}
+
 	croplandModule := cropland.NewModule(sharedDependencies)
 	marketModule := market.NewModule(sharedDependencies)
 	paymentModule := payment.NewModule(sharedDependencies)

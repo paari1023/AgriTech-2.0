@@ -1,6 +1,7 @@
 package logisticshttp
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -340,7 +341,19 @@ func (h *VehicleOwnerHandler) sameOrigin(w http.ResponseWriter, r *http.Request)
 }
 
 func (h *VehicleOwnerHandler) writeError(w http.ResponseWriter, err error) {
+	if errors.Is(err, context.Canceled) {
+		if h.logger != nil {
+			h.logger.Info("vehicle owner logistics request cancelled by client")
+		}
+		return
+	}
 	switch {
+	case errors.Is(err, domain.ErrInvalidPlate):
+		httpx.Error(w, http.StatusBadRequest, "Enter a valid Sri Lankan registration plate (e.g. WP LF-4821, CAB-1234, or 19-1234).")
+	case errors.Is(err, domain.ErrMissingRegion):
+		httpx.Error(w, http.StatusBadRequest, "Operating region is required.")
+	case errors.Is(err, domain.ErrDailyRateRequired):
+		httpx.Error(w, http.StatusBadRequest, "Set a daily rate above LKR 0 before listing this vehicle.")
 	case errors.Is(err, domain.ErrInvalidInput):
 		httpx.Error(w, http.StatusBadRequest, "Please check your vehicle or rental details and try again.")
 	case errors.Is(err, domain.ErrForbidden):
@@ -353,6 +366,20 @@ func (h *VehicleOwnerHandler) writeError(w http.ResponseWriter, err error) {
 		httpx.Error(w, http.StatusConflict, "Vehicle documents must be verified before listing or approving rentals.")
 	case errors.Is(err, domain.ErrRentalConflict):
 		httpx.Error(w, http.StatusConflict, "This rental cannot move to the requested state.")
+	case errors.Is(err, domain.ErrActiveDeliveryBlocksDriverMode):
+		var activeErr *domain.ActiveDeliveryError
+		if errors.As(err, &activeErr) {
+			httpx.JSON(w, http.StatusConflict, map[string]any{
+				"error":        activeErr.Error(),
+				"code":         "ACTIVE_DELIVERY_IN_PROGRESS",
+				"shipmentCode": activeErr.DeliveryCode,
+			})
+		} else {
+			httpx.JSON(w, http.StatusConflict, map[string]any{
+				"error": "Cannot disable Driver Access while an active delivery is in progress. Complete it first.",
+				"code":  "ACTIVE_DELIVERY_IN_PROGRESS",
+			})
+		}
 	case errors.Is(err, domain.ErrOwnerSchemaNotReady), errors.Is(err, domain.ErrBackendUnavailable):
 		httpx.Error(w, http.StatusServiceUnavailable, "Vehicle owner logistics migration 009 has not been applied yet.")
 	default:

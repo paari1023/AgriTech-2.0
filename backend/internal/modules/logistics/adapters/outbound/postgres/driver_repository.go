@@ -84,34 +84,36 @@ func (r *DriverRepository) GetOverview(ctx context.Context, driverID string) (do
 			return err
 		}
 		out.RouteCount = len(routes)
+		activeCode := ""
 		for i := range routes {
 			if routes[i].Status == "in_transit" || routes[i].Status == "scheduled" {
 				routeCopy := routes[i]
 				out.ActiveRoute = &routeCopy
+				if routeCopy.ActiveStop != nil {
+					activeCode = routeCopy.ActiveStop.ShipmentCode
+				} else {
+					activeCode = routeCopy.BatchCode
+				}
 				break
 			}
 		}
+		out.Eligibility = domain.EvaluateDriverEligibility(profile, activeCode, time.Now())
 
 		err = tx.QueryRow(ctx, `
-			SELECT COUNT(*)
-			FROM logistics.deliveries d
-			WHERE d.driver_id IS NULL
-			  AND d.delivery_status = 'requested'
-			  AND (d.offer_expires_at IS NULL OR d.offer_expires_at > now())
-			  AND NOT EXISTS (
-			    SELECT 1 FROM logistics.driver_job_declines dec
-			    WHERE dec.delivery_id = d.id AND dec.driver_id = $1::uuid
-			  )
-		`, driverID).Scan(&out.AvailableOffersCount)
-		if err != nil {
-			return err
-		}
-
-		err = tx.QueryRow(ctx, `
-			SELECT COUNT(*)
-			FROM identity.notifications
-			WHERE user_id = $1::uuid AND COALESCE(read_status, false) = false
-		`, driverID).Scan(&out.UnreadNotifications)
+			SELECT
+				(SELECT COUNT(*)
+				 FROM logistics.deliveries d
+				 WHERE d.driver_id IS NULL
+				   AND d.delivery_status = 'requested'
+				   AND (d.offer_expires_at IS NULL OR d.offer_expires_at > now())
+				   AND NOT EXISTS (
+				     SELECT 1 FROM logistics.driver_job_declines dec
+				     WHERE dec.delivery_id = d.id AND dec.driver_id = $1::uuid
+				   )),
+				(SELECT COUNT(*)
+				 FROM identity.notifications
+				 WHERE user_id = $1::uuid AND COALESCE(read_status, false) = false)
+		`, driverID).Scan(&out.AvailableOffersCount, &out.UnreadNotifications)
 		if err != nil {
 			return err
 		}
@@ -190,8 +192,8 @@ func (r *DriverRepository) loadRoutesTx(ctx context.Context, tx pgx.Tx, driverID
 			d.id::text,
 			COALESCE(NULLIF(d.shipment_code, ''), '#SHP-' || UPPER(LEFT(d.id::text, 4))),
 			rd.stop_order,
-			COALESCE(NULLIF(d.pickup_label, ''), 'Collection Point'),
-			COALESCE(NULLIF(d.drop_label, ''), 'Destination'),
+			COALESCE(NULLIF(d.pickup_label, ''), 'Pickup Point'),
+			COALESCE(NULLIF(d.drop_label, ''), 'Drop-off Point'),
 			COALESCE(NULLIF(d.produce_summary, ''), 'Agricultural Produce'),
 			COALESCE(d.cargo_qty, 0)::double precision,
 			d.crate_count,
@@ -339,6 +341,47 @@ func (r *DriverRepository) loadRoutesTx(ctx context.Context, tx pgx.Tx, driverID
 		return nil, err
 	}
 
+	// Collect all delivery IDs across routes to fetch latest GPS pings in 1 query (no N+1)
+	allDeliveryIDs := make([]string, 0)
+	for i := range routes {
+		for j := range routes[i].Stops {
+			allDeliveryIDs = append(allDeliveryIDs, routes[i].Stops[j].DeliveryID)
+		}
+	}
+	type pingInfo struct {
+		lat  float64
+		lng  float64
+		note string
+		time time.Time
+	}
+	latestPingByDelivery := map[string]pingInfo{}
+	if len(allDeliveryIDs) > 0 {
+		pingRows, pingErr := tx.Query(ctx, `
+			SELECT DISTINCT ON (tl.delivery_id)
+				tl.delivery_id::text,
+				extensions.ST_Y(tl.gps_position::extensions.geometry),
+				extensions.ST_X(tl.gps_position::extensions.geometry),
+				COALESCE(tl.status_note, ''),
+				tl.log_time
+			FROM logistics.tracking_logs tl
+			WHERE tl.delivery_id = ANY($1::uuid[])
+			  AND tl.gps_position IS NOT NULL
+			ORDER BY tl.delivery_id, tl.log_time DESC
+		`, allDeliveryIDs)
+		if pingErr == nil {
+			for pingRows.Next() {
+				var delID string
+				var lat, lng *float64
+				var note string
+				var logTime time.Time
+				if scanErr := pingRows.Scan(&delID, &lat, &lng, &note, &logTime); scanErr == nil && lat != nil && lng != nil {
+					latestPingByDelivery[delID] = pingInfo{lat: *lat, lng: *lng, note: note, time: logTime}
+				}
+			}
+			pingRows.Close()
+		}
+	}
+
 	// Enrich route summaries and attach latest GPS coordinate per route
 	for i := range routes {
 		rt := &routes[i]
@@ -346,6 +389,7 @@ func (r *DriverRepository) loadRoutesTx(ctx context.Context, tx pgx.Tx, driverID
 		produceSet := []string{}
 		seenProduce := map[string]bool{}
 		var totalKg float64
+		var newestPing *pingInfo
 		for j := range rt.Stops {
 			st := &rt.Stops[j]
 			totalKg += st.CargoQty
@@ -362,6 +406,12 @@ func (r *DriverRepository) loadRoutesTx(ctx context.Context, tx pgx.Tx, driverID
 				stopCopy := *st
 				rt.NextStop = &stopCopy
 			}
+			if p, ok := latestPingByDelivery[st.DeliveryID]; ok {
+				if newestPing == nil || p.time.After(newestPing.time) {
+					pCopy := p
+					newestPing = &pCopy
+				}
+			}
 		}
 		if totalKg > 0 {
 			rt.TotalCargoKg = totalKg
@@ -369,31 +419,9 @@ func (r *DriverRepository) loadRoutesTx(ctx context.Context, tx pgx.Tx, driverID
 		if len(produceSet) > 0 && rt.ProduceSummary == "" {
 			rt.ProduceSummary = strings.Join(produceSet, " & ")
 		}
-
-		if len(rt.Stops) > 0 {
-			deliveryIDs := make([]string, 0, len(rt.Stops))
-			for _, st := range rt.Stops {
-				deliveryIDs = append(deliveryIDs, st.DeliveryID)
-			}
-			var lat, lng *float64
-			var note *string
-			err := tx.QueryRow(ctx, `
-				SELECT
-					extensions.ST_Y(tl.gps_position::extensions.geometry),
-					extensions.ST_X(tl.gps_position::extensions.geometry),
-					tl.status_note
-				FROM logistics.tracking_logs tl
-				WHERE tl.delivery_id = ANY($1::uuid[])
-				  AND tl.gps_position IS NOT NULL
-				ORDER BY tl.log_time DESC
-				LIMIT 1
-			`, deliveryIDs).Scan(&lat, &lng, &note)
-			if err == nil && lat != nil && lng != nil {
-				rt.CurrentPosition = &domain.GeoPoint{Lat: *lat, Lng: *lng}
-				if note != nil {
-					rt.LastLocationLabel = *note
-				}
-			}
+		if newestPing != nil {
+			rt.CurrentPosition = &domain.GeoPoint{Lat: newestPing.lat, Lng: newestPing.lng}
+			rt.LastLocationLabel = newestPing.note
 		}
 	}
 
@@ -423,7 +451,7 @@ func (r *DriverRepository) ListJobs(ctx context.Context, driverID string) (domai
 				COALESCE(NULLIF(d.currency, ''), 'LKR'),
 				COALESCE(d.delivery_status, 'requested'),
 				d.driver_id::text,
-				d.scheduled_pickup_at,
+				COALESCE(d.scheduled_pickup_at, d.pickup_time),
 				d.offer_expires_at,
 				d.requested_date,
 				d.assigned_date,
@@ -492,6 +520,14 @@ func (r *DriverRepository) ListJobs(ctx context.Context, driverID string) (domai
 			Active:    len(out.Active),
 			Completed: len(out.Completed),
 		}
+		profile, profErr := r.loadProfileTx(ctx, tx, driverID)
+		if profErr == nil {
+			activeCode := ""
+			if len(out.Active) > 0 {
+				activeCode = out.Active[0].ShipmentCode
+			}
+			out.Eligibility = domain.EvaluateDriverEligibility(profile, activeCode, time.Now())
+		}
 		return nil
 	})
 	return out, err
@@ -499,6 +535,40 @@ func (r *DriverRepository) ListJobs(ctx context.Context, driverID string) (domai
 
 func (r *DriverRepository) AcceptOffer(ctx context.Context, driverID, deliveryID string) error {
 	return r.withTx(ctx, driverID, func(tx pgx.Tx) error {
+		// Serialize concurrent accept attempts by the same driver (INT-01)
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, driverID); err != nil {
+			return err
+		}
+		profile, err := r.loadProfileTx(ctx, tx, driverID)
+		if err != nil {
+			return err
+		}
+		var activeCode string
+		activeErr := tx.QueryRow(ctx, `
+			SELECT COALESCE(NULLIF(shipment_code, ''), '#SHP-' || UPPER(LEFT(id::text, 4)))
+			FROM logistics.deliveries
+			WHERE driver_id = $1::uuid
+			  AND delivery_status IN ('assigned', 'in_transit', 'arrived')
+			LIMIT 1
+		`, driverID).Scan(&activeCode)
+		if activeErr != nil && !errors.Is(activeErr, pgx.ErrNoRows) {
+			return activeErr
+		}
+		elig := domain.EvaluateDriverEligibility(profile, activeCode, time.Now())
+		if !elig.Eligible {
+			switch elig.PrimaryBlocker {
+			case "profile_incomplete", "verification_pending", "verification_rejected", "driver_access_disabled":
+				return domain.ErrDriverNotVerified
+			case "licence_expired":
+				return domain.ErrDriverLicenceExpired
+			case "off_duty":
+				return domain.ErrDriverUnavailableForJobs
+			case "active_delivery":
+				return domain.ErrDriverHasActiveDelivery
+			default:
+				return domain.ErrForbidden
+			}
+		}
 		var acceptedID string
 		return tx.QueryRow(ctx, `SELECT logistics.accept_driver_offer($1::uuid)::text`, deliveryID).Scan(&acceptedID)
 	})
@@ -598,22 +668,44 @@ func (r *DriverRepository) loadTrackingTx(ctx context.Context, tx pgx.Tx, driver
 	var battery *int
 	var signal *string
 	var logTime *time.Time
-	err = tx.QueryRow(ctx, `
-		SELECT
-			extensions.ST_Y(tl.gps_position::extensions.geometry),
-			extensions.ST_X(tl.gps_position::extensions.geometry),
-			tl.accuracy_meters::double precision,
-			tl.speed_kmh::double precision,
-			tl.heading_deg::double precision,
-			tl.battery_percent,
-			tl.signal_label,
-			tl.log_time
-		FROM logistics.tracking_logs tl
-		JOIN logistics.deliveries d ON d.id = tl.delivery_id
-		WHERE d.driver_id = $1::uuid
-		ORDER BY tl.log_time DESC
-		LIMIT 1
-	`, driverID).Scan(&lat, &lng, &acc, &speed, &heading, &battery, &signal, &logTime)
+	if out.ActiveDeliveryID != "" {
+		err = tx.QueryRow(ctx, `
+			SELECT
+				extensions.ST_Y(tl.gps_position::extensions.geometry),
+				extensions.ST_X(tl.gps_position::extensions.geometry),
+				tl.accuracy_meters::double precision,
+				tl.speed_kmh::double precision,
+				tl.heading_deg::double precision,
+				tl.battery_percent,
+				tl.signal_label,
+				tl.log_time
+			FROM logistics.tracking_logs tl
+			JOIN logistics.deliveries d ON d.id = tl.delivery_id
+			WHERE d.driver_id = $1::uuid
+			  AND tl.delivery_id = $2::uuid
+			  AND tl.gps_position IS NOT NULL
+			ORDER BY tl.log_time DESC
+			LIMIT 1
+		`, driverID, out.ActiveDeliveryID).Scan(&lat, &lng, &acc, &speed, &heading, &battery, &signal, &logTime)
+	} else {
+		err = tx.QueryRow(ctx, `
+			SELECT
+				extensions.ST_Y(tl.gps_position::extensions.geometry),
+				extensions.ST_X(tl.gps_position::extensions.geometry),
+				tl.accuracy_meters::double precision,
+				tl.speed_kmh::double precision,
+				tl.heading_deg::double precision,
+				tl.battery_percent,
+				tl.signal_label,
+				tl.log_time
+			FROM logistics.tracking_logs tl
+			JOIN logistics.deliveries d ON d.id = tl.delivery_id
+			WHERE d.driver_id = $1::uuid
+			  AND tl.gps_position IS NOT NULL
+			ORDER BY tl.log_time DESC
+			LIMIT 1
+		`, driverID).Scan(&lat, &lng, &acc, &speed, &heading, &battery, &signal, &logTime)
+	}
 	if err == nil {
 		if lat != nil && lng != nil {
 			out.CurrentPosition = &domain.GeoPoint{Lat: *lat, Lng: *lng}
@@ -653,6 +745,21 @@ func (r *DriverRepository) SetLocationSharing(ctx context.Context, driverID stri
 
 func (r *DriverRepository) SetAvailability(ctx context.Context, driverID string, available bool) (bool, error) {
 	err := r.withTx(ctx, driverID, func(tx pgx.Tx) error {
+		if !available {
+			var hasActiveDelivery bool
+			if err := tx.QueryRow(ctx, `
+				SELECT EXISTS(
+					SELECT 1 FROM logistics.deliveries
+					WHERE driver_id = $1::uuid
+					  AND delivery_status IN ('assigned', 'in_transit', 'arrived')
+				)
+			`, driverID).Scan(&hasActiveDelivery); err != nil {
+				return err
+			}
+			if hasActiveDelivery {
+				return domain.ErrActiveDeliveryBlocksOffDuty
+			}
+		}
 		_, err := tx.Exec(ctx, `
 			INSERT INTO identity.driver_profiles (user_id)
 			VALUES ($1::uuid)
@@ -775,8 +882,8 @@ func (r *DriverRepository) loadEarningsTx(ctx context.Context, tx pgx.Tx, driver
 			COALESCE(t.id::text, d.id::text),
 			d.id::text,
 			COALESCE(NULLIF(d.shipment_code, ''), '#SHP-' || UPPER(LEFT(d.id::text, 4))),
-			COALESCE(NULLIF(d.pickup_label, ''), 'Origin'),
-			COALESCE(NULLIF(d.drop_label, ''), 'Destination'),
+			COALESCE(NULLIF(d.pickup_label, ''), 'Pickup Point'),
+			COALESCE(NULLIF(d.drop_label, ''), 'Drop-off Point'),
 			COALESCE(d.handover_time, t.timestamp, d.assigned_date, d.requested_date),
 			COALESCE(NULLIF(d.produce_summary, ''), 'Agricultural Produce'),
 			COALESCE(d.cargo_qty, 0)::double precision,
@@ -823,7 +930,7 @@ func (r *DriverRepository) loadEarningsTx(ctx context.Context, tx pgx.Tx, driver
 		); err != nil {
 			return out, err
 		}
-		entry.RouteLabel = fmt.Sprintf("%s → %s", pickupLabel, dropLabel)
+		entry.RouteLabel = domain.FormatRouteLabel(pickupLabel, dropLabel)
 
 		// Derive authoritative ledger status from settlement/transaction/delivery state
 		switch {
@@ -923,7 +1030,7 @@ func (r *DriverRepository) loadProfileTx(ctx context.Context, tx pgx.Tx, driverI
 	}
 
 	docRows, err := tx.Query(ctx, `
-		SELECT id::text, document_type, storage_path, COALESCE(status, 'pending'), reviewed_at, COALESCE(review_note, '')
+		SELECT id::text, document_type, COALESCE(NULLIF(original_file_name, ''), storage_path), COALESCE(status, 'pending'), reviewed_at, COALESCE(review_note, '')
 		FROM identity.verification_documents
 		WHERE user_id = $1::uuid
 		ORDER BY reviewed_at DESC NULLS LAST, id
@@ -951,6 +1058,23 @@ func (r *DriverRepository) loadProfileTx(ctx context.Context, tx pgx.Tx, driverI
 func (r *DriverRepository) UpdateProfile(ctx context.Context, driverID string, input domain.ProfileUpdateInput) (domain.DriverProfile, error) {
 	var profile domain.DriverProfile
 	err := r.withTx(ctx, driverID, func(tx pgx.Tx) error {
+		var existingExpiry *string
+		var existingExpiryRaw *time.Time
+		if err := tx.QueryRow(ctx, `
+			SELECT licence_expiry
+			FROM identity.driver_profiles
+			WHERE user_id = $1::uuid
+		`, driverID).Scan(&existingExpiryRaw); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if existingExpiryRaw != nil {
+			formatted := existingExpiryRaw.Format("2006-01-02")
+			existingExpiry = &formatted
+		}
+		if err := domain.ValidateLicenceExpiryNotPast(input.LicenceExpiry, existingExpiry, time.Now()); err != nil {
+			return err
+		}
+
 		_, err := tx.Exec(ctx, `
 			UPDATE identity.profiles
 			SET display_name = $2,

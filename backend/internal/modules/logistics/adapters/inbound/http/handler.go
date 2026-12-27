@@ -1,6 +1,7 @@
 package logisticshttp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -356,7 +357,15 @@ func (h *Handler) sameOrigin(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (h *Handler) writeError(w http.ResponseWriter, err error) {
+	if errors.Is(err, context.Canceled) {
+		if h.logger != nil {
+			h.logger.Info("driver logistics request cancelled by client")
+		}
+		return
+	}
 	switch {
+	case errors.Is(err, domain.ErrLicenceExpiryInPast):
+		httpx.Error(w, http.StatusBadRequest, "License expiry date cannot be in the past.")
 	case errors.Is(err, domain.ErrInvalidInput):
 		httpx.Error(w, http.StatusBadRequest, "Please check your driver logistics details and try again.")
 	case errors.Is(err, domain.ErrForbidden):
@@ -367,6 +376,16 @@ func (h *Handler) writeError(w http.ResponseWriter, err error) {
 		httpx.Error(w, http.StatusConflict, "This transport offer is no longer available.")
 	case errors.Is(err, domain.ErrInvalidStatusTransition):
 		httpx.Error(w, http.StatusConflict, "This delivery cannot move to the requested status.")
+	case errors.Is(err, domain.ErrDriverNotVerified):
+		httpx.Error(w, http.StatusConflict, "Your commercial driver's license must be verified before accepting jobs.")
+	case errors.Is(err, domain.ErrDriverLicenceExpired):
+		httpx.Error(w, http.StatusConflict, "Your driver's license has expired. Renew and update it before accepting jobs.")
+	case errors.Is(err, domain.ErrDriverHasActiveDelivery):
+		httpx.Error(w, http.StatusConflict, "Complete your active delivery before accepting another job.")
+	case errors.Is(err, domain.ErrDriverUnavailableForJobs):
+		httpx.Error(w, http.StatusConflict, "Switch your status to Available before accepting new delivery jobs.")
+	case errors.Is(err, domain.ErrActiveDeliveryBlocksOffDuty):
+		httpx.Error(w, http.StatusConflict, "You cannot go Off Duty while an active delivery is in progress.")
 	case errors.Is(err, domain.ErrBackendUnavailable):
 		httpx.Error(w, http.StatusServiceUnavailable, "Driver logistics database migration 008 has not been applied yet.")
 	default:

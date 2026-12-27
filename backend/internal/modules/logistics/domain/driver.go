@@ -8,13 +8,146 @@ import (
 )
 
 var (
-	ErrInvalidInput            = errors.New("invalid driver logistics input")
-	ErrNotFound                = errors.New("logistics record not found")
-	ErrForbidden               = errors.New("driver operation is not permitted")
-	ErrOfferUnavailable        = errors.New("this transport offer is no longer available")
-	ErrInvalidStatusTransition = errors.New("this delivery status transition is not allowed")
-	ErrBackendUnavailable      = errors.New("logistics driver schema is not yet ready")
+	ErrInvalidInput                = errors.New("invalid driver logistics input")
+	ErrNotFound                    = errors.New("logistics record not found")
+	ErrForbidden                   = errors.New("driver operation is not permitted")
+	ErrOfferUnavailable            = errors.New("this transport offer is no longer available")
+	ErrInvalidStatusTransition     = errors.New("this delivery status transition is not allowed")
+	ErrBackendUnavailable          = errors.New("logistics driver schema is not yet ready")
+	ErrDriverUnavailableForJobs    = errors.New("switch your status to Available before accepting new delivery jobs")
+	ErrActiveDeliveryBlocksOffDuty = errors.New("cannot switch to Off Duty while an active delivery is in progress")
+	ErrLicenceExpiryInPast         = errors.New("license expiry date cannot be in the past")
+	ErrDriverNotVerified           = errors.New("your commercial driver's license must be verified before accepting jobs")
+	ErrDriverLicenceExpired        = errors.New("your driver's license has expired; renew and update it before accepting jobs")
+	ErrDriverHasActiveDelivery     = errors.New("complete your active delivery before accepting another job")
 )
+
+type DriverEligibility struct {
+	Eligible           bool     `json:"eligible"`
+	Blockers           []string `json:"blockers"`
+	PrimaryBlocker     string   `json:"primaryBlocker,omitempty"`
+	PrimaryMessage     string   `json:"primaryMessage,omitempty"`
+	ActiveDeliveryCode string   `json:"activeDeliveryCode,omitempty"`
+}
+
+func EvaluateDriverEligibility(profile DriverProfile, activeDeliveryCode string, now time.Time) DriverEligibility {
+	blockers := []string{}
+	firstMsg := ""
+	add := func(code, msg string) {
+		blockers = append(blockers, code)
+		if firstMsg == "" {
+			firstMsg = msg
+		}
+	}
+
+	if strings.TrimSpace(profile.VerificationStatus) != "verified" {
+		if strings.EqualFold(profile.VerificationStatus, "rejected") {
+			add("verification_rejected", "Your driver verification was rejected. Update your license details and resubmit.")
+		} else {
+			hasLicenceDetails := strings.TrimSpace(profile.LicenceNo) != "" &&
+				profile.LicenceExpiry != nil &&
+				strings.TrimSpace(*profile.LicenceExpiry) != ""
+			hasFront := false
+			hasBack := false
+			for _, d := range profile.Documents {
+				switch d.DocumentType {
+				case "licence_front":
+					hasFront = true
+				case "licence_back":
+					hasBack = true
+				}
+			}
+			missing := []string{}
+			if !hasLicenceDetails {
+				missing = append(missing, "license details")
+			}
+			if !hasFront {
+				missing = append(missing, "front photo")
+			}
+			if !hasBack {
+				missing = append(missing, "back photo")
+			}
+			if len(missing) > 0 {
+				add("profile_incomplete", "Missing: "+strings.Join(missing, ", ")+". Complete these items in Profile & License to get verified before accepting jobs.")
+			} else {
+				add("verification_pending", "Your driver license is pending AgriTech verification. You cannot accept jobs yet.")
+			}
+		}
+	}
+	if profile.LicenceExpiry != nil && strings.TrimSpace(*profile.LicenceExpiry) != "" {
+		if strings.TrimSpace(*profile.LicenceExpiry) < ColomboToday(now) {
+			add("licence_expired", "Your driver's license has expired. Update your expiry date to accept jobs.")
+		}
+	}
+	if profile.DriverAccessEnabled != nil && !*profile.DriverAccessEnabled {
+		add("driver_access_disabled", "Driver Access is turned off. Enable Driver Access in Settings before accepting jobs.")
+	}
+	if !profile.IsAvailable {
+		add("off_duty", "Switch your status to On Duty to receive and accept delivery offers.")
+	}
+	if strings.TrimSpace(activeDeliveryCode) != "" {
+		add("active_delivery", "Complete active delivery "+strings.TrimSpace(activeDeliveryCode)+" before accepting another job.")
+	}
+
+	elig := DriverEligibility{
+		Eligible:           len(blockers) == 0,
+		Blockers:           blockers,
+		PrimaryMessage:     firstMsg,
+		ActiveDeliveryCode: strings.TrimSpace(activeDeliveryCode),
+	}
+	if len(blockers) > 0 {
+		elig.PrimaryBlocker = blockers[0]
+	}
+	return elig
+}
+
+const (
+	DefaultPickupLabel  = "Pickup Point"
+	DefaultDropoffLabel = "Drop-off Point"
+)
+
+var colomboZone = time.FixedZone("Asia/Colombo", 5*3600+30*60)
+
+// ColomboToday returns today's calendar date (YYYY-MM-DD) in Asia/Colombo (UTC+05:30).
+func ColomboToday(now time.Time) string {
+	return now.In(colomboZone).Format("2006-01-02")
+}
+
+// ValidateLicenceExpiryNotPast rejects a newly entered or changed expiry date earlier than
+// today in Asia/Colombo. Blank dates and unchanged already-saved dates are permitted.
+func ValidateLicenceExpiryNotPast(expiry, existingExpiry *string, now time.Time) error {
+	if expiry == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*expiry)
+	if trimmed == "" {
+		return nil
+	}
+	if _, err := time.Parse("2006-01-02", trimmed); err != nil {
+		return ErrInvalidInput
+	}
+	if existingExpiry != nil && strings.TrimSpace(*existingExpiry) == trimmed {
+		return nil
+	}
+	if trimmed < ColomboToday(now) {
+		return ErrLicenceExpiryInPast
+	}
+	return nil
+}
+
+// NormalizeLocationLabel returns a trimmed label or the shared fallback when blank.
+func NormalizeLocationLabel(value, fallback string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return fallback
+	}
+	return trimmed
+}
+
+// FormatRouteLabel produces the canonical "Pickup → Drop-off" route label using shared fallbacks.
+func FormatRouteLabel(pickup, drop string) string {
+	return NormalizeLocationLabel(pickup, DefaultPickupLabel) + " → " + NormalizeLocationLabel(drop, DefaultDropoffLabel)
+}
 
 type GeoPoint struct {
 	Lat float64 `json:"lat"`
@@ -39,6 +172,7 @@ type DriverProfile struct {
 	VerificationStatus     string     `json:"verificationStatus"`
 	VerifiedAt             *time.Time `json:"verifiedAt,omitempty"`
 	IsAvailable            bool       `json:"isAvailable"`
+	DriverAccessEnabled    *bool      `json:"driverAccessEnabled,omitempty"`
 	LocationSharingEnabled bool       `json:"locationSharingEnabled"`
 	Documents              []Document `json:"documents"`
 }
@@ -121,10 +255,11 @@ type DeliveryJob struct {
 }
 
 type JobsOverview struct {
-	Available []DeliveryJob `json:"available"`
-	Active    []DeliveryJob `json:"active"`
-	Completed []DeliveryJob `json:"completed"`
-	Counts    JobCounts     `json:"counts"`
+	Available   []DeliveryJob     `json:"available"`
+	Active      []DeliveryJob     `json:"active"`
+	Completed   []DeliveryJob     `json:"completed"`
+	Counts      JobCounts         `json:"counts"`
+	Eligibility DriverEligibility `json:"eligibility"`
 }
 
 type JobCounts struct {
@@ -179,15 +314,16 @@ type EarningsOverview struct {
 }
 
 type DriverWorkspaceOverview struct {
-	Driver               DriverProfile   `json:"driver"`
-	ActiveRoute          *BatchRoute     `json:"activeRoute,omitempty"`
-	RouteCount           int             `json:"routeCount"`
-	AvailableOffersCount int             `json:"availableOffersCount"`
-	TodayEarnings        float64         `json:"todayEarnings"`
-	PendingEarnings      float64         `json:"pendingEarnings"`
-	Currency             string          `json:"currency"`
-	UnreadNotifications  int             `json:"unreadNotifications"`
-	RecentDeliveries     []EarningsEntry `json:"recentDeliveries"`
+	Driver               DriverProfile     `json:"driver"`
+	ActiveRoute          *BatchRoute       `json:"activeRoute,omitempty"`
+	RouteCount           int               `json:"routeCount"`
+	AvailableOffersCount int               `json:"availableOffersCount"`
+	TodayEarnings        float64           `json:"todayEarnings"`
+	PendingEarnings      float64           `json:"pendingEarnings"`
+	Currency             string            `json:"currency"`
+	UnreadNotifications  int               `json:"unreadNotifications"`
+	RecentDeliveries     []EarningsEntry   `json:"recentDeliveries"`
+	Eligibility          DriverEligibility `json:"eligibility"`
 }
 
 type UpdateStatusInput struct {

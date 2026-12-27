@@ -109,4 +109,28 @@ export const driverApi = {
       `/api/logistics/driver/notifications/${encodeURIComponent(id)}/read`,
       {},
     ),
+
+  uploadDocument: async (documentType: 'licence_front' | 'licence_back', file: File) => {
+    const form = new FormData();
+    form.set('documentType', documentType);
+    form.set('file', file);
+    const res = await fetch('/api/logistics/driver/documents', {
+      method: 'POST',
+      credentials: 'include',
+      body: form,
+    });
+    const body = (await res.json().catch(() => ({}))) as { error?: string; document?: unknown };
+    if (!res.ok) {
+      throw new Error(body.error || 'Document upload failed.');
+    }
+    return body;
+  },
+
+  getDocumentSignedUrl: (docId: string) =>
+    api.get<{ url: string; expiresIn: number }>(
+      `/api/logistics/driver/documents/${encodeURIComponent(docId)}/signed-url`,
+    ),
+
+  deleteDocument: (docId: string) =>
+    api.delete<{ ok: boolean }>(`/api/logistics/driver/documents/${encodeURIComponent(docId)}`),
 };

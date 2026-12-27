@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   Calendar,
@@ -48,6 +48,12 @@ export function OwnerRentals({ regionLabel, initialTab = 'all', onChanged }: Own
   const rentals = rentalsQuery.data ?? null;
   const loading = rentalsQuery.isPending;
   const [busyId, setBusyId] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
+  const [confirmAction, setConfirmAction] = useState<{
+    type: 'approve' | 'decline';
+    rental: VehicleRental;
+  } | null>(null);
+  const [declineReason, setDeclineReason] = useState('');
   const [returnTarget, setReturnTarget] = useState<VehicleRental | null>(null);
   const [odometerKm, setOdometerKm] = useState('');
   const [conditionNote, setConditionNote] = useState('');
@@ -61,43 +67,57 @@ export function OwnerRentals({ regionLabel, initialTab = 'all', onChanged }: Own
       : '');
 
   async function handleApprove(rental: VehicleRental) {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setBusyId(rental.id);
     setError('');
     setFeedback('');
     try {
       await approveMutation.mutateAsync(rental.id);
       setFeedback(`Approved rental ${rental.rentalCode}. Vehicle marked as active rental.`);
+      setConfirmAction(null);
       onChanged();
     } catch (problem) {
       setError(getErrorMessage(problem, 'Unable to approve rental request.'));
     } finally {
+      inFlightRef.current = false;
       setBusyId(null);
     }
   }
 
-  async function handleDecline(rental: VehicleRental) {
+  async function handleDecline(rental: VehicleRental, reason?: string) {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setBusyId(rental.id);
     setError('');
     setFeedback('');
     try {
-      await declineMutation.mutateAsync({ rentalId: rental.id });
+      await declineMutation.mutateAsync({
+        rentalId: rental.id,
+        reason: reason?.trim() || undefined,
+      });
       setFeedback(`Declined rental request ${rental.rentalCode}.`);
+      setConfirmAction(null);
+      setDeclineReason('');
       onChanged();
     } catch (problem) {
       setError(getErrorMessage(problem, 'Unable to decline rental request.'));
     } finally {
+      inFlightRef.current = false;
       setBusyId(null);
     }
   }
 
   async function handleCompleteReturn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!returnTarget) return;
+    if (!returnTarget || inFlightRef.current) return;
+    inFlightRef.current = true;
     setError('');
     setFeedback('');
 
     const parsed = completeReturnSchema.safeParse({ odometerKm, conditionNote });
     if (!parsed.success) {
+      inFlightRef.current = false;
       setError(parsed.error.issues[0]?.message ?? 'Please check your return inspection input.');
       return;
     }
@@ -106,6 +126,7 @@ export function OwnerRentals({ regionLabel, initialTab = 'all', onChanged }: Own
     if (odometerKm.trim() !== '') {
       const val = Number(odometerKm);
       if (!Number.isFinite(val) || val < 0) {
+        inFlightRef.current = false;
         setError('Odometer reading must be 0 or greater.');
         return;
       }
@@ -129,6 +150,8 @@ export function OwnerRentals({ regionLabel, initialTab = 'all', onChanged }: Own
       onChanged();
     } catch (problem) {
       setError(getErrorMessage(problem, 'Unable to complete vehicle return.'));
+    } finally {
+      inFlightRef.current = false;
     }
   }
 
@@ -310,7 +333,7 @@ export function OwnerRentals({ regionLabel, initialTab = 'all', onChanged }: Own
                         type="button"
                         className="drv-btn-primary"
                         disabled={isBusy}
-                        onClick={() => void handleApprove(rental)}
+                        onClick={() => setConfirmAction({ type: 'approve', rental })}
                       >
                         {isBusy ? 'Approving...' : 'Approve Rental'}
                       </button>
@@ -318,7 +341,10 @@ export function OwnerRentals({ regionLabel, initialTab = 'all', onChanged }: Own
                         type="button"
                         className="drv-btn-outline"
                         disabled={isBusy}
-                        onClick={() => void handleDecline(rental)}
+                        onClick={() => {
+                          setDeclineReason('');
+                          setConfirmAction({ type: 'decline', rental });
+                        }}
                       >
                         Decline
                       </button>
@@ -358,6 +384,12 @@ export function OwnerRentals({ regionLabel, initialTab = 'all', onChanged }: Own
                 </h2>
                 <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#5f6f62' }}>
                   {returnTarget.rentalCode} · {returnTarget.vehicleName} ({returnTarget.vehicleNo})
+                </p>
+                <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#144d2a', fontWeight: 600 }}>
+                  {formatDateTime(returnTarget.startAt)} → {formatDateTime(returnTarget.endAt)} (
+                  {rentalDayCount(returnTarget.startAt, returnTarget.endAt)}{' '}
+                  {rentalDayCount(returnTarget.startAt, returnTarget.endAt) === 1 ? 'Day' : 'Days'})
+                  · {formatCurrency(returnTarget.totalAmount, returnTarget.currency)}
                 </p>
               </div>
               <button
@@ -415,6 +447,91 @@ export function OwnerRentals({ regionLabel, initialTab = 'all', onChanged }: Own
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      ) : null}
+
+      {confirmAction ? (
+        <div
+          className="drv-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="owner-rental-confirm-title"
+        >
+          <div className="drv-modal" style={{ maxWidth: 460 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h2 id="owner-rental-confirm-title" className="drv-section-title">
+                {confirmAction.type === 'approve'
+                  ? 'Confirm Rental Approval'
+                  : 'Confirm Rental Decline'}
+              </h2>
+              <button
+                type="button"
+                className="drv-notif-btn"
+                aria-label="Close confirmation modal"
+                disabled={busyId !== null}
+                onClick={() => setConfirmAction(null)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <p style={{ margin: '10px 0 0', fontSize: 13.5, color: '#4c5e50' }}>
+              {confirmAction.rental.rentalCode} · {confirmAction.rental.vehicleName} (
+              {confirmAction.rental.vehicleNo})
+            </p>
+            <p style={{ margin: '6px 0 0', fontSize: 13, color: '#144d2a', fontWeight: 600 }}>
+              {formatDateTime(confirmAction.rental.startAt)} →{' '}
+              {formatDateTime(confirmAction.rental.endAt)} (
+              {rentalDayCount(confirmAction.rental.startAt, confirmAction.rental.endAt)}{' '}
+              {rentalDayCount(confirmAction.rental.startAt, confirmAction.rental.endAt) === 1
+                ? 'Day'
+                : 'Days'}
+              ) · {formatCurrency(confirmAction.rental.totalAmount, confirmAction.rental.currency)}
+            </p>
+            {confirmAction.type === 'decline' ? (
+              <div className="drv-field" style={{ marginTop: 14 }}>
+                <label htmlFor="decline-reason">Reason for declining (optional)</label>
+                <textarea
+                  id="decline-reason"
+                  className="drv-textarea"
+                  rows={2}
+                  maxLength={240}
+                  value={declineReason}
+                  onChange={(event) => setDeclineReason(event.target.value)}
+                  placeholder="Optional note for the requester..."
+                />
+              </div>
+            ) : null}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
+              <button
+                type="button"
+                className="drv-btn-outline"
+                disabled={busyId !== null}
+                onClick={() => setConfirmAction(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="drv-btn-primary"
+                disabled={busyId !== null}
+                onClick={() => {
+                  if (confirmAction.type === 'approve') {
+                    void handleApprove(confirmAction.rental);
+                  } else {
+                    void handleDecline(confirmAction.rental, declineReason);
+                  }
+                }}
+              >
+                {busyId !== null
+                  ? confirmAction.type === 'approve'
+                    ? 'Approving...'
+                    : 'Declining...'
+                  : confirmAction.type === 'approve'
+                    ? 'Confirm Approve'
+                    : 'Confirm Decline'}
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

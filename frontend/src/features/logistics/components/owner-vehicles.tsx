@@ -1,18 +1,26 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Plus, Truck, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { getErrorMessage } from '@/lib/format';
 import type { FleetVehicle, OwnerSection } from '@/types/vehicle-owner';
-import { formatCurrency, formatDateTime, formatQuantityKg } from '../constants';
-import { vehicleUpsertSchema } from '../schemas';
 import {
-  useCreateOwnerVehicle,
+  formatCurrency,
+  formatDateTime,
+  formatQuantityKg,
+  resolveVehicleStatus,
+} from '../constants';
+import { normalizeSriLankanPlate, vehicleUpsertSchema } from '../schemas';
+import {
   useOwnerVehicles,
   useSetOwnerVehicleAvailability,
+  useCreateOwnerVehicle,
   useUpdateOwnerVehicle,
 } from '../api/hooks';
+import { vehicleOwnerApi } from '../services/vehicle-owner-api';
+import { useModalHistory } from '../hooks/use-modal-history';
+import { DocumentUploadCard, type UploadedDocItem } from './document-upload-card';
 
 type OwnerVehiclesProps = {
   refreshKey: number;
@@ -53,26 +61,106 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<FleetVehicle | null>(null);
+  const [docsVehicle, setDocsVehicle] = useState<FleetVehicle | null>(null);
+  const [vehicleDocs, setVehicleDocs] = useState<UploadedDocItem[]>([]);
+  const [docsLoading, setDocsLoading] = useState(false);
+  const [docsError, setDocsError] = useState('');
+
+  async function openDocsPanel(vehicle: FleetVehicle) {
+    setDocsVehicle(vehicle);
+    setDocsLoading(true);
+    setDocsError('');
+    try {
+      const res = await vehicleOwnerApi.listVehicleDocuments(vehicle.id);
+      setVehicleDocs(res.documents ?? []);
+    } catch (problem) {
+      setDocsError(getErrorMessage(problem, 'Unable to load vehicle documents.'));
+      setVehicleDocs([]);
+    } finally {
+      setDocsLoading(false);
+    }
+  }
   const [form, setForm] = useState<VehicleFormState>(EMPTY_FORM);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [modalError, setModalError] = useState('');
   const saving = createVehicleMutation.isPending || updateVehicleMutation.isPending;
   const [actionError, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const modalRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const error =
     actionError ||
     (vehiclesQuery.error
       ? getErrorMessage(vehiclesQuery.error, 'Unable to load your vehicles.')
       : '');
 
+  const closeModal = useCallback(() => {
+    if (saving) return;
+    setModalOpen(false);
+    setModalError('');
+    setFieldErrors({});
+    window.requestAnimationFrame(() => {
+      previousFocusRef.current?.focus();
+    });
+  }, [saving]);
+
+  useModalHistory(modalOpen, saving, closeModal);
+  const closeDocsModal = useCallback(() => setDocsVehicle(null), []);
+  useModalHistory(Boolean(docsVehicle), false, closeDocsModal);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const modal = modalRef.current;
+    const focusables = modal?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), select:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    focusables?.[0]?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        if (!saving) {
+          event.preventDefault();
+          closeModal();
+        }
+        return;
+      }
+      if (event.key === 'Tab' && modal) {
+        const items = Array.from(
+          modal.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), select:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (items.length === 0) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [modalOpen, saving, closeModal]);
+
   function openAddModal() {
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setEditingVehicle(null);
     setForm(EMPTY_FORM);
     setFieldErrors({});
+    setModalError('');
     setError('');
     setModalOpen(true);
   }
 
   function openEditModal(vehicle: FleetVehicle) {
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setEditingVehicle(vehicle);
     setForm({
       vehicleName: vehicle.vehicleName,
@@ -84,6 +172,7 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
       availability: vehicle.availability,
     });
     setFieldErrors({});
+    setModalError('');
     setError('');
     setModalOpen(true);
   }
@@ -110,15 +199,22 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
     }
   }
 
+  const isUnchangedLegacyPlate = Boolean(
+    editingVehicle &&
+    form.vehicleNo.trim().toLowerCase() === editingVehicle.vehicleNo.trim().toLowerCase() &&
+    normalizeSriLankanPlate(form.vehicleNo) === null,
+  );
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving) return;
     setFieldErrors({});
-    setError('');
+    setModalError('');
     setFeedback('');
 
     const parsed = vehicleUpsertSchema.safeParse({
       vehicleName: form.vehicleName,
-      vehicleNo: form.vehicleNo,
+      vehicleNo: isUnchangedLegacyPlate ? 'WP LF-4821' : form.vehicleNo,
       vehicleType: form.vehicleType,
       capacityKg: form.capacityKg,
       operatingRegion: form.operatingRegion,
@@ -135,23 +231,36 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
       return;
     }
 
+    const payload = {
+      ...parsed.data,
+      vehicleNo:
+        isUnchangedLegacyPlate && editingVehicle ? editingVehicle.vehicleNo : parsed.data.vehicleNo,
+    };
+
     try {
       if (editingVehicle) {
         await updateVehicleMutation.mutateAsync({
           vehicleId: editingVehicle.id,
-          payload: parsed.data,
+          payload,
         });
-        setFeedback(`Updated ${parsed.data.vehicleName} (${parsed.data.vehicleNo.toUpperCase()}).`);
+        setFeedback(`Updated ${payload.vehicleName} (${payload.vehicleNo.toUpperCase()}).`);
       } else {
-        await createVehicleMutation.mutateAsync(parsed.data);
+        await createVehicleMutation.mutateAsync(payload);
         setFeedback(
-          `Added ${parsed.data.vehicleName} (${parsed.data.vehicleNo.toUpperCase()}) — pending document verification.`,
+          `Added ${payload.vehicleName} (${payload.vehicleNo.toUpperCase()}) — pending document verification.`,
         );
       }
-      setModalOpen(false);
+      closeModal();
       onChanged();
     } catch (problem) {
-      setError(getErrorMessage(problem, 'Unable to save vehicle details.'));
+      const msg = getErrorMessage(problem, 'Unable to save vehicle details.');
+      if (/registration number|plate|already registered|duplicate/i.test(msg)) {
+        setFieldErrors((prev) => ({ ...prev, vehicleNo: msg }));
+      } else if (/region/i.test(msg)) {
+        setFieldErrors((prev) => ({ ...prev, operatingRegion: msg }));
+      } else {
+        setModalError(msg);
+      }
     }
   }
 
@@ -202,6 +311,7 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
       ) : (
         <div className="drv-job-list">
           {vehicles.map((vehicle) => {
+            const st = resolveVehicleStatus(vehicle);
             const isRented = vehicle.rentalState === 'rented_out';
             const isPendingDocs = vehicle.rentalState === 'docs_pending';
             const isAvailable = vehicle.rentalState === 'available';
@@ -220,10 +330,20 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                    {isRented ? <span className="drv-pill amber">Rented Out</span> : null}
-                    {isPendingDocs ? (
-                      <span className="drv-pill amber">Docs Pending Review</span>
-                    ) : null}
+                    <span
+                      className={clsx(
+                        'drv-pill',
+                        st.variant === 'success'
+                          ? 'green'
+                          : st.variant === 'danger'
+                            ? 'danger'
+                            : st.variant === 'warning'
+                              ? 'amber'
+                              : 'neutral',
+                      )}
+                    >
+                      {st.label}
+                    </span>
                     {!isPendingDocs ? (
                       <span style={{ fontSize: 17, fontWeight: 700, color: '#144d2a' }}>
                         {formatCurrency(vehicle.dailyRate, vehicle.currency)}{' '}
@@ -255,10 +375,11 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
                         View Rental Details
                       </button>
                     </>
-                  ) : isPendingDocs ? (
+                  ) : isPendingDocs || st.label === 'Documents needed' ? (
                     <>
                       <span style={{ fontSize: 13, color: '#5f6f62' }}>
-                        Target Rate: {formatCurrency(vehicle.dailyRate, vehicle.currency)} / day
+                        {st.nextAction} · Target Rate:{' '}
+                        {formatCurrency(vehicle.dailyRate, vehicle.currency)} / day
                       </span>
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button
@@ -271,7 +392,7 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
                         <button
                           type="button"
                           className="drv-btn-outline"
-                          onClick={() => onNavigate('profile')}
+                          onClick={() => void openDocsPanel(vehicle)}
                         >
                           Complete Documents
                         </button>
@@ -325,6 +446,91 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
         </div>
       )}
 
+      {docsVehicle ? (
+        <div
+          className="drv-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="owner-vehicle-docs-title"
+        >
+          <div className="drv-modal" style={{ maxWidth: 640 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h2 id="owner-vehicle-docs-title" className="drv-section-title">
+                  Documents — {docsVehicle.vehicleName} ({docsVehicle.vehicleNo})
+                </h2>
+                <p style={{ margin: '2px 0 0', fontSize: 12, color: '#5f6f62' }}>
+                  Upload registration book, insurance, and revenue license (JPG, PNG, or PDF, max 5
+                  MB).
+                </p>
+              </div>
+              <button
+                type="button"
+                className="drv-notif-btn"
+                aria-label="Close documents modal"
+                onClick={() => setDocsVehicle(null)}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            {docsError ? (
+              <div className="drv-alert error" role="alert" style={{ marginTop: 12 }}>
+                {docsError}
+              </div>
+            ) : null}
+            {docsLoading ? (
+              <p className="drv-empty" role="status">
+                Loading documents...
+              </p>
+            ) : (
+              <div style={{ display: 'grid', gap: 12, marginTop: 14 }}>
+                {(
+                  [
+                    { type: 'registration_book' as const, label: 'Registration Book (CR)' },
+                    { type: 'insurance' as const, label: 'Insurance Certificate' },
+                    { type: 'revenue_license' as const, label: 'Revenue License' },
+                  ] as const
+                ).map((slot) => {
+                  const existing = vehicleDocs.find((d) => d.documentType === slot.type) ?? null;
+                  return (
+                    <DocumentUploadCard
+                      key={slot.type}
+                      documentType={slot.type}
+                      label={slot.label}
+                      requireExpiry
+                      expiryRequired={slot.type !== 'registration_book'}
+                      existing={existing}
+                      onUpload={async (file, expiryDate) => {
+                        await vehicleOwnerApi.uploadVehicleDocument(
+                          docsVehicle.id,
+                          slot.type,
+                          file,
+                          expiryDate,
+                        );
+                        await openDocsPanel(docsVehicle);
+                        onChanged();
+                      }}
+                      onView={async (docId) => {
+                        const res = await vehicleOwnerApi.getVehicleDocumentSignedUrl(
+                          docsVehicle.id,
+                          docId,
+                        );
+                        return res.url;
+                      }}
+                      onDelete={async (docId) => {
+                        await vehicleOwnerApi.deleteVehicleDocument(docsVehicle.id, docId);
+                        await openDocsPanel(docsVehicle);
+                        onChanged();
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
+
       {modalOpen ? (
         <div
           className="drv-modal-backdrop"
@@ -332,7 +538,7 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
           aria-modal="true"
           aria-labelledby="owner-vehicle-modal-title"
         >
-          <div className="drv-modal">
+          <div ref={modalRef} className="drv-modal">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2 id="owner-vehicle-modal-title" className="drv-section-title">
                 {editingVehicle ? 'Manage Vehicle' : 'Add Vehicle'}
@@ -341,7 +547,8 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
                 type="button"
                 className="drv-notif-btn"
                 aria-label="Close modal"
-                onClick={() => setModalOpen(false)}
+                disabled={saving}
+                onClick={closeModal}
               >
                 <X size={16} aria-hidden="true" />
               </button>
@@ -352,37 +559,64 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
               style={{ marginTop: 14, display: 'grid', gap: 12 }}
               noValidate
             >
+              {modalError ? (
+                <div className="drv-alert error" role="alert" style={{ marginBottom: 0 }}>
+                  {modalError}
+                </div>
+              ) : null}
+
               <div className="drv-form-grid" style={{ marginTop: 0 }}>
                 <div className="drv-field full">
-                  <label htmlFor="veh-name">Vehicle Make &amp; Model</label>
+                  <label htmlFor="veh-name">Vehicle Make &amp; Model *</label>
                   <input
                     id="veh-name"
                     className="drv-input"
                     value={form.vehicleName}
+                    aria-invalid={Boolean(fieldErrors.vehicleName) || undefined}
                     onChange={(event) => setForm({ ...form, vehicleName: event.target.value })}
                     placeholder="e.g. Mitsubishi Canter"
                   />
                   {fieldErrors.vehicleName ? (
-                    <span className="drv-field-error">{fieldErrors.vehicleName}</span>
+                    <span className="drv-field-error" role="alert">
+                      {fieldErrors.vehicleName}
+                    </span>
                   ) : null}
                 </div>
 
                 <div className="drv-field">
-                  <label htmlFor="veh-no">Registration Plate</label>
+                  <label htmlFor="veh-no">Registration Plate *</label>
                   <input
                     id="veh-no"
                     className="drv-input"
                     value={form.vehicleNo}
-                    onChange={(event) => setForm({ ...form, vehicleNo: event.target.value })}
+                    aria-invalid={Boolean(fieldErrors.vehicleNo) || undefined}
+                    aria-describedby={fieldErrors.vehicleNo ? 'veh-no-error' : undefined}
+                    onChange={(event) => {
+                      setForm({ ...form, vehicleNo: event.target.value });
+                      if (fieldErrors.vehicleNo) {
+                        setFieldErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.vehicleNo;
+                          return next;
+                        });
+                      }
+                    }}
                     placeholder="e.g. WP LF-4821"
                   />
                   {fieldErrors.vehicleNo ? (
-                    <span className="drv-field-error">{fieldErrors.vehicleNo}</span>
+                    <span id="veh-no-error" className="drv-field-error" role="alert">
+                      {fieldErrors.vehicleNo}
+                    </span>
+                  ) : isUnchangedLegacyPlate ? (
+                    <span style={{ fontSize: 12, color: '#9c5b10', fontWeight: 500 }}>
+                      Please check this plate — it does not match standard Sri Lankan formats. You
+                      can still save other edits.
+                    </span>
                   ) : null}
                 </div>
 
                 <div className="drv-field">
-                  <label htmlFor="veh-type">Vehicle Type</label>
+                  <label htmlFor="veh-type">Vehicle Type *</label>
                   <select
                     id="veh-type"
                     className="drv-select"
@@ -398,18 +632,21 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
                 </div>
 
                 <div className="drv-field">
-                  <label htmlFor="veh-cap">Capacity (kg)</label>
+                  <label htmlFor="veh-cap">Capacity (kg) *</label>
                   <input
                     id="veh-cap"
                     type="number"
                     min="1"
                     className="drv-input"
                     value={form.capacityKg}
+                    aria-invalid={Boolean(fieldErrors.capacityKg) || undefined}
                     onChange={(event) => setForm({ ...form, capacityKg: event.target.value })}
                     placeholder="e.g. 1500"
                   />
                   {fieldErrors.capacityKg ? (
-                    <span className="drv-field-error">{fieldErrors.capacityKg}</span>
+                    <span className="drv-field-error" role="alert">
+                      {fieldErrors.capacityKg}
+                    </span>
                   ) : null}
                 </div>
 
@@ -421,23 +658,32 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
                     min="0"
                     className="drv-input"
                     value={form.dailyRate}
+                    aria-invalid={Boolean(fieldErrors.dailyRate) || undefined}
                     onChange={(event) => setForm({ ...form, dailyRate: event.target.value })}
                     placeholder="e.g. 6500"
                   />
                   {fieldErrors.dailyRate ? (
-                    <span className="drv-field-error">{fieldErrors.dailyRate}</span>
+                    <span className="drv-field-error" role="alert">
+                      {fieldErrors.dailyRate}
+                    </span>
                   ) : null}
                 </div>
 
                 <div className="drv-field full">
-                  <label htmlFor="veh-region">Operating Region</label>
+                  <label htmlFor="veh-region">Operating Region *</label>
                   <input
                     id="veh-region"
                     className="drv-input"
                     value={form.operatingRegion}
+                    aria-invalid={Boolean(fieldErrors.operatingRegion) || undefined}
                     onChange={(event) => setForm({ ...form, operatingRegion: event.target.value })}
                     placeholder="e.g. Western & Central Provinces"
                   />
+                  {fieldErrors.operatingRegion ? (
+                    <span className="drv-field-error" role="alert">
+                      {fieldErrors.operatingRegion}
+                    </span>
+                  ) : null}
                 </div>
               </div>
 
@@ -445,7 +691,7 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
                 <button
                   type="button"
                   className="drv-btn-outline"
-                  onClick={() => setModalOpen(false)}
+                  onClick={closeModal}
                   disabled={saving}
                 >
                   Cancel
