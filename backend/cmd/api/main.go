@@ -48,7 +48,7 @@ func main() {
 		logger.Error("identity module configuration failed", "error", err)
 		os.Exit(1)
 	}
-		sharedDependencies := moduledeps.Dependencies{
+	sharedDependencies := moduledeps.Dependencies{
 		Database:                 db,
 		Identity:                 identityModule.HTTP,
 		Logger:                   logger,
@@ -58,7 +58,7 @@ func main() {
 		SupabaseSecretKey:        cfg.SupabaseSecretKey,
 		LogisticsDocumentsBucket: cfg.LogisticsDocumentsBucket,
 	}
-  
+
 	croplandModule := cropland.NewModule(sharedDependencies)
 	marketModule := market.NewModule(sharedDependencies)
 	paymentModule := payment.NewModule(sharedDependencies)

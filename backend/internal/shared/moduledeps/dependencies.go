@@ -15,7 +15,7 @@ type Dependencies struct {
 	AppOrigin                string
 	Actors                   sharedports.ActorDirectory
 	Auditor                  sharedports.AuditRecorder
-	MarketPrices             sharedports.MarketPricesSummaryReader
+	MarketPrices             sharedports.MarketPriceSummaryReader
 	PaymentLedger            sharedports.PaymentLedgerSummaryReader
 	Cropland                 sharedports.CroplandVerificationReader
 	SupabaseURL              string
