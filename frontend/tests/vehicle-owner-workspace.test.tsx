@@ -235,6 +235,7 @@ describe('VehicleOwnerWorkspace', () => {
     expect(await screen.findByRole('heading', { name: 'Rentals' })).toBeInTheDocument();
     expect(await screen.findByText(/Incoming Rental Request · RNT-308/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Approve Rental' }));
+    await user.click(await screen.findByRole('button', { name: 'Confirm Approve' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/logistics/vehicle-owner/rentals/rnt-pending-1/approve',
