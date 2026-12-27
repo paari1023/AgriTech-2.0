@@ -1,9 +1,13 @@
 'use client';
 
 import clsx from 'clsx';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
-import { ClipboardCheck, MailPlus, RefreshCw, Users } from 'lucide-react';
+import { ClipboardCheck, MailPlus, Users } from 'lucide-react';
+import { Button, RefreshButton } from '@/components/ui';
+import { EnsureQueryProvider } from '@/lib/query-client';
+import { superAdminKeys } from '../api/queries';
 import { AccessRequestsView } from './access-requests-view';
 import { AdministratorsView } from './administrators-view';
 import { InvitationsView } from './invitations-view';
@@ -16,13 +20,31 @@ function parseTab(value: string | null): AdminTab {
 }
 
 export function AdministratorsHubView() {
+  return (
+    <EnsureQueryProvider>
+      <AdministratorsHubContent />
+    </EnsureQueryProvider>
+  );
+}
+
+function AdministratorsHubContent() {
+  const queryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeTab = parseTab(searchParams.get('tab'));
   const [inviteFormOpen, setInviteFormOpen] = useState(
     activeTab === 'invitations' && searchParams.get('new') === '1',
   );
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  async function handleRefresh() {
+    setIsRefreshing(true);
+    try {
+      await queryClient.invalidateQueries({ queryKey: superAdminKeys.all });
+    } finally {
+      setIsRefreshing(false);
+    }
+  }
 
   function selectTab(nextTab: AdminTab, openInvite = false) {
     setInviteFormOpen(openInvite);
@@ -50,17 +72,11 @@ export function AdministratorsHubView() {
           </p>
         </div>
         <div className="sa-actions-row">
-          <button
-            type="button"
-            className="sa-btn"
-            onClick={() => setRefreshKey((prev) => prev + 1)}
-          >
-            <RefreshCw size={14} />
-            Refresh
-          </button>
-          <button
-            type="button"
-            className="sa-btn sa-btn-primary"
+          <RefreshButton isRefreshing={isRefreshing} onClick={() => void handleRefresh()} />
+          <Button
+            variant="primary"
+            size="sm"
+            leftIcon={<MailPlus size={14} aria-hidden="true" />}
             onClick={() => {
               if (activeTab === 'invitations' && inviteFormOpen) {
                 setInviteFormOpen(false);
@@ -69,11 +85,10 @@ export function AdministratorsHubView() {
               }
             }}
           >
-            <MailPlus size={14} />
             {activeTab === 'invitations' && inviteFormOpen
               ? 'Close Invite Form'
               : 'Invite Administrator'}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -110,18 +125,15 @@ export function AdministratorsHubView() {
         </button>
       </div>
 
-      {activeTab === 'directory' ? <AdministratorsView key={`dir-${refreshKey}`} embedded /> : null}
+      {activeTab === 'directory' ? <AdministratorsView embedded /> : null}
       {activeTab === 'invitations' ? (
         <InvitationsView
-          key={`inv-${refreshKey}`}
           embedded
           inviteFormOpen={inviteFormOpen}
           onInviteFormOpenChange={setInviteFormOpen}
         />
       ) : null}
-      {activeTab === 'access-requests' ? (
-        <AccessRequestsView key={`req-${refreshKey}`} embedded />
-      ) : null}
+      {activeTab === 'access-requests' ? <AccessRequestsView embedded /> : null}
     </div>
   );
 }

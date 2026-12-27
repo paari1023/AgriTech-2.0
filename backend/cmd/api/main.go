@@ -48,23 +48,34 @@ func main() {
 		logger.Error("identity module configuration failed", "error", err)
 		os.Exit(1)
 	}
-	sharedDependencies := moduledeps.Dependencies{
+		sharedDependencies := moduledeps.Dependencies{
 		Database:                 db,
 		Identity:                 identityModule.HTTP,
 		Logger:                   logger,
 		AppOrigin:                cfg.AppOrigin,
+		Actors:                   identityModule.Actors,
 		SupabaseURL:              cfg.SupabaseURL,
 		SupabaseSecretKey:        cfg.SupabaseSecretKey,
 		LogisticsDocumentsBucket: cfg.LogisticsDocumentsBucket,
 	}
+  
+	croplandModule := cropland.NewModule(sharedDependencies)
+	marketModule := market.NewModule(sharedDependencies)
+	paymentModule := payment.NewModule(sharedDependencies)
+	sharedDependencies.Cropland = croplandModule
+	sharedDependencies.MarketPrices = marketModule
+	sharedDependencies.PaymentLedger = paymentModule
+	governanceModule := governance.NewModule(sharedDependencies)
+	marketModule.SetAuditRecorder(governanceModule)
+
 	httpServer := server.New(cfg, db, identityModule.HTTP, logger,
 		identityModule,
-		cropland.NewModule(sharedDependencies),
-		market.NewModule(sharedDependencies),
+		croplandModule,
+		marketModule,
 		logistics.NewModule(sharedDependencies),
 		inventory.NewModule(sharedDependencies),
-		governance.NewModule(sharedDependencies),
-		payment.NewModule(sharedDependencies),
+		governanceModule,
+		paymentModule,
 	)
 	serverErrors := make(chan error, 1)
 	go func() {

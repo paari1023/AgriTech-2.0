@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { FileSpreadsheet, MapPin, Search } from 'lucide-react';
 import { DataTable, type DataTableColumnDef } from '@/components/data-table/data-table';
-import { Alert, Badge } from '@/components/ui';
+import { Alert, Badge, Dropdown } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
 import type { StockMovement } from '@/types/warehouse';
 import { formatDayMonth, formatKg } from '../constants';
@@ -111,17 +111,16 @@ export function WarehouseInventoryReportsView({ regionLabel }: WarehouseInventor
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>
-            <select
-              className="drv-select"
-              style={{ width: 'auto', minWidth: 132 }}
+            <Dropdown
               aria-label="Filter movement type"
               value={movementType}
-              onChange={(event) => setMovementType(event.target.value)}
-            >
-              <option value="all">Filter: All</option>
-              <option value="in">Stock-in</option>
-              <option value="out">Stock-out</option>
-            </select>
+              onChange={setMovementType}
+              options={[
+                { value: 'all', label: 'Filter: All' },
+                { value: 'in', label: 'Stock-in' },
+                { value: 'out', label: 'Stock-out' },
+              ]}
+            />
           </div>
         </div>
 

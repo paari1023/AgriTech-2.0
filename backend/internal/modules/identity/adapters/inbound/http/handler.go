@@ -20,11 +20,12 @@ import (
 var ErrUnauthenticated = errors.New("authentication required")
 
 type Handler struct {
-	service    *application.Service
-	superAdmin *application.SuperAdminService
-	config     config.Config
-	logger     *slog.Logger
-	limiter    *limiter
+	service         *application.Service
+	superAdmin      *application.SuperAdminService
+	departmentAdmin *application.DepartmentAdminService
+	config          config.Config
+	logger          *slog.Logger
+	limiter         *limiter
 }
 
 func NewHandler(service *application.Service, cfg config.Config, logger *slog.Logger) *Handler {
@@ -42,6 +43,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/recover/complete", h.recoverComplete)
 	mux.HandleFunc("GET /api/auth/me", h.me)
 	h.registerSuperAdminRoutes(mux)
+	h.registerDepartmentAdminRoutes(mux)
 }
 
 func (h *Handler) configEndpoint(w http.ResponseWriter, _ *http.Request) {

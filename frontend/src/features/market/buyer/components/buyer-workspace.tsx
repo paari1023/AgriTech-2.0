@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Dropdown, RefreshButton } from '@/components/ui';
 import { api, isAbortError } from '@/lib/api';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { errorMessage } from '@/features/dashboard/lib/format';
@@ -457,6 +458,7 @@ function BuyerWorkspaceContent({
             <p className={styles.muted}>Track sent offers and convert accepted bids into orders.</p>
           </div>
         </div>
+        <RefreshButton isRefreshing={pageQuery.isFetching} onClick={reload} />
       </div>
       {loading ? (
         <p role="status" className={styles.muted}>
@@ -663,6 +665,7 @@ function BuyerWorkspaceContent({
         </div>
         <div className={styles.rowActions}>
           <span className={styles.countPill}>{activeOrders.length} active</span>
+          <RefreshButton isRefreshing={pageQuery.isFetching} onClick={reload} />
         </div>
       </div>
       {loading ? (
@@ -824,15 +827,21 @@ function BuyerWorkspaceContent({
                 ))}
             </select>
           </label>
-          <label className={styles.field}>
+          <div className={styles.field}>
             <span>Issue type</span>
-            <select value={disputeType} onChange={(event) => setDisputeType(event.target.value)}>
-              <option value="quality">Product quality</option>
-              <option value="quantity">Quantity received</option>
-              <option value="delivery">Delivery</option>
-              <option value="other">Other</option>
-            </select>
-          </label>
+            <Dropdown
+              fullWidth
+              aria-label="Issue type"
+              value={disputeType}
+              onChange={setDisputeType}
+              options={[
+                { value: 'quality', label: 'Product quality' },
+                { value: 'quantity', label: 'Quantity received' },
+                { value: 'delivery', label: 'Delivery' },
+                { value: 'other', label: 'Other' },
+              ]}
+            />
+          </div>
           <label className={styles.field}>
             <span>Details</span>
             <textarea
@@ -869,16 +878,22 @@ function BuyerWorkspaceContent({
                 ))}
             </select>
           </label>
-          <label className={styles.field}>
+          <div className={styles.field}>
             <span>Rating</span>
-            <select value={reviewRating} onChange={(event) => setReviewRating(event.target.value)}>
-              <option value="5">5 — Excellent</option>
-              <option value="4">4 — Good</option>
-              <option value="3">3 — Fair</option>
-              <option value="2">2 — Poor</option>
-              <option value="1">1 — Bad</option>
-            </select>
-          </label>
+            <Dropdown
+              fullWidth
+              aria-label="Rating"
+              value={reviewRating}
+              onChange={setReviewRating}
+              options={[
+                { value: '5', label: '5 — Excellent' },
+                { value: '4', label: '4 — Good' },
+                { value: '3', label: '3 — Fair' },
+                { value: '2', label: '2 — Poor' },
+                { value: '1', label: '1 — Bad' },
+              ]}
+            />
+          </div>
           <label className={styles.field}>
             <span>Comment (optional)</span>
             <textarea
@@ -998,8 +1013,8 @@ function BuyerWorkspaceContent({
             <span>Quantity (kg)</span>
             <input
               type="number"
-              min="0.001"
-              step="0.001"
+              min="0.1"
+              step="0.1"
               required
               value={storageQuantity}
               onChange={(event) => setStorageQuantity(event.target.value)}

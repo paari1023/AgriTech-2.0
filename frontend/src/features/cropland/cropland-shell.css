@@ -906,4 +906,23 @@
   .cl-kpi-grid {
     grid-template-columns: 1fr;
   }
+
+  .cl-page-head,
+  .cl-section-head,
+  .cl-toolbar,
+  .cl-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .cl-form-grid,
+  .cl-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .cl-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
 }

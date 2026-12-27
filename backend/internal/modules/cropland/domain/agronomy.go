@@ -425,9 +425,19 @@ func RefreshCropAlert(crop Crop, latest *CropObservation, now time.Time) Crop {
 		if latest != nil && latest.IssueType != "none" {
 			crop.AlertMessage = fmt.Sprintf("Health alert (%s · %s): %s",
 				strings.ReplaceAll(latest.IssueType, "_", " "), latest.Severity, latest.RecommendedAction)
-		} else {
+		} else if strings.TrimSpace(crop.AlertMessage) == "" {
 			crop.AlertMessage = fmt.Sprintf("Active %s condition requires treatment and scouting.", crop.HealthStatus)
 		}
+		return crop
+	}
+
+	if crop.HealthStatus == "watch" && latest != nil && latest.IssueType != "none" {
+		crop.AlertLevel = "disease_alert"
+		crop.AlertMessage = fmt.Sprintf("Health watch (%s · %s): %s",
+			strings.ReplaceAll(latest.IssueType, "_", " "), latest.Severity, latest.RecommendedAction)
+		return crop
+	}
+	if crop.HealthStatus == "watch" && crop.AlertLevel == "disease_alert" && strings.TrimSpace(crop.AlertMessage) != "" {
 		return crop
 	}
 

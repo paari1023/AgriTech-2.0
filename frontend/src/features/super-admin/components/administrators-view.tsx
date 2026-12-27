@@ -453,12 +453,11 @@ function AdministratorsContent({ embedded }: { embedded: boolean }) {
               <div className="sa-form-grid">
                 <div className="sa-field">
                   <label htmlFor="edit-sector">Sector</label>
-                  <select
+                  <Dropdown
                     id="edit-sector"
-                    className="sa-select"
+                    fullWidth
                     value={editSectorId}
-                    onChange={(e) => {
-                      const nextSectorId = e.target.value;
+                    onChange={(nextSectorId) => {
                       setEditSectorId(nextSectorId);
                       setEditUnitId('');
                       const nextSec = sectors.find((s) => s.id === nextSectorId);
@@ -466,66 +465,61 @@ function AdministratorsContent({ embedded }: { embedded: boolean }) {
                         setEditRoleCode(nextSec.roleCodes[0] ?? '');
                       }
                     }}
-                  >
-                    {sectors
+                    options={sectors
                       .filter((s) => s.status === 'active')
-                      .map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                  </select>
+                      .map((s) => ({ value: s.id, label: s.name }))}
+                  />
                 </div>
 
                 <div className="sa-field">
                   <label htmlFor="edit-role">Role</label>
-                  <select
+                  <Dropdown
                     id="edit-role"
-                    className="sa-select"
+                    fullWidth
                     value={editRoleCode}
-                    onChange={(e) => setEditRoleCode(e.target.value)}
-                  >
-                    {(editSector?.roleCodes ?? []).map((code) => (
-                      <option key={code} value={code}>
-                        {ADMIN_ROLE_LABELS[code] ?? code}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setEditRoleCode}
+                    options={(editSector?.roleCodes ?? []).map((code) => ({
+                      value: code,
+                      label: ADMIN_ROLE_LABELS[code] ?? code,
+                    }))}
+                  />
                 </div>
 
                 <div className="sa-field">
                   <label htmlFor="edit-scope">Scope</label>
-                  <select
+                  <Dropdown
                     id="edit-scope"
-                    className="sa-select"
+                    fullWidth
                     value={editScope}
-                    onChange={(e) => {
-                      const next = e.target.value as 'sector' | 'unit';
+                    onChange={(val) => {
+                      const next = val as 'sector' | 'unit';
                       setEditScope(next);
                       if (next === 'sector') setEditUnitId('');
                     }}
-                  >
-                    <option value="sector">Sector-level</option>
-                    <option value="unit">Unit-level</option>
-                  </select>
+                    options={[
+                      { value: 'sector', label: 'Sector-level' },
+                      { value: 'unit', label: 'Unit-level' },
+                    ]}
+                  />
                 </div>
 
                 <div className="sa-field">
                   <label htmlFor="edit-unit">Unit</label>
-                  <select
+                  <Dropdown
                     id="edit-unit"
-                    className="sa-select"
+                    fullWidth
                     disabled={editScope !== 'unit'}
                     value={editUnitId}
-                    onChange={(e) => setEditUnitId(e.target.value)}
-                  >
-                    <option value="">Select unit…</option>
-                    {editSectorUnits.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.unitType} — {u.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setEditUnitId}
+                    placeholder="Select unit…"
+                    options={[
+                      { value: '', label: 'Select unit…' },
+                      ...editSectorUnits.map((u) => ({
+                        value: u.id,
+                        label: `${u.unitType} — ${u.name}`,
+                      })),
+                    ]}
+                  />
                 </div>
 
                 <div className="sa-field sa-field-full">
