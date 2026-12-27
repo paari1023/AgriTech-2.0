@@ -261,7 +261,8 @@ describe('Firebase Email Link Invitations', () => {
 
     await user.click(await screen.findByRole('button', { name: /Invite Administrator/i }));
     await user.type(screen.getByLabelText(/Administrator work email/i), 'admin@bank.example');
-    await user.selectOptions(screen.getByLabelText(/^Sector$/i), 'sec-bank');
+    await user.click(screen.getByLabelText(/^Sector$/i));
+    await user.click(screen.getByRole('button', { name: 'Banking' }));
     await user.click(screen.getByRole('button', { name: /Review Invitation/i }));
     await user.click(screen.getByRole('button', { name: /Confirm & Send Invitation/i }));
 
@@ -669,7 +670,8 @@ describe('Firebase Email Link Invitations', () => {
     const initialCalls = superAdminApiMocks.listInvitations.mock.calls.length;
 
     await user.type(screen.getByLabelText(/Administrator work email/i), 'timeout@bank.example');
-    await user.selectOptions(screen.getByLabelText(/^Sector$/i), 'sec-bank');
+    await user.click(screen.getByLabelText(/^Sector$/i));
+    await user.click(screen.getByRole('button', { name: 'Banking' }));
     await user.click(screen.getByRole('button', { name: /Review Invitation/i }));
     await user.click(screen.getByRole('button', { name: /Confirm & Send Invitation/i }));
 

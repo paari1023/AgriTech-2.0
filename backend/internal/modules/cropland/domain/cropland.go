@@ -107,6 +107,8 @@ type CropProfile struct {
 type LandPlot struct {
 	ID                    string     `json:"id"`
 	OwnerID               string     `json:"ownerId"`
+	OwnerName             string     `json:"ownerName,omitempty"`
+	OwnerPhone            string     `json:"ownerPhone,omitempty"`
 	RegionID              string     `json:"regionId"`
 	RegionName            string     `json:"regionName,omitempty"`
 	Title                 string     `json:"title"`
@@ -144,8 +146,12 @@ type LandAgreement struct {
 	PlotTitle             string     `json:"plotTitle,omitempty"`
 	ParcelReference       string     `json:"parcelReference,omitempty"`
 	PlotOwnerID           string     `json:"plotOwnerId,omitempty"`
+	PlotOwnerName         string     `json:"plotOwnerName,omitempty"`
+	PlotOwnerPhone        string     `json:"plotOwnerPhone,omitempty"`
 	ExtentUnit            string     `json:"extentUnit,omitempty"`
 	FarmerID              string     `json:"farmerId"`
+	FarmerName            string     `json:"farmerName,omitempty"`
+	FarmerPhone           string     `json:"farmerPhone,omitempty"`
 	AgreementType         string     `json:"agreementType"`
 	RequestedExtent       float64    `json:"requestedExtent"`
 	LeaseMonths           int        `json:"leaseMonths"`
@@ -212,6 +218,7 @@ type Crop struct {
 	PlanTitle           string    `json:"planTitle,omitempty"`
 	LandID              string    `json:"landId,omitempty"`
 	PlotTitle           string    `json:"plotTitle,omitempty"`
+	ExtentUnit          string    `json:"extentUnit,omitempty"`
 	FarmerID            string    `json:"farmerId,omitempty"`
 	CropProfileID       string    `json:"cropProfileId,omitempty"`
 	CropName            string    `json:"cropName"`

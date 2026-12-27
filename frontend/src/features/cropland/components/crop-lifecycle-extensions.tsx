@@ -126,9 +126,10 @@ function CropLifecycleExtensionsContent({
   const [inputError, setInputError] = useState('');
   const inputBusy = recordInputMutation.isPending;
 
-  // Passport preview state
+  // Passport preview state (scoped to the active crop so switching crops clears stale passports)
   const [passport, setPassport] = useState<HarvestPassport | null>(null);
   const [passportLoadingId, setPassportLoadingId] = useState<string | null>(null);
+  const activePassport = passport && passport.crop.cropId === crop.id ? passport : null;
 
   async function handleCreateTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -762,7 +763,7 @@ function CropLifecycleExtensionsContent({
             </div>
           )}
 
-          {passport ? (
+          {activePassport ? (
             <article
               aria-label="Harvest Batch Passport"
               className="grid gap-3 rounded-2xl border-2 border-[#1f4d2b]/25 bg-[#fbf6e9]/70 p-4 text-xs"
@@ -770,21 +771,21 @@ function CropLifecycleExtensionsContent({
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1f4d2b]/10 pb-2.5">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-widest text-[#6b4423]">
-                    AgriTech Harvest Batch Passport v{passport.passportVersion}
+                    AgriTech Harvest Batch Passport v{activePassport.passportVersion}
                   </span>
                   <h4 className="text-base font-bold text-[#1f4d2b]">
-                    Batch {passport.harvest.batchReference} · {passport.crop.cropName} (
-                    {passport.crop.variety})
+                    Batch {activePassport.harvest.batchReference} · {activePassport.crop.cropName} (
+                    {activePassport.crop.variety})
                   </h4>
                 </div>
                 <span
                   className={`rounded-full px-3 py-1 font-semibold ${
-                    passport.healthHistory.readyForDownstream
+                    activePassport.healthHistory.readyForDownstream
                       ? 'bg-[#1f4d2b] text-[#fbf6e9]'
                       : 'bg-[#fceae3] text-[#8d3e24]'
                   }`}
                 >
-                  {passport.healthHistory.readyForDownstream
+                  {activePassport.healthHistory.readyForDownstream
                     ? 'Cleared for Market & Logistics'
                     : 'Hold · Compliance Review'}
                 </span>
@@ -794,13 +795,14 @@ function CropLifecycleExtensionsContent({
                 <div className="rounded-xl bg-white p-3">
                   <strong className="text-[#1f4d2b]">Origin &amp; Land Verification</strong>
                   <p className="mt-1 text-[#6b4423]">
-                    {passport.plot.title} ({passport.plot.parcelReference}) · Deed{' '}
-                    {passport.plot.deedReference}
+                    {activePassport.plot.title} ({activePassport.plot.parcelReference}) · Deed{' '}
+                    {activePassport.plot.deedReference}
                   </p>
                   <p className="text-[#6b4423]">
-                    Status: <strong>{formatStatusBadge(passport.plot.verificationStatus)}</strong>
-                    {passport.plot.latestSoilReading
-                      ? ` · Soil pH ${passport.plot.latestSoilReading.phLevel} (${passport.plot.latestSoilReading.moisturePct}% moisture)`
+                    Status:{' '}
+                    <strong>{formatStatusBadge(activePassport.plot.verificationStatus)}</strong>
+                    {activePassport.plot.latestSoilReading
+                      ? ` · Soil pH ${activePassport.plot.latestSoilReading.phLevel} (${activePassport.plot.latestSoilReading.moisturePct}% moisture)`
                       : ''}
                   </p>
                 </div>
@@ -808,23 +810,24 @@ function CropLifecycleExtensionsContent({
                 <div className="rounded-xl bg-white p-3">
                   <strong className="text-[#1f4d2b]">Plan &amp; Yield Grade</strong>
                   <p className="mt-1 text-[#6b4423]">
-                    {passport.cultivationPlan.title} ({passport.cultivationPlan.season} · Score{' '}
-                    {passport.cultivationPlan.aiRecommendationScore}/100)
+                    {activePassport.cultivationPlan.title} ({activePassport.cultivationPlan.season}{' '}
+                    · Score {activePassport.cultivationPlan.aiRecommendationScore}/100)
                   </p>
                   <p className="text-[#6b4423]">
-                    Actual <strong>{passport.harvest.actualQtyKg.toLocaleString()} kg</strong> ·
-                    Grade <strong>{passport.harvest.qualityGrade}</strong> on{' '}
-                    {passport.harvest.harvestDate}
+                    Actual <strong>{activePassport.harvest.actualQtyKg.toLocaleString()} kg</strong>{' '}
+                    · Grade <strong>{activePassport.harvest.qualityGrade}</strong> on{' '}
+                    {activePassport.harvest.harvestDate}
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-white p-3">
                   <strong className="text-[#1f4d2b]">Input &amp; PHI Compliance</strong>
                   <p className="mt-1 text-[#6b4423]">
-                    {passport.inputCompliance.totalApplications} input(s),{' '}
-                    {passport.inputCompliance.pesticideApplications} pesticide application(s) ·{' '}
+                    {activePassport.inputCompliance.totalApplications} input(s),{' '}
+                    {activePassport.inputCompliance.pesticideApplications} pesticide application(s)
+                    ·{' '}
                     <strong>
-                      {passport.inputCompliance.phiCompliantAtHarvest
+                      {activePassport.inputCompliance.phiCompliantAtHarvest
                         ? 'PHI Elapsed & Compliant'
                         : 'PHI Violation'}
                     </strong>
@@ -834,9 +837,9 @@ function CropLifecycleExtensionsContent({
                 <div className="rounded-xl bg-white p-3">
                   <strong className="text-[#1f4d2b]">Field Health &amp; Scouting</strong>
                   <p className="mt-1 text-[#6b4423]">
-                    {passport.healthHistory.observationCount} inspection(s) · Max severity:{' '}
-                    <strong>{formatStatusBadge(passport.healthHistory.maxSeverity)}</strong> · Final
-                    vigor {passport.healthHistory.latestCanopyVigorPct}%
+                    {activePassport.healthHistory.observationCount} inspection(s) · Max severity:{' '}
+                    <strong>{formatStatusBadge(activePassport.healthHistory.maxSeverity)}</strong> ·
+                    Final vigor {activePassport.healthHistory.latestCanopyVigorPct}%
                   </p>
                 </div>
               </div>

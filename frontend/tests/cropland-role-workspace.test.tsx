@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CroplandRoleWorkspace } from '@/features/cropland/components/cropland-role-workspace';
@@ -362,7 +362,7 @@ describe('CroplandRoleWorkspace (Farmer & Landowner)', () => {
   it('renders Landowner Overview, My Land Plots, Leases & Agreements approval, and Transactions ledger', async () => {
     const snapshot = buildSnapshot();
     const fetchMock = mockCroplandFetch(snapshot);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
 
     render(
       <CroplandRoleWorkspace
@@ -403,4 +403,513 @@ describe('CroplandRoleWorkspace (Farmer & Landowner)', () => {
     expect(screen.getByText('Lease Earnings & Payout Ledger')).toBeInTheDocument();
     expect(screen.getByText('Pending Lease Offers (Not Yet Earned)')).toBeInTheDocument();
   });
+
+  it('supports Landowner plot registration with coordinates/description, lease term editing, partial-lease toggle, unlist confirmation, and lease rejection without UUID leaks', async () => {
+    const snapshot = buildSnapshot();
+    const basePlot = snapshot.plots[0]!;
+    const pendingAgr = snapshot.agreements[0]!;
+    const activeAgr = snapshot.agreements[1]!;
+    snapshot.plots[0] = {
+      ...basePlot,
+      extent: 4.0,
+      extentUnit: 'hectares',
+    };
+    snapshot.agreements[0] = {
+      ...pendingAgr,
+      farmerName: 'Sunil Bandara',
+      farmerPhone: '+94 71 222 3344',
+      extentUnit: 'hectares',
+      requestedExtent: 1.5,
+    };
+    snapshot.agreements[1] = {
+      ...activeAgr,
+      farmerName: 'Kamal Silva',
+      farmerPhone: '+94 77 555 6677',
+      extentUnit: 'hectares',
+      requestedExtent: 1.5,
+    };
+
+    const fetchMock = mockCroplandFetch(snapshot);
+    const user = userEvent.setup({ delay: null });
+
+    render(
+      <CroplandRoleWorkspace
+        user={dualRoleUser}
+        roles={['farmer', 'landowner']}
+        activeRole="landowner"
+        onSwitchRole={vi.fn()}
+        onLogout={vi.fn()}
+      />,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'My Land Plots' }));
+    expect(await screen.findByRole('heading', { name: 'My Land Plots' })).toBeInTheDocument();
+
+    // Displays Hectares instead of hardcoded Acres and shows partial-lease availability badge
+    expect(screen.getByText('4 Hectares')).toBeInTheDocument();
+    expect(screen.getByText(/Partially Leased \(1\.5\/4 Hectares\)/)).toBeInTheDocument();
+
+    // Register a new land plot with latitude, longitude, and description
+    await user.click(screen.getByRole('button', { name: 'Register Land Plot' }));
+    await user.type(screen.getByLabelText('Plot Title'), 'Mihintale Block E');
+    await user.type(screen.getByLabelText('Parcel Reference'), 'ANP-2026-505');
+    await user.type(screen.getByLabelText('Title Deed Reference'), 'LR-NC-50505');
+    await user.type(screen.getByLabelText('Location Address'), 'Mihintale');
+    await user.type(screen.getByLabelText(/Latitude/i), '8.3504');
+    await user.type(screen.getByLabelText(/Longitude/i), '80.5037');
+    await user.type(
+      screen.getByLabelText(/Plot Description/i),
+      'Canal-fed fertile terrace near main bund.',
+    );
+    const registerSection = screen.getByRole('region', { name: 'Register Land Plot' });
+    await user.click(within(registerSection).getByRole('button', { name: 'Register Land Plot' }));
+
+    await waitFor(() => {
+      const plotPost = fetchMock.mock.calls.find(
+        ([url, init]) => url === '/api/cropland/plots' && init?.method === 'POST',
+      );
+      expect(plotPost).toBeDefined();
+      const body = JSON.parse(String(plotPost?.[1]?.body));
+      expect(body.latitude).toBeCloseTo(8.3504);
+      expect(body.longitude).toBeCloseTo(80.5037);
+      expect(body.description).toBe('Canal-fed fertile terrace near main bund.');
+    });
+
+    // Edit lease terms on verified plot
+    await user.click(screen.getByRole('button', { name: 'Edit Lease Terms' }));
+    const rateInput = screen.getByLabelText(/Lease Rate \(LKR \/ season\)/i);
+    const minInput = screen.getByLabelText(/Minimum Lease Months/i);
+    const maxInput = screen.getByLabelText(/Maximum Lease Months/i);
+    await user.clear(rateInput);
+    await user.type(rateInput, '72000');
+    await user.clear(minInput);
+    await user.type(minInput, '6');
+    await user.clear(maxInput);
+    await user.type(maxInput, '24');
+    await user.click(screen.getByRole('button', { name: 'Save Lease Terms' }));
+
+    await waitFor(() => {
+      const availCall = fetchMock.mock.calls.find(
+        ([url, init]) =>
+          url === `/api/cropland/plots/${PLOT_VERIFIED_ID}/availability` && init?.method === 'POST',
+      );
+      expect(availCall).toBeDefined();
+      const body = JSON.parse(String(availCall?.[1]?.body));
+      expect(body.leaseRateLkr).toBe(72000);
+      expect(body.minLeaseMonths).toBe(6);
+      expect(body.maxLeaseMonths).toBe(24);
+    });
+
+    // Unlisting a plot opens confirmation dialog before calling API
+    const beforeUnlistCalls = fetchMock.mock.calls.filter(
+      ([url]) => url === `/api/cropland/plots/${PLOT_VERIFIED_ID}/availability`,
+    ).length;
+    await user.click(
+      screen.getByRole('switch', { name: /List Kalawewa Left Bank Block B for lease/i }),
+    );
+    expect(await screen.findByText('Unlist Plot from Lease Marketplace?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Unlist Plot' }));
+
+    await waitFor(() => {
+      const availCalls = fetchMock.mock.calls.filter(
+        ([url]) => url === `/api/cropland/plots/${PLOT_VERIFIED_ID}/availability`,
+      );
+      expect(availCalls.length).toBe(beforeUnlistCalls + 1);
+      const lastBody = JSON.parse(String(availCalls[availCalls.length - 1]?.[1]?.body));
+      expect(lastBody.available).toBe(false);
+    });
+
+    // Leases & Agreements: real farmer name/phone displayed (never UUID), reject lease works
+    await user.click(screen.getByRole('button', { name: 'Leases & Agreements' }));
+    expect(await screen.findByText(/Sunil Bandara · \+94 71 222 3344/)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(FARMER_TENANT_ID.slice(0, 8)))).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Decline' }));
+    await user.type(
+      screen.getByLabelText(/Reason for declining/i),
+      'Plot reserved for Maha seasonal maintenance.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Confirm Decline' }));
+
+    await waitFor(() => {
+      const rejectCall = fetchMock.mock.calls.find(
+        ([url, init]) =>
+          url === `/api/cropland/agreements/${LEASE_PENDING_ID}/decision` &&
+          init?.method === 'POST',
+      );
+      expect(rejectCall).toBeDefined();
+      const body = JSON.parse(String(rejectCall?.[1]?.body));
+      expect(body.decision).toBe('reject');
+    });
+  }, 15000);
+
+  it('prevents AI diagnostic stage regression on maturation crops, confirms final harvest, supports farmer revision notes, and validates lease duration/withdraw dialog', async () => {
+    const snapshot = buildSnapshot();
+    const OTHER_OWNER_ID = '10000000-0000-4000-8000-000000000799';
+    const MARKET_PLOT_ID = '20000000-0000-4000-8000-000000000799';
+    const FARMER_PENDING_LEASE_ID = '30000000-0000-4000-8000-000000000799';
+    const SECOND_CROP_ID = '50000000-0000-4000-8000-000000000702';
+
+    const basePlot = snapshot.plots[0]!;
+    const baseAgr = snapshot.agreements[0]!;
+    const basePlan = snapshot.plans[0]!;
+    const baseCrop = snapshot.crops[0]!;
+
+    snapshot.marketPlots = [
+      {
+        ...basePlot,
+        id: MARKET_PLOT_ID,
+        ownerId: OTHER_OWNER_ID,
+        ownerName: 'Ranjith Wijesinghe',
+        ownerPhone: '+94 77 900 1122',
+        title: 'Polonnaruwa Canal Plot',
+        extentUnit: 'perches',
+        extent: 80,
+        minLeaseMonths: 6,
+        maxLeaseMonths: 12,
+      },
+    ];
+    snapshot.agreements = [
+      {
+        ...baseAgr,
+        id: FARMER_PENDING_LEASE_ID,
+        landId: MARKET_PLOT_ID,
+        plotTitle: 'Polonnaruwa Canal Plot',
+        plotOwnerId: OTHER_OWNER_ID,
+        plotOwnerName: 'Ranjith Wijesinghe',
+        plotOwnerPhone: '+94 77 900 1122',
+        farmerId: USER_ID,
+        extentUnit: 'perches',
+        requestedExtent: 40,
+        status: 'pending',
+      },
+    ];
+    snapshot.plans[0] = {
+      ...basePlan,
+      approvalStatus: 'revision_requested',
+      officerNotes: 'Adjust fertilizer split timing.',
+    };
+    snapshot.crops = [
+      {
+        ...baseCrop,
+        growthStage: 'maturation',
+        extentUnit: 'hectares',
+      },
+      {
+        ...baseCrop,
+        id: SECOND_CROP_ID,
+        cropName: 'Maize',
+        variety: 'Pacific 999',
+        growthStage: 'flowering',
+        extentUnit: 'acres',
+      },
+    ];
+
+    let savedObservations: unknown[] = [];
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/cropland/workspace') {
+        return new Response(JSON.stringify(snapshot), { status: 200 });
+      }
+      if (url.includes('/recommendations')) {
+        return new Response(JSON.stringify({ recommendations: [] }), { status: 200 });
+      }
+      if (url.endsWith('/observations') && init?.method === 'POST') {
+        const createdObs = {
+          id: 'obs-mat-1',
+          cropId: CROP_ID,
+          recordedBy: USER_ID,
+          observedDate: '2026-12-20T00:00:00Z',
+          stageObserved: 'maturation',
+          imagePath: '',
+          leafDiscoloration: 'brown_spots',
+          lesionCoveragePct: 25,
+          canopyVigorPct: 72,
+          issueType: 'fungal_blight',
+          severity: 'high',
+          aiDetectionScore: 0.91,
+          recommendedAction: 'Apply recommended fungicide.',
+          notes: '',
+        };
+        savedObservations = [createdObs];
+        return new Response(
+          JSON.stringify({
+            observation: createdObs,
+            crop: snapshot.crops[0],
+          }),
+          { status: 201 },
+        );
+      }
+      if (url.endsWith('/observations')) {
+        return new Response(JSON.stringify({ observations: savedObservations }), { status: 200 });
+      }
+      if (url.endsWith('/harvests') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            harvest: {
+              id: 'harv-101',
+              cropId: CROP_ID,
+              recordedBy: USER_ID,
+              batchReference: 'HRV-2027-099',
+              predictedQtyKg: 4200,
+              actualQtyKg: 4500,
+              lossQtyKg: 50,
+              harvestDate: '2027-02-23',
+              qualityGrade: 'A',
+              surplusQtyKg: 250,
+              harvestStatus: 'completed',
+              unit: 'kg',
+              notes: 'Dry sunny morning harvest.',
+              createdAt: '2027-02-23T00:00:00Z',
+            },
+            crop: { ...snapshot.crops[0], growthStage: 'harvested' },
+          }),
+          { status: 201 },
+        );
+      }
+      if (url.endsWith('/harvests')) {
+        return new Response(
+          JSON.stringify({
+            harvests: [
+              {
+                id: 'harv-existing-1',
+                cropId: CROP_ID,
+                recordedBy: USER_ID,
+                batchReference: 'HRV-EXISTING-1',
+                predictedQtyKg: 4200,
+                actualQtyKg: 4300,
+                lossQtyKg: 20,
+                harvestDate: '2027-02-20',
+                qualityGrade: 'A',
+                surplusQtyKg: 80,
+                harvestStatus: 'partial',
+                unit: 'kg',
+                notes: '',
+                createdAt: '2027-02-20T00:00:00Z',
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/passport')) {
+        return new Response(
+          JSON.stringify({
+            passport: {
+              passportVersion: '1.0',
+              generatedAt: '2027-02-20T10:00:00Z',
+              harvest: {
+                id: 'harv-existing-1',
+                cropId: CROP_ID,
+                recordedBy: USER_ID,
+                batchReference: 'HRV-EXISTING-1',
+                predictedQtyKg: 4200,
+                actualQtyKg: 4300,
+                lossQtyKg: 20,
+                harvestDate: '2027-02-20',
+                qualityGrade: 'A',
+                surplusQtyKg: 80,
+                harvestStatus: 'partial',
+                unit: 'kg',
+                notes: '',
+                createdAt: '2027-02-20T00:00:00Z',
+              },
+              crop: {
+                cropId: CROP_ID,
+                cropName: 'Paddy',
+                variety: 'BG-352',
+                plantedDate: '2026-11-05',
+                expectedHarvestDate: '2027-02-23',
+                growthStage: 'maturation',
+                healthStatus: 'watch',
+              },
+              cultivationPlan: {
+                planId: PLAN_ID,
+                title: 'PLAN-104',
+                season: 'Maha',
+                approvalStatus: 'approved',
+                aiSuggestedCrop: 'Paddy',
+                aiRecommendationScore: 95,
+                revisionNumber: 1,
+              },
+              plot: {
+                plotId: PLOT_VERIFIED_ID,
+                title: 'Kalawewa Left Bank Block B',
+                parcelReference: 'PLT-204',
+                deedReference: 'LR-NC-88412',
+                extentUnit: 'hectares',
+                ownershipStatus: 'verified',
+                suitabilityStatus: 'approved',
+                verificationStatus: 'verified',
+              },
+              inputCompliance: {
+                totalApplications: 0,
+                pesticideApplications: 0,
+                phiCompliantAtHarvest: true,
+                applications: [],
+              },
+              healthHistory: {
+                observationCount: 1,
+                maxSeverity: 'low',
+                latestCanopyVigorPct: 90,
+                readyForDownstream: true,
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/tasks'))
+        return new Response(JSON.stringify({ tasks: [] }), { status: 200 });
+      if (url.endsWith('/soil-readings'))
+        return new Response(JSON.stringify({ readings: [] }), { status: 200 });
+      if (url.endsWith('/inputs'))
+        return new Response(
+          JSON.stringify({ inputs: [], phiStatus: { clear: true, remainingDays: 0 } }),
+          { status: 200 },
+        );
+      if (url.endsWith('/timeline')) {
+        return new Response(
+          JSON.stringify({
+            timeline: {
+              crop: snapshot.crops[0],
+              phiStatus: { clear: true, remainingDays: 0 },
+              milestones: [
+                { stage: 'seedling', label: 'Seedling', status: 'completed', summary: 'Done' },
+                { stage: 'vegetative', label: 'Vegetative', status: 'completed', summary: 'Done' },
+                { stage: 'flowering', label: 'Flowering', status: 'completed', summary: 'Done' },
+                { stage: 'maturity', label: 'Maturity', status: 'current', summary: 'Now' },
+              ],
+              trends: [],
+              observations: [],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    });
+
+    const user = userEvent.setup({ delay: null });
+    render(
+      <CroplandRoleWorkspace
+        user={dualRoleUser}
+        roles={['farmer', 'landowner']}
+        activeRole="farmer"
+        onSwitchRole={vi.fn()}
+        onLogout={vi.fn()}
+      />,
+    );
+
+    // 1. Cultivation Plan revision with farmer notes
+    await user.click(await screen.findByRole('button', { name: 'Cultivation Plans' }));
+    await user.click(screen.getByRole('button', { name: 'Revise & Resubmit' }));
+    await user.type(
+      screen.getByLabelText(/Farmer Notes & Revision Response/i),
+      'Updated top-dressing schedule per officer guidance.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Submit for Officer Review' }));
+
+    await waitFor(() => {
+      const planPatch = fetchMock.mock.calls.find(
+        ([url, init]) => url === `/api/cropland/plans/${PLAN_ID}` && init?.method === 'PATCH',
+      );
+      expect(planPatch).toBeDefined();
+      const body = JSON.parse(String(planPatch?.[1]?.body));
+      expect(body.farmerNotes).toBe('Updated top-dressing schedule per officer guidance.');
+    });
+
+    // 2. Leasing: landowner contact, proposal notes, profit-share validation, Withdraw confirmation
+    await user.click(screen.getByRole('button', { name: 'Leasing & Land' }));
+    expect(
+      (await screen.findAllByText(/Ranjith Wijesinghe · \+94 77 900 1122/)).length,
+    ).toBeGreaterThan(0);
+    await user.selectOptions(screen.getByLabelText(/Agreement Type/i), 'profit_share');
+    await user.type(
+      screen.getByLabelText(/Proposal Notes/i),
+      'Experienced paddy farmer with own machinery.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Submit Lease Request' }));
+
+    await waitFor(() => {
+      const agrPost = fetchMock.mock.calls.find(
+        ([url, init]) => url === '/api/cropland/agreements' && init?.method === 'POST',
+      );
+      expect(agrPost).toBeDefined();
+      const body = JSON.parse(String(agrPost?.[1]?.body));
+      expect(body.agreementType).toBe('profit_share');
+      expect(body.profitSharePercentage).toBeGreaterThan(0);
+      expect(body.description).toBe('Experienced paddy farmer with own machinery.');
+    });
+
+    // Withdraw confirmation dialog
+    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
+    expect(await screen.findByText('Withdraw Lease Request?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Withdraw Lease' }));
+
+    await waitFor(() => {
+      const withdrawCall = fetchMock.mock.calls.find(
+        ([url, init]) =>
+          typeof url === 'string' &&
+          url.includes(`/api/cropland/agreements/${FARMER_PENDING_LEASE_ID}`) &&
+          (init?.method === 'POST' || init?.method === 'DELETE'),
+      );
+      expect(withdrawCall).toBeDefined();
+    });
+
+    // 3. Crop Growth & Harvests: AI diagnostic scan does not regress maturation stage
+    await user.click(screen.getByRole('button', { name: 'Crop Growth & Harvests' }));
+    await user.click(await screen.findByRole('button', { name: 'Run Diagnostic Scan' }));
+
+    await waitFor(() => {
+      const obsPost = fetchMock.mock.calls.find(
+        ([url, init]) =>
+          url === `/api/cropland/crops/${CROP_ID}/observations` && init?.method === 'POST',
+      );
+      expect(obsPost).toBeDefined();
+      const body = JSON.parse(String(obsPost?.[1]?.body));
+      expect(body.stageObserved).toBe('maturation');
+    });
+    expect(await screen.findByText('Fungal Blight · High')).toBeInTheDocument();
+
+    // Harvest Batch Passport clears when switching crops
+    await user.click(screen.getByRole('tab', { name: /Batch Passport/i }));
+    await user.click(
+      await screen.findByRole('button', { name: /Inspect Passport · HRV-EXISTING-1/i }),
+    );
+    expect(
+      await screen.findByRole('article', { name: 'Harvest Batch Passport' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: /Maize \(Pacific 999\)/i }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('article', { name: 'Harvest Batch Passport' }),
+      ).not.toBeInTheDocument();
+    });
+
+    // Switch back to Paddy and record Final Harvest with confirmation dialog
+    await user.click(screen.getByRole('tab', { name: /Paddy \(BG-352\)/i }));
+    await user.click(screen.getByRole('button', { name: 'Log Harvest Output' }));
+    await user.type(screen.getByPlaceholderText('HRV-2027-001'), 'HRV-2027-099');
+    await user.clear(screen.getByLabelText(/Actual Harvest/i));
+    await user.type(screen.getByLabelText(/Actual Harvest/i), '4500');
+    await user.type(screen.getByLabelText(/Marketable Surplus/i), '250');
+    await user.type(screen.getByLabelText(/Harvest Notes/i), 'Dry sunny morning harvest.');
+    await user.click(screen.getByRole('button', { name: 'Record Harvest Batch' }));
+
+    // Confirmation dialog must appear before POST
+    expect(await screen.findByText('Confirm Final Harvest?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirm Final Harvest' }));
+
+    await waitFor(() => {
+      const harvestPost = fetchMock.mock.calls.find(
+        ([url, init]) =>
+          url === `/api/cropland/crops/${CROP_ID}/harvests` && init?.method === 'POST',
+      );
+      expect(harvestPost).toBeDefined();
+      const body = JSON.parse(String(harvestPost?.[1]?.body));
+      expect(body.notes).toBe('Dry sunny morning harvest.');
+      expect(body.surplusQtyKg).toBe(250);
+      expect(body.unit).toBe('kg');
+    });
+  }, 15000);
 });

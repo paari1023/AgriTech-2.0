@@ -3,6 +3,7 @@
 import clsx from 'clsx';
 import { useMemo, useState } from 'react';
 import { CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
+import { Dropdown } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { useAccessRequests, useReviewAccessRequest, useUnits } from '../api/hooks';
@@ -295,37 +296,39 @@ function AccessRequestsContent({ embedded }: { embedded: boolean }) {
               <div className="sa-form-grid">
                 <div className="sa-field">
                   <label htmlFor="req-scope">Access scope</label>
-                  <select
+                  <Dropdown
                     id="req-scope"
-                    className="sa-select"
+                    fullWidth
                     value={approveScope}
-                    onChange={(e) => {
-                      const next = e.target.value as 'sector' | 'unit';
+                    onChange={(val) => {
+                      const next = val as 'sector' | 'unit';
                       setApproveScope(next);
                       if (next === 'sector') setApproveUnitId('');
                     }}
-                  >
-                    <option value="sector">Sector-level</option>
-                    <option value="unit">Unit-level</option>
-                  </select>
+                    options={[
+                      { value: 'sector', label: 'Sector-level' },
+                      { value: 'unit', label: 'Unit-level' },
+                    ]}
+                  />
                 </div>
 
                 <div className="sa-field">
                   <label htmlFor="req-unit">Assigned unit</label>
-                  <select
+                  <Dropdown
                     id="req-unit"
-                    className="sa-select"
+                    fullWidth
                     disabled={approveScope !== 'unit'}
                     value={approveUnitId}
-                    onChange={(e) => setApproveUnitId(e.target.value)}
-                  >
-                    <option value="">Select active unit…</option>
-                    {sectorUnitsForApproval.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.unitType} — {u.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setApproveUnitId}
+                    placeholder="Select active unit…"
+                    options={[
+                      { value: '', label: 'Select active unit…' },
+                      ...sectorUnitsForApproval.map((u) => ({
+                        value: u.id,
+                        label: `${u.unitType} — ${u.name}`,
+                      })),
+                    ]}
+                  />
                 </div>
 
                 <div className="sa-field sa-field-full">

@@ -58,11 +58,16 @@
 
 .driver-app button:focus-visible,
 .driver-app a:focus-visible,
-.driver-app input:focus-visible,
-.driver-app select:focus-visible,
-.driver-app textarea:focus-visible {
+.driver-app select:focus-visible {
   outline: 2px solid #4e8a2e;
   outline-offset: 2px;
+}
+
+.driver-app input:focus,
+.driver-app input:focus-visible,
+.driver-app textarea:focus,
+.driver-app textarea:focus-visible {
+  outline: none;
 }
 
 /* ---------- Sidebar ---------- */
