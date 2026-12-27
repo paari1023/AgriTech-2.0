@@ -1,6 +1,14 @@
 'use client';
 
-import { ArrowRight, CheckCircle2, Clock, MapPin, RefreshCw, ShieldCheck, Truck } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  RefreshCw,
+  ShieldCheck,
+  Truck,
+} from 'lucide-react';
 import { clsx } from 'clsx';
 import { Badge, Button } from '@/components/ui';
 import type { DriverSection, DriverWorkspaceOverview } from '@/types/driver';
@@ -116,18 +124,19 @@ export function DriverOverview({
         <div
           className="drv-alert info"
           role="status"
-          style={{ marginBottom: 16, background: '#fef4e2', borderColor: '#e6cfa3', color: '#6b4210' }}
+          style={{
+            marginBottom: 16,
+            background: '#fef4e2',
+            borderColor: '#e6cfa3',
+            color: '#6b4210',
+          }}
         >
           <span>
             <strong>Job eligibility:</strong>{' '}
             {overview.eligibility.primaryMessage ||
               'Complete your license verification and go On Duty to accept new jobs.'}
           </span>
-          <button
-            type="button"
-            className="drv-btn-link"
-            onClick={() => onNavigate('profile')}
-          >
+          <button type="button" className="drv-btn-link" onClick={() => onNavigate('profile')}>
             Review Profile &amp; License
           </button>
         </div>
@@ -257,9 +266,7 @@ export function DriverOverview({
           <div className="drv-kpi-label">Available Offers</div>
           <div className="drv-kpi-row">
             <span className="drv-kpi-value">
-              {loading && !overview
-                ? '—'
-                : `${overview?.availableOffersCount ?? 0} New Offers`}
+              {loading && !overview ? '—' : `${overview?.availableOffersCount ?? 0} New Offers`}
             </span>
           </div>
           <div className="drv-kpi-sub">

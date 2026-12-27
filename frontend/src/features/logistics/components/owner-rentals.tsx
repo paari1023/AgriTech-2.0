@@ -388,8 +388,8 @@ export function OwnerRentals({ regionLabel, initialTab = 'all', onChanged }: Own
                 <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#144d2a', fontWeight: 600 }}>
                   {formatDateTime(returnTarget.startAt)} → {formatDateTime(returnTarget.endAt)} (
                   {rentalDayCount(returnTarget.startAt, returnTarget.endAt)}{' '}
-                  {rentalDayCount(returnTarget.startAt, returnTarget.endAt) === 1 ? 'Day' : 'Days'}) ·{' '}
-                  {formatCurrency(returnTarget.totalAmount, returnTarget.currency)}
+                  {rentalDayCount(returnTarget.startAt, returnTarget.endAt) === 1 ? 'Day' : 'Days'})
+                  · {formatCurrency(returnTarget.totalAmount, returnTarget.currency)}
                 </p>
               </div>
               <button

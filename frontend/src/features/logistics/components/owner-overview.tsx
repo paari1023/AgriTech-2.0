@@ -5,7 +5,12 @@ import { ArrowRight, CheckCircle2, Clock, MapPin, Plus, RefreshCw, Truck } from 
 import { clsx } from 'clsx';
 import { Badge, Button } from '@/components/ui';
 import type { OwnerSection, VehicleOwnerOverview } from '@/types/vehicle-owner';
-import { formatCurrency, formatDateTime, formatShortDate, resolveVehicleStatus } from '../constants';
+import {
+  formatCurrency,
+  formatDateTime,
+  formatShortDate,
+  resolveVehicleStatus,
+} from '../constants';
 import { useOwnerRentals, useOwnerVehicles } from '../api/hooks';
 
 type OwnerOverviewProps = {
@@ -344,12 +349,20 @@ export function OwnerOverview({
             </div>
           </div>
           {driverModeInfo ? (
-            <div className="drv-alert success" role="status" style={{ marginTop: 12, marginBottom: 0 }}>
+            <div
+              className="drv-alert success"
+              role="status"
+              style={{ marginTop: 12, marginBottom: 0 }}
+            >
               <span>{driverModeInfo}</span>
             </div>
           ) : null}
           {driverModeError ? (
-            <div className="drv-alert error" role="alert" style={{ marginTop: 12, marginBottom: 0 }}>
+            <div
+              className="drv-alert error"
+              role="alert"
+              style={{ marginTop: 12, marginBottom: 0 }}
+            >
               <span>{driverModeError}</span>
               {driverModeErrorCode === 'ACTIVE_DELIVERY_IN_PROGRESS' && onSwitchToDriver ? (
                 <button type="button" className="drv-btn-link" onClick={onSwitchToDriver}>
@@ -362,17 +375,17 @@ export function OwnerOverview({
       ) : null}
 
       {/* My Fleet Preview */}
-      <section className="drv-card" aria-labelledby="owner-fleet-heading" style={{ marginBottom: 18 }}>
+      <section
+        className="drv-card"
+        aria-labelledby="owner-fleet-heading"
+        style={{ marginBottom: 18 }}
+      >
         <div className="drv-toolbar">
           <h2 id="owner-fleet-heading" className="drv-section-title">
             My Fleet
           </h2>
           <div className="flex items-center gap-2">
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => onNavigate('vehicles')}
-            >
+            <Button variant="primary" size="sm" onClick={() => onNavigate('vehicles')}>
               <Plus size={14} aria-hidden="true" />
               <span>Add Vehicle</span>
             </Button>

@@ -213,14 +213,20 @@ export function DriverRoutes({ regionLabel, onNavigate, onOpenStatusUpdate }: Dr
                               {formatQuantityKg(stop.cargoQty)}
                               {stop.crateCount ? ` (${stop.crateCount} crates)` : ''}
                             </div>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+                            <div
+                              style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6 }}
+                            >
                               {stop.dropPoint ? (
                                 <a
                                   href={`https://www.google.com/maps/dir/?api=1&destination=${stop.dropPoint.lat},${stop.dropPoint.lng}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="drv-btn-outline"
-                                  style={{ padding: '6px 12px', fontSize: 12, textDecoration: 'none' }}
+                                  style={{
+                                    padding: '6px 12px',
+                                    fontSize: 12,
+                                    textDecoration: 'none',
+                                  }}
                                 >
                                   Navigate
                                 </a>

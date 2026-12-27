@@ -314,13 +314,13 @@ type EarningsOverview struct {
 }
 
 type DriverWorkspaceOverview struct {
-	Driver               DriverProfile   `json:"driver"`
-	ActiveRoute          *BatchRoute     `json:"activeRoute,omitempty"`
-	RouteCount           int             `json:"routeCount"`
-	AvailableOffersCount int             `json:"availableOffersCount"`
-	TodayEarnings        float64         `json:"todayEarnings"`
-	PendingEarnings      float64         `json:"pendingEarnings"`
-	Currency             string          `json:"currency"`
+	Driver               DriverProfile     `json:"driver"`
+	ActiveRoute          *BatchRoute       `json:"activeRoute,omitempty"`
+	RouteCount           int               `json:"routeCount"`
+	AvailableOffersCount int               `json:"availableOffersCount"`
+	TodayEarnings        float64           `json:"todayEarnings"`
+	PendingEarnings      float64           `json:"pendingEarnings"`
+	Currency             string            `json:"currency"`
 	UnreadNotifications  int               `json:"unreadNotifications"`
 	RecentDeliveries     []EarningsEntry   `json:"recentDeliveries"`
 	Eligibility          DriverEligibility `json:"eligibility"`

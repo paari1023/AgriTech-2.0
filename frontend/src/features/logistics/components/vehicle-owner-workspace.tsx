@@ -111,7 +111,9 @@ function VehicleOwnerWorkspaceContent({
   const overview = overviewQuery.data ?? null;
   const loading = overviewQuery.isPending;
   const [bannerError, setBannerError] = useState('');
-  const [driverAccessSource, setDriverAccessSource] = useState<'sidebar' | 'overview' | 'settings' | null>(null);
+  const [driverAccessSource, setDriverAccessSource] = useState<
+    'sidebar' | 'overview' | 'settings' | null
+  >(null);
   const [driverAccessError, setDriverAccessError] = useState('');
   const [driverAccessErrorCode, setDriverAccessErrorCode] = useState('');
   const [driverAccessInfo, setDriverAccessInfo] = useState('');
@@ -232,7 +234,10 @@ function VehicleOwnerWorkspaceContent({
       triggerRefresh();
     } catch (problem) {
       const code =
-        problem && typeof problem === 'object' && 'code' in problem && typeof problem.code === 'string'
+        problem &&
+        typeof problem === 'object' &&
+        'code' in problem &&
+        typeof problem.code === 'string'
           ? problem.code
           : '';
       setDriverAccessErrorCode(code);
@@ -378,7 +383,9 @@ function VehicleOwnerWorkspaceContent({
             </button>
           </div>
           {confirmDisableSidebar ? (
-            <div style={{ marginTop: 8, fontSize: 11.5, color: '#9c5b10', display: 'grid', gap: 6 }}>
+            <div
+              style={{ marginTop: 8, fontSize: 11.5, color: '#9c5b10', display: 'grid', gap: 6 }}
+            >
               <span>Disable Driver Access? Your profile and history will be kept.</span>
               <div style={{ display: 'flex', gap: 6 }}>
                 <button
@@ -403,7 +410,11 @@ function VehicleOwnerWorkspaceContent({
             </div>
           ) : null}
           {driverAccessSource === 'sidebar' && driverAccessInfo ? (
-            <div className="drv-alert success" role="status" style={{ marginTop: 8, fontSize: 11.5 }}>
+            <div
+              className="drv-alert success"
+              role="status"
+              style={{ marginTop: 8, fontSize: 11.5 }}
+            >
               <span>{driverAccessInfo}</span>
             </div>
           ) : null}
@@ -411,7 +422,11 @@ function VehicleOwnerWorkspaceContent({
             <div className="drv-alert error" role="alert" style={{ marginTop: 8, fontSize: 11.5 }}>
               <span>{driverAccessError}</span>
               {driverAccessErrorCode === 'ACTIVE_DELIVERY_IN_PROGRESS' ? (
-                <button type="button" className="drv-btn-link" onClick={() => onSwitchRole('driver')}>
+                <button
+                  type="button"
+                  className="drv-btn-link"
+                  onClick={() => onSwitchRole('driver')}
+                >
                   View Active Delivery
                 </button>
               ) : null}

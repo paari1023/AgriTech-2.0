@@ -152,13 +152,24 @@ export function DriverProfileView({ regionLabel, onUpdated }: DriverProfileViewP
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <strong style={{ fontSize: 15 }}>Verification Status:</strong>
-            <span className={clsx('drv-pill', verificationDisplay.chipClass === 'verified' ? 'green' : verificationDisplay.chipClass === 'rejected' ? 'danger' : 'amber')}>
+            <span
+              className={clsx(
+                'drv-pill',
+                verificationDisplay.chipClass === 'verified'
+                  ? 'green'
+                  : verificationDisplay.chipClass === 'rejected'
+                    ? 'danger'
+                    : 'amber',
+              )}
+            >
               {isVerified ? (
                 <CheckCircle2 size={13} aria-hidden="true" />
               ) : (
                 <Clock size={13} aria-hidden="true" />
               )}
-              <span>{loading && !profile ? 'LOADING...' : verificationDisplay.label.toUpperCase()}</span>
+              <span>
+                {loading && !profile ? 'LOADING...' : verificationDisplay.label.toUpperCase()}
+              </span>
             </span>
           </div>
           <p style={{ margin: '6px 0 0', fontSize: 13, color: '#4c5e50' }}>
@@ -178,7 +189,11 @@ export function DriverProfileView({ regionLabel, onUpdated }: DriverProfileViewP
       </section>
 
       {/* Verification Checklist (DRV-02) */}
-      <section className="drv-card" aria-label="Driver verification checklist" style={{ marginBottom: 18 }}>
+      <section
+        className="drv-card"
+        aria-label="Driver verification checklist"
+        style={{ marginBottom: 18 }}
+      >
         <h2 className="drv-section-title" style={{ marginBottom: 10 }}>
           Verification Checklist
         </h2>
@@ -414,7 +429,8 @@ export function DriverProfileView({ regionLabel, onUpdated }: DriverProfileViewP
                 },
               ] as const
             ).map((slot) => {
-              const existing = profile?.documents?.find((d) => d.documentType === slot.type) ?? null;
+              const existing =
+                profile?.documents?.find((d) => d.documentType === slot.type) ?? null;
               return (
                 <DocumentUploadCard
                   key={slot.type}
@@ -427,7 +443,8 @@ export function DriverProfileView({ regionLabel, onUpdated }: DriverProfileViewP
                           id: existing.id,
                           documentType: existing.documentType,
                           fileName:
-                            existing.fileName && !/^[0-9a-f-]{16,}\.[a-z0-9]+$/i.test(existing.fileName)
+                            existing.fileName &&
+                            !/^[0-9a-f-]{16,}\.[a-z0-9]+$/i.test(existing.fileName)
                               ? existing.fileName
                               : slot.type === 'licence_front'
                                 ? 'License front'

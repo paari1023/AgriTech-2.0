@@ -46,25 +46,25 @@ func Load() (Config, error) {
 		}
 	}
 	cfg := Config{
-		Environment:            env("APP_ENV", "development"),
-		APIHost:                env("API_HOST", "127.0.0.1"),
-		APIPort:                env("API_PORT", env("PORT", "8080")),
-		AppOrigin:              env("APP_ORIGIN", "http://localhost:8080"),
-		DatabaseURL:            strings.TrimSpace(os.Getenv("DATABASE_URL")),
-		DatabaseCACert:         strings.TrimSpace(os.Getenv("SUPABASE_DB_CA_CERT")),
+		Environment:              env("APP_ENV", "development"),
+		APIHost:                  env("API_HOST", "127.0.0.1"),
+		APIPort:                  env("API_PORT", env("PORT", "8080")),
+		AppOrigin:                env("APP_ORIGIN", "http://localhost:8080"),
+		DatabaseURL:              strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		DatabaseCACert:           strings.TrimSpace(os.Getenv("SUPABASE_DB_CA_CERT")),
 		FirebaseProjectID:        strings.TrimSpace(os.Getenv("FIREBASE_PROJECT_ID")),
 		FirebaseWebAPIKey:        strings.TrimSpace(os.Getenv("FIREBASE_WEB_API_KEY")),
 		SupabaseURL:              strings.TrimSpace(os.Getenv("SUPABASE_URL")),
 		SupabaseSecretKey:        strings.TrimSpace(os.Getenv("SUPABASE_SECRET_KEY")),
 		LogisticsDocumentsBucket: env("LOGISTICS_DOCUMENTS_BUCKET", "logistics-documents"),
 		InvitationDeliveryMode:   strings.ToLower(env("INVITATION_DELIVERY_MODE", "auto")),
-		SMTPHost:               strings.TrimSpace(os.Getenv("SMTP_HOST")),
-		SMTPPort:               env("SMTP_PORT", "587"),
-		SMTPUsername:           strings.TrimSpace(os.Getenv("SMTP_USERNAME")),
-		SMTPPassword:           os.Getenv("SMTP_PASSWORD"),
-		SMTPFrom:               strings.TrimSpace(os.Getenv("SMTP_FROM")),
-		RequestTimeout:         15 * time.Second,
-		ShutdownTimeout:        10 * time.Second,
+		SMTPHost:                 strings.TrimSpace(os.Getenv("SMTP_HOST")),
+		SMTPPort:                 env("SMTP_PORT", "587"),
+		SMTPUsername:             strings.TrimSpace(os.Getenv("SMTP_USERNAME")),
+		SMTPPassword:             os.Getenv("SMTP_PASSWORD"),
+		SMTPFrom:                 strings.TrimSpace(os.Getenv("SMTP_FROM")),
+		RequestTimeout:           15 * time.Second,
+		ShutdownTimeout:          10 * time.Second,
 	}
 	if cfg.Environment != "development" && cfg.Environment != "test" && cfg.Environment != "production" {
 		return Config{}, errors.New("APP_ENV must be development, test, or production")

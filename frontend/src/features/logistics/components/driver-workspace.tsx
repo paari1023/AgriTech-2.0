@@ -25,11 +25,7 @@ import { roleLabels } from '@/features/identity/constants';
 import { scopedModulesForRole } from '@/features/dashboard/constants';
 import type { RoleCode, UserProfile } from '@/types/auth';
 import type { DriverSection } from '@/types/driver';
-import {
-  formatShortDate,
-  isDriverSection,
-  resolveDriverVerificationDisplay,
-} from '../constants';
+import { formatShortDate, isDriverSection, resolveDriverVerificationDisplay } from '../constants';
 import {
   useDriverNotifications,
   useDriverOverview,
@@ -478,7 +474,10 @@ function DriverWorkspaceContent({
           </span>
           <button
             type="button"
-            className={clsx('drv-duty-pill', loading && !overview ? 'off' : isOnDuty ? 'on' : 'off')}
+            className={clsx(
+              'drv-duty-pill',
+              loading && !overview ? 'off' : isOnDuty ? 'on' : 'off',
+            )}
             aria-label={
               loading && !overview
                 ? 'Loading driver availability'

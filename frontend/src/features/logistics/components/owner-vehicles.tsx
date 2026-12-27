@@ -5,9 +5,19 @@ import { Plus, Truck, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { getErrorMessage } from '@/lib/format';
 import type { FleetVehicle, OwnerSection } from '@/types/vehicle-owner';
-import { formatCurrency, formatDateTime, formatQuantityKg, resolveVehicleStatus } from '../constants';
+import {
+  formatCurrency,
+  formatDateTime,
+  formatQuantityKg,
+  resolveVehicleStatus,
+} from '../constants';
 import { normalizeSriLankanPlate, vehicleUpsertSchema } from '../schemas';
-import { useOwnerVehicles, useSetOwnerVehicleAvailability, useCreateOwnerVehicle, useUpdateOwnerVehicle } from '../api/hooks';
+import {
+  useOwnerVehicles,
+  useSetOwnerVehicleAvailability,
+  useCreateOwnerVehicle,
+  useUpdateOwnerVehicle,
+} from '../api/hooks';
 import { vehicleOwnerApi } from '../services/vehicle-owner-api';
 import { useModalHistory } from '../hooks/use-modal-history';
 import { DocumentUploadCard, type UploadedDocItem } from './document-upload-card';
@@ -191,8 +201,8 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
 
   const isUnchangedLegacyPlate = Boolean(
     editingVehicle &&
-      form.vehicleNo.trim().toLowerCase() === editingVehicle.vehicleNo.trim().toLowerCase() &&
-      normalizeSriLankanPlate(form.vehicleNo) === null,
+    form.vehicleNo.trim().toLowerCase() === editingVehicle.vehicleNo.trim().toLowerCase() &&
+    normalizeSriLankanPlate(form.vehicleNo) === null,
   );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -223,7 +233,8 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
 
     const payload = {
       ...parsed.data,
-      vehicleNo: isUnchangedLegacyPlate && editingVehicle ? editingVehicle.vehicleNo : parsed.data.vehicleNo,
+      vehicleNo:
+        isUnchangedLegacyPlate && editingVehicle ? editingVehicle.vehicleNo : parsed.data.vehicleNo,
     };
 
     try {
@@ -367,7 +378,8 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
                   ) : isPendingDocs || st.label === 'Documents needed' ? (
                     <>
                       <span style={{ fontSize: 13, color: '#5f6f62' }}>
-                        {st.nextAction} · Target Rate: {formatCurrency(vehicle.dailyRate, vehicle.currency)} / day
+                        {st.nextAction} · Target Rate:{' '}
+                        {formatCurrency(vehicle.dailyRate, vehicle.currency)} / day
                       </span>
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button
@@ -448,7 +460,8 @@ export function OwnerVehicles({ onChanged, onNavigate }: OwnerVehiclesProps) {
                   Documents — {docsVehicle.vehicleName} ({docsVehicle.vehicleNo})
                 </h2>
                 <p style={{ margin: '2px 0 0', fontSize: 12, color: '#5f6f62' }}>
-                  Upload registration book, insurance, and revenue license (JPG, PNG, or PDF, max 5 MB).
+                  Upload registration book, insurance, and revenue license (JPG, PNG, or PDF, max 5
+                  MB).
                 </p>
               </div>
               <button

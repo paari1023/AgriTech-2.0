@@ -40,8 +40,7 @@ export function DriverJobs({ regionLabel, onChanged, onOpenStatusUpdate }: Drive
   const acceptMutation = useAcceptDriverOffer();
   const declineMutation = useDeclineDriverOffer();
   const jobs = jobsQuery.data ?? null;
-  const tab: JobTab =
-    userPickedTab ?? (jobs && jobs.active.length > 0 ? 'active' : 'available');
+  const tab: JobTab = userPickedTab ?? (jobs && jobs.active.length > 0 ? 'active' : 'available');
   const setTab = (next: JobTab) => {
     setUserPickedTab(next);
     if (typeof window !== 'undefined') {

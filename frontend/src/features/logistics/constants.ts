@@ -241,12 +241,14 @@ export type DriverVerificationDisplay = {
   missing?: string[];
 };
 
-export function resolveDriverVerificationDisplay(driver?: {
-  verificationStatus?: string | null;
-  licenceNo?: string | null;
-  licenceExpiry?: string | null;
-  documents?: Array<{ documentType?: string }> | null;
-} | null): DriverVerificationDisplay {
+export function resolveDriverVerificationDisplay(
+  driver?: {
+    verificationStatus?: string | null;
+    licenceNo?: string | null;
+    licenceExpiry?: string | null;
+    documents?: Array<{ documentType?: string }> | null;
+  } | null,
+): DriverVerificationDisplay {
   const status = (driver?.verificationStatus ?? 'pending').toLowerCase();
   const docs = driver?.documents ?? [];
   const hasFront = docs.some((d) => d.documentType === 'licence_front');

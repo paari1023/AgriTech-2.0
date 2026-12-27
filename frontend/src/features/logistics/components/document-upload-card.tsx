@@ -46,7 +46,8 @@ export function DocumentUploadCard({
   const isTouchDevice = useSyncExternalStore(
     () => () => {},
     () =>
-      (typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false)) ||
+      (typeof window !== 'undefined' &&
+        (window.matchMedia?.('(pointer: coarse)').matches ?? false)) ||
       (typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0),
     () => false,
   );
@@ -63,9 +64,7 @@ export function DocumentUploadCard({
     setError('');
     setNotice('');
     const isHeic =
-      file.type === 'image/heic' ||
-      file.type === 'image/heif' ||
-      /\.(heic|heif)$/i.test(file.name);
+      file.type === 'image/heic' || file.type === 'image/heif' || /\.(heic|heif)$/i.test(file.name);
     if (isHeic) {
       setError(
         'HEIC photos are not supported yet. Please select a JPG/PNG photo or set your camera format to Most Compatible.',
@@ -162,14 +161,27 @@ export function DocumentUploadCard({
         : 'Pending review';
 
   return (
-    <div className="drv-doc-card" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+    <div
+      className="drv-doc-card"
+      style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          gap: 10,
+          flexWrap: 'wrap',
+        }}
+      >
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0 }}>
           <FileText size={18} color="#5f6f62" aria-hidden="true" style={{ marginTop: 2 }} />
           <div style={{ minWidth: 0 }}>
             <strong style={{ display: 'block', fontSize: 13.5 }}>{label}</strong>
             {description ? (
-              <span style={{ display: 'block', fontSize: 12, color: '#5f6f62' }}>{description}</span>
+              <span style={{ display: 'block', fontSize: 12, color: '#5f6f62' }}>
+                {description}
+              </span>
             ) : null}
             {existing ? (
               <span
