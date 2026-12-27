@@ -30,6 +30,10 @@ export type FleetVehicle = {
   availability: boolean;
   verificationStatus: 'pending' | 'verified' | 'rejected' | string;
   rentalState: 'available' | 'rented_out' | 'docs_pending' | 'unavailable' | string;
+  documentsCount?: number;
+  hasRejectedDoc?: boolean;
+  hasExpiredDoc?: boolean;
+  docIssueReason?: string;
   activeRentalId?: string;
   activeRentalCode?: string;
   currentRenterName?: string;

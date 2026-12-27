@@ -249,7 +249,7 @@ describe('VehicleOwnerWorkspace', () => {
     expect(screen.getByText(/RNT-308 · WP LF-4821/)).toBeInTheDocument();
 
     // Also act as Driver toggle
-    const driverToggle = screen.getByRole('switch', { name: 'Also act as Driver' });
+    const driverToggle = screen.getByRole('switch', { name: 'Driver Access' });
     await user.click(driverToggle);
     await waitFor(() => {
       expect(onRefreshUser).toHaveBeenCalled();
@@ -298,7 +298,9 @@ describe('VehicleOwnerWorkspace', () => {
       />,
     );
 
-    expect(await screen.findByText('No active vehicle rental in progress')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Register your first vehicle to start receiving rentals'),
+    ).toBeInTheDocument();
     expect(screen.getByText('No rental activity yet')).toBeInTheDocument();
     expect(screen.getByText('0 Vehicles')).toBeInTheDocument();
   });

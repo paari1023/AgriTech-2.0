@@ -14,7 +14,11 @@ type OwnerProfileViewProps = {
   regionLabel: string;
   refreshKey: number;
   driverModeBusy: boolean;
+  driverModeError?: string;
+  driverModeErrorCode?: string;
+  driverModeInfo?: string;
   onToggleDriverMode: () => void;
+  onSwitchToDriver?: () => void;
   onUpdated: () => void;
 };
 
@@ -22,9 +26,14 @@ export function OwnerProfileView({
   mode,
   regionLabel,
   driverModeBusy,
+  driverModeError = '',
+  driverModeErrorCode = '',
+  driverModeInfo = '',
   onToggleDriverMode,
+  onSwitchToDriver,
   onUpdated,
 }: OwnerProfileViewProps) {
+  const [confirmDisable, setConfirmDisable] = useState(false);
   const profileQuery = useOwnerProfile();
   const updateProfileMutation = useUpdateOwnerProfile();
   const profile = profileQuery.data?.profile ?? null;
@@ -88,26 +97,77 @@ export function OwnerProfileView({
         </div>
 
         <div className="drv-card" style={{ maxWidth: 720, display: 'grid', gap: 16 }}>
-          <h2 className="drv-section-title">Dual-Role Operations</h2>
+          <h2 className="drv-section-title">Driver Access</h2>
           <div className="drv-toggle-row">
             <div>
-              <strong style={{ display: 'block', fontSize: 14 }}>Also act as Driver</strong>
+              <strong style={{ display: 'block', fontSize: 14 }}>Driver Access</strong>
               <span style={{ fontSize: 12.5, color: '#5f6f62' }}>
-                Enable the Driver workspace so you can accept transport assignments yourself.
+                Enable your account to use the Driver workspace and accept delivery assignments once
+                verified.
               </span>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={Boolean(profile?.alsoActAsDriver)}
-              aria-label="Also act as Driver"
+              aria-label="Driver Access"
               disabled={driverModeBusy || !profile}
               className={clsx('drv-switch', profile?.alsoActAsDriver && 'on')}
-              onClick={onToggleDriverMode}
+              onClick={() => {
+                if (profile?.alsoActAsDriver) {
+                  setConfirmDisable(true);
+                } else {
+                  onToggleDriverMode();
+                }
+              }}
             >
               <span className="drv-switch-knob" />
             </button>
           </div>
+          {confirmDisable ? (
+            <div className="drv-alert info" role="status" style={{ margin: 0 }}>
+              <span>
+                Disable Driver Access? You will stop receiving new offers, while your driver profile
+                and history are kept.
+              </span>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="drv-btn-primary"
+                  disabled={driverModeBusy}
+                  onClick={() => {
+                    setConfirmDisable(false);
+                    onToggleDriverMode();
+                  }}
+                >
+                  {driverModeBusy ? 'Disabling...' : 'Confirm Disable'}
+                </button>
+                <button
+                  type="button"
+                  className="drv-btn-outline"
+                  disabled={driverModeBusy}
+                  onClick={() => setConfirmDisable(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {driverModeInfo ? (
+            <div className="drv-alert success" role="status" style={{ margin: 0 }}>
+              <span>{driverModeInfo}</span>
+            </div>
+          ) : null}
+          {driverModeError ? (
+            <div className="drv-alert error" role="alert" style={{ margin: 0 }}>
+              <span>{driverModeError}</span>
+              {driverModeErrorCode === 'ACTIVE_DELIVERY_IN_PROGRESS' && onSwitchToDriver ? (
+                <button type="button" className="drv-btn-link" onClick={onSwitchToDriver}>
+                  View Active Delivery
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           <div>
             <Link href="/" className="drv-btn-outline">
               <span>Back to public website</span>

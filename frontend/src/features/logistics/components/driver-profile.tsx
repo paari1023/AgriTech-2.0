@@ -1,12 +1,19 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2, Clock, FileText, MapPin } from 'lucide-react';
+import { CheckCircle2, Clock, MapPin } from 'lucide-react';
 import { clsx } from 'clsx';
 import { getErrorMessage } from '@/lib/format';
-import { formatMonthYear, formatShortDate, verificationStatusLabel } from '../constants';
+import {
+  formatMonthYear,
+  formatShortDate,
+  isLicenceExpired,
+  resolveDriverVerificationDisplay,
+} from '../constants';
 import { driverProfileSchema } from '../schemas';
+import { driverApi } from '../services/driver-api';
 import { useDriverProfile, useUpdateDriverProfile } from '../api/hooks';
+import { DocumentUploadCard } from './document-upload-card';
 
 type DriverProfileViewProps = {
   regionLabel: string;
@@ -55,14 +62,15 @@ export function DriverProfileView({ regionLabel, onUpdated }: DriverProfileViewP
   const [actionError, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState('');
-  const error =
-    actionError ||
-    (profileQuery.error
-      ? getErrorMessage(profileQuery.error, 'Unable to load driver profile.')
-      : '');
+  const savedExpiry = profile?.licenceExpiry ?? '';
+  const savedExpiryIsPast = isLicenceExpired(savedExpiry);
+  const loadError = profileQuery.error
+    ? getErrorMessage(profileQuery.error, 'Unable to load driver profile.')
+    : '';
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving) return;
     setError('');
     setFeedback('');
     setFieldErrors({});
@@ -85,6 +93,12 @@ export function DriverProfileView({ regionLabel, onUpdated }: DriverProfileViewP
       return;
     }
 
+    const nextExpiry = parsed.data.licenceExpiry;
+    if (nextExpiry && nextExpiry !== savedExpiry && isLicenceExpired(nextExpiry)) {
+      setFieldErrors({ licenceExpiry: 'License expiry date cannot be in the past.' });
+      return;
+    }
+
     try {
       await updateProfileMutation.mutateAsync({
         name: parsed.data.name,
@@ -92,7 +106,7 @@ export function DriverProfileView({ regionLabel, onUpdated }: DriverProfileViewP
         licenceNo: parsed.data.licenceNo,
         issuingAuthority: parsed.data.issuingAuthority,
         vehicleClass: parsed.data.vehicleClass,
-        licenceExpiry: parsed.data.licenceExpiry || null,
+        licenceExpiry: nextExpiry || null,
       });
       setDraft({});
       setFeedback('Driver profile and commercial license details saved.');
@@ -103,6 +117,10 @@ export function DriverProfileView({ regionLabel, onUpdated }: DriverProfileViewP
   }
 
   const isVerified = profile?.verificationStatus === 'verified';
+  const verificationDisplay = resolveDriverVerificationDisplay(profile);
+  const hasFrontDoc = Boolean(profile?.documents?.some((d) => d.documentType === 'licence_front'));
+  const hasBackDoc = Boolean(profile?.documents?.some((d) => d.documentType === 'licence_back'));
+  const hasLicenceDetails = Boolean(profile?.licenceNo?.trim() && profile?.licenceExpiry?.trim());
 
   return (
     <div>
@@ -119,14 +137,9 @@ export function DriverProfileView({ regionLabel, onUpdated }: DriverProfileViewP
         </div>
       </div>
 
-      {error ? (
+      {loadError ? (
         <div className="drv-alert error" role="alert">
-          {error}
-        </div>
-      ) : null}
-      {feedback ? (
-        <div className="drv-alert success" role="status">
-          {feedback}
+          {loadError}
         </div>
       ) : null}
 
@@ -139,15 +152,13 @@ export function DriverProfileView({ regionLabel, onUpdated }: DriverProfileViewP
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <strong style={{ fontSize: 15 }}>Verification Status:</strong>
-            <span className={clsx('drv-pill', isVerified ? 'green' : 'amber')}>
+            <span className={clsx('drv-pill', verificationDisplay.chipClass === 'verified' ? 'green' : verificationDisplay.chipClass === 'rejected' ? 'danger' : 'amber')}>
               {isVerified ? (
                 <CheckCircle2 size={13} aria-hidden="true" />
               ) : (
                 <Clock size={13} aria-hidden="true" />
               )}
-              <span>
-                {verificationStatusLabel(profile?.verificationStatus ?? 'pending').toUpperCase()}
-              </span>
+              <span>{loading && !profile ? 'LOADING...' : verificationDisplay.label.toUpperCase()}</span>
             </span>
           </div>
           <p style={{ margin: '6px 0 0', fontSize: 13, color: '#4c5e50' }}>
@@ -159,8 +170,45 @@ export function DriverProfileView({ regionLabel, onUpdated }: DriverProfileViewP
                     ? ` Next renewal: ${formatMonthYear(profile.licenceExpiry)}.`
                     : ''
                 }`
-              : 'License verification is controlled by AgriTech administrators after document review. Keep your details accurate below.'}
+              : verificationDisplay.missing && verificationDisplay.missing.length > 0
+                ? `Missing: ${verificationDisplay.missing.join(', ')}. Complete these items to submit for review.`
+                : 'License verification is controlled by AgriTech administrators after document review. Keep your details accurate below.'}
           </p>
+        </div>
+      </section>
+
+      {/* Verification Checklist (DRV-02) */}
+      <section className="drv-card" aria-label="Driver verification checklist" style={{ marginBottom: 18 }}>
+        <h2 className="drv-section-title" style={{ marginBottom: 10 }}>
+          Verification Checklist
+        </h2>
+        <div className="grid gap-2 sm:grid-cols-5">
+          {[
+            { label: 'Personal details', done: Boolean(profile?.name && profile?.mobile) },
+            { label: 'License details', done: hasLicenceDetails },
+            { label: 'License documents', done: hasFrontDoc && hasBackDoc },
+            {
+              label: 'Submitted',
+              done:
+                hasLicenceDetails &&
+                hasFrontDoc &&
+                hasBackDoc &&
+                profile?.verificationStatus !== 'rejected',
+            },
+            { label: 'Approved', done: isVerified },
+          ].map((step) => (
+            <div
+              key={step.label}
+              className="flex items-center gap-2 rounded-lg border border-[#dce4dc] bg-[#fbfaf4] px-3 py-2 text-xs font-medium text-[#093B18]"
+            >
+              {step.done ? (
+                <CheckCircle2 size={15} color="#2f8539" aria-hidden="true" />
+              ) : (
+                <Clock size={15} color="#9c5b10" aria-hidden="true" />
+              )}
+              <span>{step.label}</span>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -273,79 +321,139 @@ export function DriverProfileView({ regionLabel, onUpdated }: DriverProfileViewP
                   type="date"
                   className="drv-input"
                   value={licenceExpiry}
-                  onChange={(event) => setLicenceExpiry(event.target.value)}
+                  aria-invalid={Boolean(fieldErrors.licenceExpiry) || undefined}
+                  aria-describedby={
+                    fieldErrors.licenceExpiry
+                      ? 'drv-licence-expiry-error'
+                      : savedExpiryIsPast && licenceExpiry === savedExpiry
+                        ? 'drv-licence-expiry-warning'
+                        : undefined
+                  }
+                  onChange={(event) => {
+                    setLicenceExpiry(event.target.value);
+                    if (fieldErrors.licenceExpiry) {
+                      setFieldErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.licenceExpiry;
+                        return next;
+                      });
+                    }
+                  }}
                   disabled={loading}
                 />
                 {fieldErrors.licenceExpiry ? (
-                  <span className="drv-field-error">{fieldErrors.licenceExpiry}</span>
+                  <span id="drv-licence-expiry-error" className="drv-field-error" role="alert">
+                    {fieldErrors.licenceExpiry}
+                  </span>
+                ) : savedExpiryIsPast && licenceExpiry === savedExpiry ? (
+                  <span
+                    id="drv-licence-expiry-warning"
+                    style={{ fontSize: 12, color: '#9c5b10', fontWeight: 500 }}
+                  >
+                    This saved license expired ({formatMonthYear(savedExpiry)}). You can still edit
+                    other fields, or update to a current expiry date.
+                  </span>
                 ) : null}
               </div>
             </div>
 
-            <div style={{ marginTop: 18 }}>
+            <div
+              style={{
+                marginTop: 18,
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 12,
+              }}
+            >
               <button type="submit" className="drv-btn-primary" disabled={loading || saving}>
                 {saving ? 'Saving...' : 'Save Changes'}
               </button>
+              {feedback ? (
+                <div
+                  className="drv-alert success"
+                  role="status"
+                  style={{ margin: 0, flex: '1 1 220px' }}
+                >
+                  {feedback}
+                </div>
+              ) : null}
+              {actionError ? (
+                <div
+                  className="drv-alert error"
+                  role="alert"
+                  style={{ margin: 0, flex: '1 1 220px' }}
+                >
+                  {actionError}
+                </div>
+              ) : null}
             </div>
           </form>
         </section>
 
-        {/* Right License Documents Card */}
+        {/* Right License Documents Card (DRV-01) */}
         <section className="drv-card" aria-label="License verification documents">
           <h2 className="drv-section-title">License Documents</h2>
-
-          {profile && profile.documents.length > 0 ? (
-            <div style={{ display: 'grid', gap: 12, marginTop: 16 }}>
-              {profile.documents.map((doc) => (
-                <div key={doc.id} className="drv-doc-card">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
-                    <FileText size={20} color="#5f6f62" aria-hidden="true" />
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 12, color: '#5f6f62' }}>
-                        {doc.documentType.replace(/_/g, ' ')}
-                      </div>
-                      <strong
-                        style={{
-                          display: 'block',
-                          fontSize: 13.5,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {doc.fileName}
-                      </strong>
-                    </div>
-                  </div>
-                  <span
-                    className={clsx(
-                      'drv-pill',
-                      doc.status === 'verified'
-                        ? 'green'
-                        : doc.status === 'rejected'
-                          ? 'danger'
-                          : 'amber',
-                    )}
-                  >
-                    {verificationStatusLabel(doc.status)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="drv-empty" style={{ padding: '26px 12px' }}>
-              <FileText size={26} aria-hidden="true" />
-              <h3>No verification documents on file</h3>
-              <p style={{ margin: 0, fontSize: 12.5 }}>
-                Submitted license scans reviewed by AgriTech Logistics will appear here.
-              </p>
-            </div>
-          )}
-
-          <p style={{ margin: '16px 0 0', fontSize: 12.5, color: '#5f6f62' }}>
-            Documents are securely stored and verified by authorized staff. To update expired
-            documents, contact Driver Support.
+          <p style={{ margin: '4px 0 14px', fontSize: 12.5, color: '#5f6f62' }}>
+            Upload clear photos or PDF scans of both sides of your commercial driver&apos;s license
+            (JPG, PNG, or PDF, max 5 MB each). Files are stored privately.
           </p>
+
+          <div style={{ display: 'grid', gap: 12 }}>
+            {(
+              [
+                {
+                  type: 'licence_front' as const,
+                  label: 'License — Front Side',
+                  desc: 'Photo, name, license number, and categories.',
+                },
+                {
+                  type: 'licence_back' as const,
+                  label: 'License — Back Side',
+                  desc: 'Issue/expiry dates and endorsements.',
+                },
+              ] as const
+            ).map((slot) => {
+              const existing = profile?.documents?.find((d) => d.documentType === slot.type) ?? null;
+              return (
+                <DocumentUploadCard
+                  key={slot.type}
+                  documentType={slot.type}
+                  label={slot.label}
+                  description={slot.desc}
+                  existing={
+                    existing
+                      ? {
+                          id: existing.id,
+                          documentType: existing.documentType,
+                          fileName:
+                            existing.fileName && !/^[0-9a-f-]{16,}\.[a-z0-9]+$/i.test(existing.fileName)
+                              ? existing.fileName
+                              : slot.type === 'licence_front'
+                                ? 'License front'
+                                : 'License back',
+                          status: existing.status,
+                        }
+                      : null
+                  }
+                  onUpload={async (file) => {
+                    await driverApi.uploadDocument(slot.type, file);
+                    await profileQuery.refetch();
+                    onUpdated();
+                  }}
+                  onView={async (docId) => {
+                    const res = await driverApi.getDocumentSignedUrl(docId);
+                    return res.url;
+                  }}
+                  onDelete={async (docId) => {
+                    await driverApi.deleteDocument(docId);
+                    await profileQuery.refetch();
+                    onUpdated();
+                  }}
+                />
+              );
+            })}
+          </div>
         </section>
       </div>
     </div>

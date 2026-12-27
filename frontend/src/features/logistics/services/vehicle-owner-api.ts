@@ -109,4 +109,53 @@ export const vehicleOwnerApi = {
       `/api/logistics/vehicle-owner/notifications/${encodeURIComponent(id)}/read`,
       {},
     ),
+
+  listVehicleDocuments: (vehicleId: string, signal?: AbortSignal) =>
+    api.get<{
+      documents: Array<{
+        id: string;
+        documentType: string;
+        fileName: string;
+        status: string;
+        rejectionReason?: string;
+        expiryDate?: string | null;
+      }>;
+    }>(`/api/logistics/vehicle-owner/vehicles/${encodeURIComponent(vehicleId)}/documents`, {
+      signal,
+    }),
+
+  uploadVehicleDocument: async (
+    vehicleId: string,
+    documentType: 'registration_book' | 'insurance' | 'revenue_license',
+    file: File,
+    expiryDate?: string,
+  ) => {
+    const form = new FormData();
+    form.set('documentType', documentType);
+    form.set('file', file);
+    if (expiryDate) form.set('expiryDate', expiryDate);
+    const res = await fetch(
+      `/api/logistics/vehicle-owner/vehicles/${encodeURIComponent(vehicleId)}/documents`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        body: form,
+      },
+    );
+    const body = (await res.json().catch(() => ({}))) as { error?: string; document?: unknown };
+    if (!res.ok) {
+      throw new Error(body.error || 'Vehicle document upload failed.');
+    }
+    return body;
+  },
+
+  getVehicleDocumentSignedUrl: (vehicleId: string, docId: string) =>
+    api.get<{ url: string; expiresIn: number }>(
+      `/api/logistics/vehicle-owner/vehicles/${encodeURIComponent(vehicleId)}/documents/${encodeURIComponent(docId)}/signed-url`,
+    ),
+
+  deleteVehicleDocument: (vehicleId: string, docId: string) =>
+    api.delete<{ ok: boolean }>(
+      `/api/logistics/vehicle-owner/vehicles/${encodeURIComponent(vehicleId)}/documents/${encodeURIComponent(docId)}`,
+    ),
 };

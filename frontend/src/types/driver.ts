@@ -110,6 +110,7 @@ export type JobsOverview = {
     active: number;
     completed: number;
   };
+  eligibility?: DriverEligibility;
 };
 
 export type TrackingTelemetry = {
@@ -124,7 +125,7 @@ export type TrackingTelemetry = {
   headingDeg?: number | null;
   batteryPercent?: number | null;
   signalLabel?: string;
-  lastUpdatedAt?: string;
+  lastUpdatedAt?: string | null;
   authorizedRecipients: string[];
 };
 
@@ -157,6 +158,14 @@ export type EarningsOverview = {
   entries: EarningsEntry[];
 };
 
+export type DriverEligibility = {
+  eligible: boolean;
+  blockers: string[];
+  primaryBlocker?: string;
+  primaryMessage?: string;
+  activeDeliveryCode?: string;
+};
+
 export type DriverWorkspaceOverview = {
   driver: DriverProfile;
   activeRoute?: BatchRoute | null;
@@ -167,4 +176,5 @@ export type DriverWorkspaceOverview = {
   currency: string;
   unreadNotifications: number;
   recentDeliveries: EarningsEntry[];
+  eligibility?: DriverEligibility;
 };

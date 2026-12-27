@@ -49,10 +49,13 @@ func main() {
 		os.Exit(1)
 	}
 	sharedDependencies := moduledeps.Dependencies{
-		Database:  db,
-		Identity:  identityModule.HTTP,
-		Logger:    logger,
-		AppOrigin: cfg.AppOrigin,
+		Database:                 db,
+		Identity:                 identityModule.HTTP,
+		Logger:                   logger,
+		AppOrigin:                cfg.AppOrigin,
+		SupabaseURL:              cfg.SupabaseURL,
+		SupabaseSecretKey:        cfg.SupabaseSecretKey,
+		LogisticsDocumentsBucket: cfg.LogisticsDocumentsBucket,
 	}
 	httpServer := server.New(cfg, db, identityModule.HTTP, logger,
 		identityModule,

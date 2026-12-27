@@ -175,6 +175,20 @@ func (r *VehicleOwnerRepository) loadVehiclesTx(ctx context.Context, tx pgx.Tx, 
 			COALESCE(NULLIF(v.currency, ''), 'LKR'),
 			COALESCE(v.availability, false),
 			COALESCE(v.verification_status, 'pending'),
+			(SELECT COUNT(*)::int FROM logistics.vehicle_documents vd WHERE vd.vehicle_id = v.id),
+			EXISTS (SELECT 1 FROM logistics.vehicle_documents vd WHERE vd.vehicle_id = v.id AND vd.status = 'rejected'),
+			EXISTS (SELECT 1 FROM logistics.vehicle_documents vd WHERE vd.vehicle_id = v.id AND vd.expiry_date IS NOT NULL AND vd.expiry_date < (now() AT TIME ZONE 'Asia/Colombo')::date),
+			COALESCE((
+				SELECT CASE
+					WHEN vd.status = 'rejected' THEN COALESCE(NULLIF(vd.rejection_reason, ''), 'Document rejected: ' || REPLACE(vd.document_type, '_', ' '))
+					ELSE 'Document expired: ' || REPLACE(vd.document_type, '_', ' ')
+				END
+				FROM logistics.vehicle_documents vd
+				WHERE vd.vehicle_id = v.id
+				  AND (vd.status = 'rejected' OR (vd.expiry_date IS NOT NULL AND vd.expiry_date < (now() AT TIME ZONE 'Asia/Colombo')::date))
+				ORDER BY (vd.status = 'rejected') DESC, vd.expiry_date ASC NULLS LAST
+				LIMIT 1
+			), ''),
 			ar.id::text,
 			COALESCE(NULLIF(ar.rental_code, ''), CASE WHEN ar.id IS NOT NULL THEN 'RNT-' || UPPER(LEFT(ar.id::text, 4)) ELSE '' END),
 			ar.renter_id::text,
@@ -203,7 +217,7 @@ func (r *VehicleOwnerRepository) loadVehiclesTx(ctx context.Context, tx pgx.Tx, 
 		if err := rows.Scan(
 			&v.ID, &v.VehicleNo, &v.VehicleName, &v.VehicleType, &v.CapacityKg,
 			&v.OperatingRegion, &v.DailyRate, &v.Currency, &v.Availability,
-			&v.VerificationStatus, &activeID, &activeCode, &renterID, &v.CurrentReturnDueAt,
+			&v.VerificationStatus, &v.DocumentsCount, &v.HasRejectedDoc, &v.HasExpiredDoc, &v.DocIssueReason, &activeID, &activeCode, &renterID, &v.CurrentReturnDueAt,
 		); err != nil {
 			return nil, err
 		}
@@ -279,6 +293,18 @@ func (r *VehicleOwnerRepository) CreateVehicle(ctx context.Context, ownerID stri
 func (r *VehicleOwnerRepository) UpdateVehicle(ctx context.Context, ownerID, vehicleID string, input domain.VehicleUpsertInput) (domain.FleetVehicle, error) {
 	var updated domain.FleetVehicle
 	err := r.withTx(ctx, ownerID, func(tx pgx.Tx) error {
+		var existingPlate string
+		if err := tx.QueryRow(ctx, `
+			SELECT vehicle_no
+			FROM logistics.vehicles
+			WHERE id = $1::uuid AND owner_id = $2::uuid
+		`, vehicleID, ownerID).Scan(&existingPlate); err != nil {
+			return err
+		}
+		validated, err := domain.ValidateVehicleUpdate(input, existingPlate)
+		if err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `
 			UPDATE logistics.vehicles
 			SET vehicle_no = $3,
@@ -290,7 +316,7 @@ func (r *VehicleOwnerRepository) UpdateVehicle(ctx context.Context, ownerID, veh
 			    availability = CASE WHEN verification_status = 'verified' THEN $9 ELSE false END,
 			    updated_at = now()
 			WHERE id = $1::uuid AND owner_id = $2::uuid
-		`, vehicleID, ownerID, input.VehicleNo, input.VehicleName, input.VehicleType, input.CapacityKg, input.OperatingRegion, input.DailyRate, input.Availability)
+		`, vehicleID, ownerID, validated.VehicleNo, validated.VehicleName, validated.VehicleType, validated.CapacityKg, validated.OperatingRegion, validated.DailyRate, validated.Availability)
 		if err != nil {
 			return err
 		}
@@ -681,6 +707,23 @@ func (r *VehicleOwnerRepository) UpdateProfile(ctx context.Context, ownerID stri
 func (r *VehicleOwnerRepository) SetActAsDriver(ctx context.Context, ownerID string, enabled bool) (bool, error) {
 	var result bool
 	err := r.withTx(ctx, ownerID, func(tx pgx.Tx) error {
+		if !enabled {
+			var activeCode string
+			err := tx.QueryRow(ctx, `
+				SELECT COALESCE(NULLIF(shipment_code, ''), '#SHP-' || UPPER(LEFT(id::text, 4)))
+				FROM logistics.deliveries
+				WHERE driver_id = $1::uuid
+				  AND delivery_status IN ('assigned', 'in_transit', 'arrived')
+				ORDER BY COALESCE(assigned_date, requested_date) DESC
+				LIMIT 1
+			`, ownerID).Scan(&activeCode)
+			if err == nil {
+				return &domain.ActiveDeliveryError{DeliveryCode: activeCode}
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
 		return tx.QueryRow(ctx, `SELECT logistics.set_vehicle_owner_driver_mode($1::boolean)`, enabled).Scan(&result)
 	})
 	return result, err

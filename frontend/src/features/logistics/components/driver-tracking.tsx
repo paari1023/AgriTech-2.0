@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { MapPin, X } from 'lucide-react';
 import { clsx } from 'clsx';
 import { getErrorMessage } from '@/lib/format';
@@ -13,6 +13,7 @@ import {
   useReportGPSIssue,
   useSetLocationSharing,
 } from '../api/hooks';
+import { useModalHistory } from '../hooks/use-modal-history';
 
 const DynamicDriverMap = dynamic(() => import('./driver-map').then((mod) => mod.DriverMap), {
   ssr: false,
@@ -41,9 +42,65 @@ export function DriverTracking({ regionLabel, onChanged }: DriverTrackingProps) 
   const [issueOpen, setIssueOpen] = useState(false);
   const [issueType, setIssueType] = useState('gps_signal_loss');
   const [issueDescription, setIssueDescription] = useState('');
+  const [issueError, setIssueError] = useState('');
   const issueSubmitting = reportIssueMutation.isPending;
   const [actionError, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const issueModalRef = useRef<HTMLDivElement>(null);
+  const issueDescRef = useRef<HTMLTextAreaElement>(null);
+  const issueTriggerRef = useRef<HTMLButtonElement>(null);
+
+  const closeIssueModal = useCallback(() => {
+    if (issueSubmitting) return;
+    setIssueOpen(false);
+    setIssueType('gps_signal_loss');
+    setIssueDescription('');
+    setIssueError('');
+    window.requestAnimationFrame(() => {
+      issueTriggerRef.current?.focus();
+    });
+  }, [issueSubmitting]);
+
+  useModalHistory(issueOpen, issueSubmitting, closeIssueModal);
+
+  useEffect(() => {
+    if (!issueOpen) return;
+    const modal = issueModalRef.current;
+    const focusables = modal?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), select:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    focusables?.[0]?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        if (!issueSubmitting) {
+          event.preventDefault();
+          closeIssueModal();
+        }
+        return;
+      }
+      if (event.key === 'Tab' && modal) {
+        const items = Array.from(
+          modal.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), select:not([disabled]), textarea:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (items.length === 0) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [issueOpen, issueSubmitting, closeIssueModal]);
   const error =
     actionError ||
     (trackingQuery.error
@@ -122,10 +179,12 @@ export function DriverTracking({ regionLabel, onChanged }: DriverTrackingProps) 
 
   async function handleSubmitIssue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError('');
+    if (issueSubmitting) return;
+    setIssueError('');
     const parsed = gpsIssueSchema.safeParse({ issueType, description: issueDescription });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Please enter valid GPS issue details.');
+      setIssueError(parsed.error.issues[0]?.message ?? 'Please enter valid GPS issue details.');
+      issueDescRef.current?.focus();
       return;
     }
 
@@ -137,10 +196,16 @@ export function DriverTracking({ regionLabel, onChanged }: DriverTrackingProps) 
         description: parsed.data.description,
       });
       setIssueOpen(false);
+      setIssueType('gps_signal_loss');
       setIssueDescription('');
+      setIssueError('');
       setFeedback('GPS issue report submitted to AgriTech Logistics Dispatch.');
+      window.requestAnimationFrame(() => {
+        issueTriggerRef.current?.focus();
+      });
     } catch (problem) {
-      setError(getErrorMessage(problem, 'Unable to submit GPS issue report.'));
+      setIssueError(getErrorMessage(problem, 'Unable to submit GPS issue report.'));
+      issueDescRef.current?.focus();
     }
   }
 
@@ -278,10 +343,14 @@ export function DriverTracking({ regionLabel, onChanged }: DriverTrackingProps) 
               {testingGPS ? 'Checking GPS...' : 'Test GPS Connection'}
             </button>
             <button
+              ref={issueTriggerRef}
               type="button"
               className="drv-btn-outline"
               style={{ flex: '1 1 130px' }}
-              onClick={() => setIssueOpen(true)}
+              onClick={() => {
+                setIssueError('');
+                setIssueOpen(true);
+              }}
             >
               Report GPS Issue
             </button>
@@ -317,7 +386,7 @@ export function DriverTracking({ regionLabel, onChanged }: DriverTrackingProps) 
           aria-modal="true"
           aria-labelledby="drv-gps-issue-title"
         >
-          <div className="drv-modal">
+          <div ref={issueModalRef} className="drv-modal">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2 id="drv-gps-issue-title" className="drv-section-title">
                 Report GPS Issue
@@ -326,13 +395,15 @@ export function DriverTracking({ regionLabel, onChanged }: DriverTrackingProps) 
                 type="button"
                 className="drv-notif-btn"
                 aria-label="Close modal"
-                onClick={() => setIssueOpen(false)}
+                disabled={issueSubmitting}
+                onClick={closeIssueModal}
               >
                 <X size={16} aria-hidden="true" />
               </button>
             </div>
 
             <form
+              noValidate
               onSubmit={(event) => void handleSubmitIssue(event)}
               style={{ marginTop: 16, display: 'grid', gap: 14 }}
             >
@@ -353,22 +424,31 @@ export function DriverTracking({ regionLabel, onChanged }: DriverTrackingProps) 
               <div className="drv-field">
                 <label htmlFor="drv-issue-desc">Details</label>
                 <textarea
+                  ref={issueDescRef}
                   id="drv-issue-desc"
                   className="drv-textarea"
                   rows={3}
                   value={issueDescription}
-                  onChange={(event) => setIssueDescription(event.target.value)}
+                  aria-invalid={Boolean(issueError) || undefined}
+                  aria-describedby={issueError ? 'drv-issue-desc-error' : undefined}
+                  onChange={(event) => {
+                    setIssueDescription(event.target.value);
+                    if (issueError) setIssueError('');
+                  }}
                   placeholder="Describe what happened and your approximate landmark..."
-                  required
-                  minLength={5}
                   maxLength={500}
                 />
+                {issueError ? (
+                  <span id="drv-issue-desc-error" className="drv-field-error" role="alert">
+                    {issueError}
+                  </span>
+                ) : null}
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
                 <button
                   type="button"
                   className="drv-btn-outline"
-                  onClick={() => setIssueOpen(false)}
+                  onClick={closeIssueModal}
                   disabled={issueSubmitting}
                 >
                   Cancel

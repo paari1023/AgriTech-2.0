@@ -2,7 +2,6 @@ package config
 
 import (
 	"errors"
-	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -25,6 +24,9 @@ type Config struct {
 	DatabaseCACert                    string
 	FirebaseProjectID                 string
 	FirebaseWebAPIKey                 string
+	SupabaseURL                       string
+	SupabaseSecretKey                 string
+	LogisticsDocumentsBucket          string
 	InvitationDeliveryMode            string
 	SMTPHost                          string
 	SMTPPort                          string
@@ -50,9 +52,12 @@ func Load() (Config, error) {
 		AppOrigin:              env("APP_ORIGIN", "http://localhost:8080"),
 		DatabaseURL:            strings.TrimSpace(os.Getenv("DATABASE_URL")),
 		DatabaseCACert:         strings.TrimSpace(os.Getenv("SUPABASE_DB_CA_CERT")),
-		FirebaseProjectID:      strings.TrimSpace(os.Getenv("FIREBASE_PROJECT_ID")),
-		FirebaseWebAPIKey:      strings.TrimSpace(os.Getenv("FIREBASE_WEB_API_KEY")),
-		InvitationDeliveryMode: strings.ToLower(env("INVITATION_DELIVERY_MODE", "auto")),
+		FirebaseProjectID:        strings.TrimSpace(os.Getenv("FIREBASE_PROJECT_ID")),
+		FirebaseWebAPIKey:        strings.TrimSpace(os.Getenv("FIREBASE_WEB_API_KEY")),
+		SupabaseURL:              strings.TrimSpace(os.Getenv("SUPABASE_URL")),
+		SupabaseSecretKey:        strings.TrimSpace(os.Getenv("SUPABASE_SECRET_KEY")),
+		LogisticsDocumentsBucket: env("LOGISTICS_DOCUMENTS_BUCKET", "logistics-documents"),
+		InvitationDeliveryMode:   strings.ToLower(env("INVITATION_DELIVERY_MODE", "auto")),
 		SMTPHost:               strings.TrimSpace(os.Getenv("SMTP_HOST")),
 		SMTPPort:               env("SMTP_PORT", "587"),
 		SMTPUsername:           strings.TrimSpace(os.Getenv("SMTP_USERNAME")),
@@ -101,11 +106,18 @@ func Load() (Config, error) {
 }
 
 func (c Config) ValidateBackend() error {
-	for key, value := range map[string]string{
-		"DATABASE_URL": c.DatabaseURL, "FIREBASE_PROJECT_ID": c.FirebaseProjectID,
+	for _, entry := range []struct {
+		key   string
+		value string
+		msg   string
+	}{
+		{"DATABASE_URL", c.DatabaseURL, "DATABASE_URL is required"},
+		{"FIREBASE_PROJECT_ID", c.FirebaseProjectID, "FIREBASE_PROJECT_ID is required"},
+		{"SUPABASE_URL", c.SupabaseURL, "SUPABASE_URL is required for private document storage"},
+		{"SUPABASE_SECRET_KEY", c.SupabaseSecretKey, "SUPABASE_SECRET_KEY is required for private document storage"},
 	} {
-		if value == "" {
-			return fmt.Errorf("%s is required", key)
+		if strings.TrimSpace(entry.value) == "" {
+			return errors.New(entry.msg)
 		}
 	}
 	return nil

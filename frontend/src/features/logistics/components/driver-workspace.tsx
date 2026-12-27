@@ -25,7 +25,11 @@ import { roleLabels } from '@/features/identity/constants';
 import { scopedModulesForRole } from '@/features/dashboard/constants';
 import type { RoleCode, UserProfile } from '@/types/auth';
 import type { DriverSection } from '@/types/driver';
-import { formatShortDate, isDriverSection, verificationStatusLabel } from '../constants';
+import {
+  formatShortDate,
+  isDriverSection,
+  resolveDriverVerificationDisplay,
+} from '../constants';
 import {
   useDriverNotifications,
   useDriverOverview,
@@ -136,9 +140,42 @@ function DriverWorkspaceContent({
       } else {
         url.searchParams.set('view', next);
       }
-      window.history.replaceState({}, '', url.pathname + url.search);
+      if (next !== 'jobs') {
+        url.searchParams.delete('jobTab');
+      }
+      window.history.pushState({ driverSection: next }, '', url.pathname + url.search);
     }
   }, []);
+
+  const openMobileMenu = useCallback(() => {
+    setMenuOpen(true);
+    if (typeof window !== 'undefined') {
+      window.history.pushState({ driverOverlay: 'menu' }, '', window.location.href);
+    }
+  }, []);
+
+  const openStatusUpdateModal = useCallback(
+    (delivery: { deliveryId: string; shipmentCode: string; status: string; cargoQty?: number }) => {
+      setStatusTarget(delivery);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const handlePopState = () => {
+      if (statusTarget) {
+        setStatusTarget(null);
+        return;
+      }
+      if (menuOpen) {
+        setMenuOpen(false);
+        return;
+      }
+      setSection(readInitialSection());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [statusTarget, menuOpen]);
 
   useEffect(() => {
     const titles: Record<DriverSection, string> = {
@@ -214,7 +251,7 @@ function DriverWorkspaceContent({
 
   const displayName = overview?.driver.name || user.name;
   const displayMobile = overview?.driver.mobile || user.mobile;
-  const verificationStatus = overview?.driver.verificationStatus || 'pending';
+  const verificationDisplay = resolveDriverVerificationDisplay(overview?.driver);
   const isOnDuty = overview?.driver.isAvailable ?? false;
   const regionLabel = [overview?.driver.city, overview?.driver.district].filter(Boolean).join(', ');
   const displayedError =
@@ -315,19 +352,13 @@ function DriverWorkspaceContent({
           <div
             className={clsx(
               'drv-license-chip',
-              verificationStatus === 'verified'
-                ? 'verified'
-                : verificationStatus === 'rejected'
-                  ? 'rejected'
-                  : 'pending',
+              loading && !overview ? 'pending' : verificationDisplay.chipClass,
             )}
           >
-            {verificationStatus === 'verified' ? <Check size={13} aria-hidden="true" /> : null}
-            <span>
-              {verificationStatus === 'verified'
-                ? 'Verified License'
-                : verificationStatusLabel(verificationStatus)}
-            </span>
+            {!loading && verificationDisplay.state === 'verified' ? (
+              <Check size={13} aria-hidden="true" />
+            ) : null}
+            <span>{loading && !overview ? 'Loading...' : verificationDisplay.label}</span>
           </div>
         </div>
 
@@ -435,7 +466,7 @@ function DriverWorkspaceContent({
           aria-label="Open navigation"
           aria-expanded={menuOpen}
           aria-controls="driver-sidebar"
-          onClick={() => setMenuOpen((open) => !open)}
+          onClick={() => (menuOpen ? setMenuOpen(false) : openMobileMenu())}
         >
           <Menu size={18} aria-hidden="true" />
         </button>
@@ -447,12 +478,19 @@ function DriverWorkspaceContent({
           </span>
           <button
             type="button"
-            className={clsx('drv-duty-pill', isOnDuty ? 'on' : 'off')}
+            className={clsx('drv-duty-pill', loading && !overview ? 'off' : isOnDuty ? 'on' : 'off')}
+            aria-label={
+              loading && !overview
+                ? 'Loading driver availability'
+                : isOnDuty
+                  ? 'Driver status: On Duty. Click to switch Off Duty'
+                  : 'Driver status: Off Duty. Click to switch On Duty'
+            }
             disabled={dutyBusy || !overview}
             onClick={() => void handleToggleDuty()}
             title="Toggle duty availability"
           >
-            {isOnDuty ? 'Active · On Duty' : 'Off Duty'}
+            {loading && !overview ? 'Loading...' : isOnDuty ? 'On Duty' : 'Off Duty'}
           </button>
         </div>
 
@@ -560,8 +598,10 @@ function DriverWorkspaceContent({
               overview={overview}
               fallbackName={user.name}
               loading={loading}
+              isRefreshing={overviewQuery.isFetching}
+              onRefresh={triggerRefresh}
               onNavigate={navigateSection}
-              onOpenStatusUpdate={setStatusTarget}
+              onOpenStatusUpdate={openStatusUpdateModal}
             />
           ) : null}
 
@@ -570,7 +610,7 @@ function DriverWorkspaceContent({
               regionLabel={regionLabel}
               refreshKey={refreshKey}
               onNavigate={navigateSection}
-              onOpenStatusUpdate={setStatusTarget}
+              onOpenStatusUpdate={openStatusUpdateModal}
             />
           ) : null}
 
@@ -579,7 +619,7 @@ function DriverWorkspaceContent({
               regionLabel={regionLabel}
               refreshKey={refreshKey}
               onChanged={triggerRefresh}
-              onOpenStatusUpdate={setStatusTarget}
+              onOpenStatusUpdate={openStatusUpdateModal}
             />
           ) : null}
 

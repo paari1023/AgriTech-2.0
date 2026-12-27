@@ -3,16 +3,36 @@ package domain
 import (
 	"errors"
 	"net/mail"
+	"regexp"
 	"strings"
 	"time"
 )
 
 var (
-	ErrRentalConflict      = errors.New("this vehicle rental cannot transition to the requested state")
-	ErrVehicleNotVerified  = errors.New("vehicle documents must be verified before approving rentals or listing")
-	ErrDuplicateVehicleNo  = errors.New("a vehicle with this registration number already exists")
-	ErrOwnerSchemaNotReady = errors.New("vehicle owner logistics migration 009 has not been applied yet")
+	ErrRentalConflict                 = errors.New("this vehicle rental cannot transition to the requested state")
+	ErrVehicleNotVerified             = errors.New("vehicle documents must be verified before approving rentals or listing")
+	ErrDuplicateVehicleNo             = errors.New("a vehicle with this registration number already exists")
+	ErrOwnerSchemaNotReady            = errors.New("vehicle owner logistics migration 009 has not been applied yet")
+	ErrActiveDeliveryBlocksDriverMode = errors.New("cannot disable driver access while an active delivery is in progress")
+	ErrInvalidPlate                   = errors.New("enter a valid Sri Lankan registration plate (e.g. WP LF-4821, CAB-1234, or 19-1234)")
+	ErrMissingRegion                  = errors.New("operating region is required")
+	ErrDailyRateRequired              = errors.New("set a daily rate above LKR 0 before listing this vehicle")
 )
+
+type ActiveDeliveryError struct {
+	DeliveryCode string
+}
+
+func (e *ActiveDeliveryError) Error() string {
+	if e.DeliveryCode != "" {
+		return "Cannot disable Driver Access while delivery " + e.DeliveryCode + " is in progress. Complete it first."
+	}
+	return "Cannot disable Driver Access while an active delivery is in progress. Complete it first."
+}
+
+func (e *ActiveDeliveryError) Unwrap() error {
+	return ErrActiveDeliveryBlocksDriverMode
+}
 
 type OwnerProfile struct {
 	UserID                string     `json:"userId"`
@@ -41,6 +61,10 @@ type FleetVehicle struct {
 	Availability       bool       `json:"availability"`
 	VerificationStatus string     `json:"verificationStatus"`
 	RentalState        string     `json:"rentalState"`
+	DocumentsCount     int        `json:"documentsCount"`
+	HasRejectedDoc     bool       `json:"hasRejectedDoc,omitempty"`
+	HasExpiredDoc      bool       `json:"hasExpiredDoc,omitempty"`
+	DocIssueReason     string     `json:"docIssueReason,omitempty"`
 	ActiveRentalID     string     `json:"activeRentalId,omitempty"`
 	ActiveRentalCode   string     `json:"activeRentalCode,omitempty"`
 	CurrentRenterName  string     `json:"currentRenterName,omitempty"`
@@ -136,10 +160,61 @@ type OwnerProfileUpdateInput struct {
 	Email string `json:"email"`
 }
 
+var (
+	slPlateProvincial = regexp.MustCompile(`^(WP|CP|SP|NW|NC|SG|UV|EP|NP)\s+([A-Z]{2,3})\s*(\d{4})$`)
+	slPlateModern     = regexp.MustCompile(`^([A-Z]{2,3})\s*(\d{4})$`)
+	slPlateNumeric    = regexp.MustCompile(`^(\d{2,3})\s*(\d{4})$`)
+	slPlateSri        = regexp.MustCompile(`^(\d{1,2})\s*SRI\s*(\d{4})$`)
+	multiSpaceRe      = regexp.MustCompile(`\s+`)
+)
+
+// NormalizeVehicleNo uppercases, collapses whitespace/hyphens, and formats valid Sri Lankan
+// plates into a canonical form so "WP LF-4821" and "WP LF 4821" match identically.
+func NormalizeVehicleNo(raw string) (string, bool) {
+	cleaned := strings.ToUpper(strings.TrimSpace(raw))
+	if cleaned == "" {
+		return "", false
+	}
+	// Replace hyphens with spaces and collapse repeated spaces for uniform matching
+	spaced := multiSpaceRe.ReplaceAllString(strings.ReplaceAll(cleaned, "-", " "), " ")
+	if m := slPlateProvincial.FindStringSubmatch(spaced); m != nil {
+		return m[1] + " " + m[2] + "-" + m[3], true
+	}
+	if m := slPlateModern.FindStringSubmatch(spaced); m != nil {
+		return m[1] + "-" + m[2], true
+	}
+	if m := slPlateNumeric.FindStringSubmatch(spaced); m != nil {
+		return m[1] + "-" + m[2], true
+	}
+	if m := slPlateSri.FindStringSubmatch(spaced); m != nil {
+		return m[1] + " SRI " + m[2], true
+	}
+	return "", false
+}
+
 func ValidateVehicleUpsert(in VehicleUpsertInput) (VehicleUpsertInput, error) {
+	return ValidateVehicleUpdate(in, "")
+}
+
+// ValidateVehicleUpdate validates vehicle fields. When existingPlate is non-empty and the
+// submitted plate is unchanged, legacy plates that predate the Sri Lankan format check are
+// preserved so other vehicle details can still be edited.
+func ValidateVehicleUpdate(in VehicleUpsertInput, existingPlate string) (VehicleUpsertInput, error) {
+	rawPlate := strings.TrimSpace(in.VehicleNo)
+	trimmedExisting := strings.TrimSpace(existingPlate)
+	var finalPlate string
+	if trimmedExisting != "" && strings.EqualFold(rawPlate, trimmedExisting) {
+		finalPlate = trimmedExisting
+	} else {
+		normalizedPlate, plateOK := NormalizeVehicleNo(rawPlate)
+		if !plateOK {
+			return VehicleUpsertInput{}, ErrInvalidPlate
+		}
+		finalPlate = normalizedPlate
+	}
 	out := VehicleUpsertInput{
 		VehicleName:     strings.TrimSpace(in.VehicleName),
-		VehicleNo:       strings.ToUpper(strings.TrimSpace(in.VehicleNo)),
+		VehicleNo:       finalPlate,
 		VehicleType:     strings.TrimSpace(in.VehicleType),
 		CapacityKg:      in.CapacityKg,
 		OperatingRegion: strings.TrimSpace(in.OperatingRegion),
@@ -149,20 +224,20 @@ func ValidateVehicleUpsert(in VehicleUpsertInput) (VehicleUpsertInput, error) {
 	if len(out.VehicleName) < 2 || len(out.VehicleName) > 120 {
 		return VehicleUpsertInput{}, ErrInvalidInput
 	}
-	if len(out.VehicleNo) < 3 || len(out.VehicleNo) > 32 {
-		return VehicleUpsertInput{}, ErrInvalidInput
-	}
 	if len(out.VehicleType) < 2 || len(out.VehicleType) > 64 {
 		return VehicleUpsertInput{}, ErrInvalidInput
 	}
 	if out.CapacityKg <= 0 || out.CapacityKg > 100000 {
 		return VehicleUpsertInput{}, ErrInvalidInput
 	}
-	if len(out.OperatingRegion) > 120 {
-		return VehicleUpsertInput{}, ErrInvalidInput
+	if len(out.OperatingRegion) < 2 || len(out.OperatingRegion) > 120 {
+		return VehicleUpsertInput{}, ErrMissingRegion
 	}
 	if out.DailyRate < 0 || out.DailyRate > 10000000 {
 		return VehicleUpsertInput{}, ErrInvalidInput
+	}
+	if out.Availability && out.DailyRate <= 0 {
+		return VehicleUpsertInput{}, ErrDailyRateRequired
 	}
 	return out, nil
 }

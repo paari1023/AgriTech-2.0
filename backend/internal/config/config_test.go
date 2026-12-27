@@ -80,7 +80,12 @@ func setMinimalConfigEnvironment(t *testing.T, environment, enabled, uids string
 }
 
 func TestBackendRequiresOnlyDatabaseAndFirebaseProjectConfiguration(t *testing.T) {
-	cfg := Config{DatabaseURL: "postgres://db", FirebaseProjectID: "agritech-area35"}
+	cfg := Config{
+		DatabaseURL:       "postgres://db",
+		FirebaseProjectID: "agritech-area35",
+		SupabaseURL:       "https://example.supabase.co",
+		SupabaseSecretKey: "sb_secret_test",
+	}
 	if err := cfg.ValidateBackend(); err != nil {
 		t.Fatalf("valid backend configuration rejected without Supabase Auth credentials: %v", err)
 	}

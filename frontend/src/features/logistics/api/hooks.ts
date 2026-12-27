@@ -15,6 +15,10 @@ export function useDriverOverview() {
   return useQuery({
     queryKey: driverKeys.overview(),
     queryFn: ({ signal }) => driverApi.getOverview(signal),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 }
 
@@ -29,6 +33,10 @@ export function useDriverJobs() {
   return useQuery({
     queryKey: driverKeys.jobs(),
     queryFn: ({ signal }) => driverApi.listJobs(signal),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 }
 
@@ -150,6 +158,10 @@ export function useVehicleOwnerOverview() {
   return useQuery({
     queryKey: vehicleOwnerKeys.overview(),
     queryFn: ({ signal }) => vehicleOwnerApi.getOverview(signal),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 }
 
@@ -164,6 +176,10 @@ export function useOwnerRentals() {
   return useQuery({
     queryKey: vehicleOwnerKeys.rentals(),
     queryFn: ({ signal }) => vehicleOwnerApi.listRentals(signal),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
   });
 }
 
