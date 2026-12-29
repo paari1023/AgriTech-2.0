@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
@@ -30,7 +30,10 @@ describe('MarketplacePage', () => {
     await user.type(await screen.findByRole('searchbox', { name: 'Search listings' }), 'carrots');
     await user.selectOptions(screen.getByLabelText('Category'), 'Produce');
     await user.selectOptions(screen.getByLabelText('Location'), 'Nuwara Eliya');
-    await user.selectOptions(screen.getByLabelText('Sale type'), 'direct');
+    await user.click(screen.getByRole('button', { name: 'Sale type' }));
+    await user.click(
+      within(screen.getByRole('listbox')).getByRole('button', { name: 'Direct Buy' }),
+    );
 
     expect(screen.getByText('Nothing matches these filters yet.')).toBeInTheDocument();
     expect(screen.queryByText('carrots', { exact: true })).not.toBeInTheDocument();
