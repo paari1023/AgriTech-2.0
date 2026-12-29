@@ -2,6 +2,8 @@ package application
 
 import (
 	"context"
+	"encoding/json"
+	"math"
 	"strings"
 
 	"github.com/paari1023/AgriTech/backend/internal/modules/market/application/ports"
@@ -10,10 +12,52 @@ import (
 
 type BuyerService struct {
 	repository ports.BuyerRepository
+	geocoder   ports.Geocoder
 }
 
 func NewBuyerService(repository ports.BuyerRepository) *BuyerService {
 	return &BuyerService{repository: repository}
+}
+
+func (s *BuyerService) WithGeocoder(geocoder ports.Geocoder) *BuyerService {
+	s.geocoder = geocoder
+	return s
+}
+
+func (s *BuyerService) SearchLocations(ctx context.Context, query string, limit int) (json.RawMessage, error) {
+	if s.geocoder == nil {
+		return nil, domain.ErrUnavailable
+	}
+	trimmed := strings.TrimSpace(query)
+	if len([]rune(trimmed)) < 2 || len([]rune(trimmed)) > 200 {
+		return nil, domain.ErrInvalidInput
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+	if limit > 15 {
+		limit = 15
+	}
+	raw, err := s.geocoder.SearchLocations(ctx, trimmed, limit)
+	if err != nil {
+		return nil, domain.ErrUnavailable
+	}
+	return raw, nil
+}
+
+func (s *BuyerService) ReverseGeocode(ctx context.Context, lat, lng float64) (json.RawMessage, error) {
+	if s.geocoder == nil {
+		return nil, domain.ErrUnavailable
+	}
+	if math.IsNaN(lat) || math.IsInf(lat, 0) || math.IsNaN(lng) || math.IsInf(lng, 0) ||
+		lat < -90 || lat > 90 || lng < -180 || lng > 180 {
+		return nil, domain.ErrInvalidInput
+	}
+	raw, err := s.geocoder.ReverseGeocode(ctx, lat, lng)
+	if err != nil {
+		return nil, domain.ErrUnavailable
+	}
+	return raw, nil
 }
 
 func (s *BuyerService) ListListings(

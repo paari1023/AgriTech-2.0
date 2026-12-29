@@ -1,5 +1,6 @@
 'use client';
 
+import { Dropdown } from '@/components/ui';
 import {
   LISTING_SALE_TYPE_OPTIONS,
   SALE_TYPE_OPTIONS,
@@ -14,6 +15,7 @@ type BaseProps = {
   disabled?: boolean;
   required?: boolean;
   className?: string;
+  fullWidth?: boolean;
 };
 
 type FilterModeProps = BaseProps & {
@@ -31,7 +33,7 @@ type ListingModeProps = BaseProps & {
 export type SaleTypeFilterProps = FilterModeProps | ListingModeProps;
 
 export function SaleTypeFilter(props: SaleTypeFilterProps) {
-  const { id, name, ariaLabel, disabled, required, className } = props;
+  const { id, name, ariaLabel, disabled, required, className, fullWidth = true } = props;
 
   if (props.mode === 'listing') {
     return (
@@ -55,21 +57,16 @@ export function SaleTypeFilter(props: SaleTypeFilterProps) {
   }
 
   return (
-    <select
+    <Dropdown
       id={id}
       name={name}
       aria-label={ariaLabel}
       disabled={disabled}
-      required={required}
+      fullWidth={fullWidth}
       className={className}
       value={props.value}
-      onChange={(event) => props.onChange(event.target.value as SaleTypeFilterValue)}
-    >
-      {SALE_TYPE_OPTIONS.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
+      onChange={(value) => props.onChange(value as SaleTypeFilterValue)}
+      options={SALE_TYPE_OPTIONS}
+    />
   );
 }

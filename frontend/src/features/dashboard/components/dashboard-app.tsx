@@ -81,7 +81,8 @@ const sellerPageIcons: Record<SellerPage, LucideIcon> = {
 const buyerPageIcons: Record<BuyerPage, LucideIcon> = {
   marketplace: Store,
   bids: Handshake,
-  orders: Truck,
+  orders: PackageCheck,
+  transport: Truck,
   storage: Warehouse,
   forecast: ChartNoAxesCombined,
   'stored-goods': PackageCheck,

@@ -32,6 +32,55 @@ func TestNormalizeCreateSellerListingValidatesRequiredAndOptionalFields(t *testi
 		t.Fatalf("expected default saleType=direct, got %+v err=%v", defaultSaleType, err)
 	}
 
+	lat, lng := 7.8731, 80.7718
+	townFallback, err := NormalizeCreateSellerListing(CreateSellerListing{
+		Product:       "Big Onions",
+		NearestTown:   " Dambulla ",
+		PickupAddress: " Dambulla Economic Centre ",
+		PickupLat:     &lat,
+		PickupLng:     &lng,
+		Quantity:      120,
+		PricePerKg:    260,
+	})
+	if err != nil || townFallback.Location != "Dambulla" || townFallback.NearestTown != "Dambulla" {
+		t.Fatalf("expected nearestTown fallback into location, got %+v err=%v", townFallback, err)
+	}
+
+	badLat := 95.0
+	validLng := 79.9009
+	if _, err := NormalizeCreateSellerListing(CreateSellerListing{
+		Product:    "Carrots",
+		Location:   "Kandy",
+		PickupLat:  &badLat,
+		PickupLng:  &validLng,
+		Quantity:   20,
+		PricePerKg: 150,
+	}); err == nil {
+		t.Fatal("expected out-of-range latitude to fail validation")
+	}
+
+	if _, err := NormalizeCreateSellerListing(CreateSellerListing{
+		Product:    "Carrots",
+		Location:   "Kandy",
+		PickupLat:  &lat,
+		Quantity:   20,
+		PricePerKg: 150,
+	}); err == nil {
+		t.Fatal("expected unpaired latitude without longitude to fail validation")
+	}
+
+	addressFallback, err := NormalizeCreateSellerListing(CreateSellerListing{
+		Product:       "King Coconuts",
+		PickupAddress: "University of Moratuwa, Bandaranayake Mawatha, Katubedda, Moratuwa",
+		PickupLat:     &lat,
+		PickupLng:     &lng,
+		Quantity:      100,
+		PricePerKg:    140,
+	})
+	if err != nil || addressFallback.Location == "" {
+		t.Fatalf("expected pickupAddress fallback into location, got %+v err=%v", addressFallback, err)
+	}
+
 	tooLargeMin := 300.0
 	for _, invalid := range []CreateSellerListing{
 		{Product: "A", Location: "Kandy", Quantity: 10, PricePerKg: 100},

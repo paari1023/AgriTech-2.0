@@ -893,6 +893,38 @@ paths:
         '200': { description: "Verified batch passport combining plot verification, plan approval, input/PHI compliance, disease history, and yield grade." }
         '403': { description: Caller is not authorized to view this batch passport. }
         '404': { description: Harvest batch not found. }
+  /api/v1/market/locations/search:
+    get:
+      summary: Search Sri Lankan pickup and delivery locations (Nominatim-backed autocomplete)
+      description: Requires Buyer or Seller role and buyer.market.read or seller.market.read permission. Proxies Sri Lankan OpenStreetMap Nominatim results with server-side TTL caching.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 200 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 15, default: 10 } }
+      responses:
+        '200': { description: Array of Nominatim JSONv2 location suggestions within Sri Lanka. }
+        '400': { description: Query shorter than 2 characters or invalid limit. }
+        '401': { description: Authentication required. }
+        '403': { description: Buyer or Seller market read permission required. }
+        '503': { description: Upstream geocoding service temporarily unavailable. }
+  /api/v1/market/locations/reverse:
+    get:
+      summary: Reverse-geocode map pin coordinates into a Sri Lankan address
+      description: Requires Buyer or Seller role and buyer.market.read or seller.market.read permission.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: lon, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+      responses:
+        '200': { description: Nominatim JSONv2 reverse-geocoded place and structured address. }
+        '400': { description: Invalid or out-of-range coordinates. }
+        '401': { description: Authentication required. }
+        '403': { description: Buyer or Seller market read permission required. }
+        '503': { description: Upstream geocoding service temporarily unavailable. }
   /api/market/listings:
     get:
       summary: Search published market listings
@@ -996,6 +1028,112 @@ paths:
       responses:
         '200': { description: Bid withdrawn. }
         '409': { description: Bid is no longer pending. }
+  /api/seller/listings:
+    get:
+      summary: List product listings owned by the authenticated seller
+      description: Requires Seller role and seller.market.listings.manage.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Seller listings including structured pickup location and coordinate fields. }
+    post:
+      summary: Create a seller product listing with pickup location and coordinates
+      description: Requires a same-origin request, Seller role, and seller.market.listings.manage.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product, quantityKg, pricePerKg]
+              properties:
+                product: { type: string, minLength: 2, maxLength: 120 }
+                category: { type: string, maxLength: 80 }
+                variety: { type: string, maxLength: 80 }
+                quality: { type: string, maxLength: 60 }
+                description: { type: string, maxLength: 2000 }
+                location: { type: string, minLength: 2, maxLength: 140 }
+                nearestTown: { type: string, maxLength: 140 }
+                pickupAddress: { type: string, maxLength: 500 }
+                pickupLat: { type: number, minimum: -90, maximum: 90 }
+                pickupLng: { type: number, minimum: -180, maximum: 180 }
+                quantityKg: { type: number, exclusiveMinimum: 0 }
+                minimumOrderKg: { type: number, minimum: 0 }
+                pricePerKg: { type: number, exclusiveMinimum: 0 }
+                saleType: { type: string, enum: [direct, bid] }
+                status: { type: string, enum: [draft, published, inactive, unavailable] }
+                harvestDate: { type: string, format: date }
+                expiresAt: { type: string, format: date }
+                imageUrl: { type: string, maxLength: 512 }
+      responses:
+        '201': { description: Created seller listing. }
+        '400': { description: Invalid listing or coordinate fields. }
+  /api/seller/listings/{id}:
+    patch:
+      summary: Update a seller product listing including pickup location and coordinates
+      description: Requires a same-origin request, Seller role, seller.market.listings.manage, and listing ownership.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                product: { type: string, minLength: 2, maxLength: 120 }
+                category: { type: string, maxLength: 80 }
+                variety: { type: string, maxLength: 80 }
+                quality: { type: string, maxLength: 60 }
+                description: { type: string, maxLength: 2000 }
+                location: { type: string, minLength: 2, maxLength: 140 }
+                nearestTown: { type: string, maxLength: 140 }
+                pickupAddress: { type: string, maxLength: 500 }
+                pickupLat: { type: number, minimum: -90, maximum: 90 }
+                pickupLng: { type: number, minimum: -180, maximum: 180 }
+                quantityKg: { type: number, exclusiveMinimum: 0 }
+                minimumOrderKg: { type: number, minimum: 0 }
+                pricePerKg: { type: number, exclusiveMinimum: 0 }
+                saleType: { type: string, enum: [direct, bid] }
+                status: { type: string, enum: [draft, published, inactive, unavailable] }
+                harvestDate: { type: string, format: date }
+                expiresAt: { type: string, format: date }
+                imageUrl: { type: string, maxLength: 512 }
+      responses:
+        '200': { description: Updated seller listing. }
+        '400': { description: Invalid listing or coordinate fields. }
+        '404': { description: Listing not found. }
+        '409': { description: Stock reduction conflicts with committed orders or bids. }
+    delete:
+      summary: Delete a seller product listing without active commitments
+      description: Requires a same-origin request, Seller role, seller.market.listings.manage, and listing ownership.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Listing deleted. }
+        '404': { description: Listing not found. }
+        '409': { description: Listing has bids or orders and cannot be deleted. }
+  /api/seller/reviews:
+    get:
+      summary: List genuine buyer reviews and rating summary for the authenticated seller
+      description: Requires Seller role and seller.market.read permission. Returns average rating, total review count, and individual buyer reviews without exposing private buyer contact information.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: Seller rating summary and reviews list. }
+        '401': { description: Authentication required. }
+        '403': { description: Seller role or permission required. }
   /api/seller/bids/{id}/decision:
     post:
       summary: Accept or decline a bid on the seller's listing

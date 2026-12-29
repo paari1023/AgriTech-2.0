@@ -36,6 +36,7 @@ func (h *SellerHandler) Register(mux *http.ServeMux, identity *identityhttp.Hand
 	mux.Handle("GET /api/seller/bids", sellerRoute("seller.market.bids.manage", h.listBids))
 	mux.Handle("GET /api/seller/orders", sellerRoute("seller.orders.manage", h.listOrders))
 	mux.Handle("PATCH /api/seller/orders/{id}/status", unsafe(sellerRoute("seller.orders.manage", h.updateOrderStatus)))
+	mux.Handle("GET /api/seller/reviews", sellerRoute("seller.market.read", h.listReviews))
 }
 
 func (h *SellerHandler) listListings(w http.ResponseWriter, r *http.Request) {
@@ -51,20 +52,24 @@ func (h *SellerHandler) listListings(w http.ResponseWriter, r *http.Request) {
 
 func (h *SellerHandler) createListing(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Product      string   `json:"product"`
-		Category     string   `json:"category"`
-		Variety      string   `json:"variety"`
-		Quality      string   `json:"quality"`
-		Description  string   `json:"description"`
-		Location     string   `json:"location"`
-		Quantity     float64  `json:"quantityKg"`
-		MinimumOrder *float64 `json:"minimumOrderKg"`
-		PricePerKg   float64  `json:"pricePerKg"`
-		SaleType     string   `json:"saleType"`
-		Status       string   `json:"status"`
-		HarvestDate  string   `json:"harvestDate"`
-		ExpiresAt    string   `json:"expiresAt"`
-		ImageURL     string   `json:"imageUrl"`
+		Product       string   `json:"product"`
+		Category      string   `json:"category"`
+		Variety       string   `json:"variety"`
+		Quality       string   `json:"quality"`
+		Description   string   `json:"description"`
+		Location      string   `json:"location"`
+		NearestTown   string   `json:"nearestTown"`
+		PickupAddress string   `json:"pickupAddress"`
+		PickupLat     *float64 `json:"pickupLat"`
+		PickupLng     *float64 `json:"pickupLng"`
+		Quantity      float64  `json:"quantityKg"`
+		MinimumOrder  *float64 `json:"minimumOrderKg"`
+		PricePerKg    float64  `json:"pricePerKg"`
+		SaleType      string   `json:"saleType"`
+		Status        string   `json:"status"`
+		HarvestDate   string   `json:"harvestDate"`
+		ExpiresAt     string   `json:"expiresAt"`
+		ImageURL      string   `json:"imageUrl"`
 	}
 	if err := httpx.Decode(w, r, &body); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "Request body is invalid.")
@@ -72,20 +77,24 @@ func (h *SellerHandler) createListing(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := identityhttp.CurrentPrincipal(r.Context())
 	result, err := h.service.CreateListing(r.Context(), principal.UserID, domain.CreateSellerListing{
-		Product:      body.Product,
-		Category:     body.Category,
-		Variety:      body.Variety,
-		Quality:      body.Quality,
-		Description:  body.Description,
-		Location:     body.Location,
-		Quantity:     body.Quantity,
-		MinimumOrder: body.MinimumOrder,
-		PricePerKg:   body.PricePerKg,
-		SaleType:     body.SaleType,
-		Status:       body.Status,
-		HarvestDate:  body.HarvestDate,
-		ExpiresAt:    body.ExpiresAt,
-		ImageURL:     body.ImageURL,
+		Product:       body.Product,
+		Category:      body.Category,
+		Variety:       body.Variety,
+		Quality:       body.Quality,
+		Description:   body.Description,
+		Location:      body.Location,
+		NearestTown:   body.NearestTown,
+		PickupAddress: body.PickupAddress,
+		PickupLat:     body.PickupLat,
+		PickupLng:     body.PickupLng,
+		Quantity:      body.Quantity,
+		MinimumOrder:  body.MinimumOrder,
+		PricePerKg:    body.PricePerKg,
+		SaleType:      body.SaleType,
+		Status:        body.Status,
+		HarvestDate:   body.HarvestDate,
+		ExpiresAt:     body.ExpiresAt,
+		ImageURL:      body.ImageURL,
 	})
 	if err != nil {
 		writeSellerError(w, err)
@@ -96,20 +105,24 @@ func (h *SellerHandler) createListing(w http.ResponseWriter, r *http.Request) {
 
 func (h *SellerHandler) updateListing(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Product      *string  `json:"product"`
-		Category     *string  `json:"category"`
-		Variety      *string  `json:"variety"`
-		Quality      *string  `json:"quality"`
-		Description  *string  `json:"description"`
-		Location     *string  `json:"location"`
-		Quantity     *float64 `json:"quantityKg"`
-		MinimumOrder *float64 `json:"minimumOrderKg"`
-		PricePerKg   *float64 `json:"pricePerKg"`
-		SaleType     *string  `json:"saleType"`
-		Status       *string  `json:"status"`
-		HarvestDate  *string  `json:"harvestDate"`
-		ExpiresAt    *string  `json:"expiresAt"`
-		ImageURL     *string  `json:"imageUrl"`
+		Product       *string  `json:"product"`
+		Category      *string  `json:"category"`
+		Variety       *string  `json:"variety"`
+		Quality       *string  `json:"quality"`
+		Description   *string  `json:"description"`
+		Location      *string  `json:"location"`
+		NearestTown   *string  `json:"nearestTown"`
+		PickupAddress *string  `json:"pickupAddress"`
+		PickupLat     *float64 `json:"pickupLat"`
+		PickupLng     *float64 `json:"pickupLng"`
+		Quantity      *float64 `json:"quantityKg"`
+		MinimumOrder  *float64 `json:"minimumOrderKg"`
+		PricePerKg    *float64 `json:"pricePerKg"`
+		SaleType      *string  `json:"saleType"`
+		Status        *string  `json:"status"`
+		HarvestDate   *string  `json:"harvestDate"`
+		ExpiresAt     *string  `json:"expiresAt"`
+		ImageURL      *string  `json:"imageUrl"`
 	}
 	if err := httpx.Decode(w, r, &body); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "Request body is invalid.")
@@ -117,20 +130,24 @@ func (h *SellerHandler) updateListing(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := identityhttp.CurrentPrincipal(r.Context())
 	result, err := h.service.UpdateListing(r.Context(), principal.UserID, r.PathValue("id"), domain.UpdateSellerListing{
-		Product:      body.Product,
-		Category:     body.Category,
-		Variety:      body.Variety,
-		Quality:      body.Quality,
-		Description:  body.Description,
-		Location:     body.Location,
-		Quantity:     body.Quantity,
-		MinimumOrder: body.MinimumOrder,
-		PricePerKg:   body.PricePerKg,
-		SaleType:     body.SaleType,
-		Status:       body.Status,
-		HarvestDate:  body.HarvestDate,
-		ExpiresAt:    body.ExpiresAt,
-		ImageURL:     body.ImageURL,
+		Product:       body.Product,
+		Category:      body.Category,
+		Variety:       body.Variety,
+		Quality:       body.Quality,
+		Description:   body.Description,
+		Location:      body.Location,
+		NearestTown:   body.NearestTown,
+		PickupAddress: body.PickupAddress,
+		PickupLat:     body.PickupLat,
+		PickupLng:     body.PickupLng,
+		Quantity:      body.Quantity,
+		MinimumOrder:  body.MinimumOrder,
+		PricePerKg:    body.PricePerKg,
+		SaleType:      body.SaleType,
+		Status:        body.Status,
+		HarvestDate:   body.HarvestDate,
+		ExpiresAt:     body.ExpiresAt,
+		ImageURL:      body.ImageURL,
 	})
 	if err != nil {
 		writeSellerError(w, err)
@@ -184,6 +201,17 @@ func (h *SellerHandler) updateOrderStatus(w http.ResponseWriter, r *http.Request
 		writeSellerError(w, err)
 		return
 	}
+	httpx.JSON(w, http.StatusOK, result)
+}
+
+func (h *SellerHandler) listReviews(w http.ResponseWriter, r *http.Request) {
+	principal, _ := identityhttp.CurrentPrincipal(r.Context())
+	result, err := h.service.ListReviews(r.Context(), principal.UserID)
+	if err != nil {
+		writeSellerError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, result)
 }
 

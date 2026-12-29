@@ -14,6 +14,10 @@ type SellerListing struct {
 	Quality         string     `json:"quality,omitempty"`
 	Description     string     `json:"description,omitempty"`
 	Location        string     `json:"location,omitempty"`
+	NearestTown     string     `json:"nearestTown,omitempty"`
+	PickupAddress   string     `json:"pickupAddress,omitempty"`
+	PickupLat       *float64   `json:"pickupLat,omitempty"`
+	PickupLng       *float64   `json:"pickupLng,omitempty"`
 	Quantity        float64    `json:"quantityKg"`
 	Available       float64    `json:"availableQuantityKg"`
 	MinimumOrder    *float64   `json:"minimumOrderKg,omitempty"`
@@ -30,37 +34,61 @@ type SellerListing struct {
 }
 
 type CreateSellerListing struct {
-	Product      string
-	Category     string
-	Variety      string
-	Quality      string
-	Description  string
-	Location     string
-	Quantity     float64
-	MinimumOrder *float64
-	PricePerKg   float64
-	SaleType     string
-	Status       string
-	HarvestDate  string
-	ExpiresAt    string
-	ImageURL     string
+	Product       string
+	Category      string
+	Variety       string
+	Quality       string
+	Description   string
+	Location      string
+	NearestTown   string
+	PickupAddress string
+	PickupLat     *float64
+	PickupLng     *float64
+	Quantity      float64
+	MinimumOrder  *float64
+	PricePerKg    float64
+	SaleType      string
+	Status        string
+	HarvestDate   string
+	ExpiresAt     string
+	ImageURL      string
 }
 
 type UpdateSellerListing struct {
-	Product      *string
-	Category     *string
-	Variety      *string
-	Quality      *string
-	Description  *string
-	Location     *string
-	Quantity     *float64
-	MinimumOrder *float64
-	PricePerKg   *float64
-	SaleType     *string
-	Status       *string
-	HarvestDate  *string
-	ExpiresAt    *string
-	ImageURL     *string
+	Product       *string
+	Category      *string
+	Variety       *string
+	Quality       *string
+	Description   *string
+	Location      *string
+	NearestTown   *string
+	PickupAddress *string
+	PickupLat     *float64
+	PickupLng     *float64
+	Quantity      *float64
+	MinimumOrder  *float64
+	PricePerKg    *float64
+	SaleType      *string
+	Status        *string
+	HarvestDate   *string
+	ExpiresAt     *string
+	ImageURL      *string
+}
+
+type SellerReviewItem struct {
+	ID           string    `json:"id"`
+	OrderID      string    `json:"orderId"`
+	Product      string    `json:"product"`
+	ReviewerName string    `json:"reviewerName"`
+	Rating       int       `json:"rating"`
+	Comment      string    `json:"comment,omitempty"`
+	CreatedAt    time.Time `json:"createdAt"`
+}
+
+type SellerReviewsSummary struct {
+	AverageRating *float64           `json:"averageRating,omitempty"`
+	TotalReviews  int64              `json:"totalReviews"`
+	Items         []SellerReviewItem `json:"items"`
 }
 
 type SellerBid struct {
@@ -78,28 +106,35 @@ type SellerBid struct {
 }
 
 type SellerOrder struct {
-	ID               string     `json:"id"`
-	ListingID        string     `json:"listingId"`
-	BidID            *string    `json:"bidId,omitempty"`
-	Reference        string     `json:"reference"`
-	BuyerID          string     `json:"buyerId"`
-	BuyerName        string     `json:"buyerName"`
-	BuyerContact     string     `json:"buyerContact,omitempty"`
-	Product          string     `json:"product"`
-	Location         string     `json:"location,omitempty"`
-	Quantity         float64    `json:"quantityKg"`
-	Price            float64    `json:"pricePerKg"`
-	Total            float64    `json:"total"`
-	Status           string     `json:"status"`
-	DeliveryAddress  string     `json:"deliveryAddress,omitempty"`
-	Notes            string     `json:"notes,omitempty"`
-	CreatedAt        time.Time  `json:"createdAt"`
-	HoldExpiresAt    *time.Time `json:"holdExpiresAt,omitempty"`
-	DeliveryID       *string    `json:"deliveryId,omitempty"`
-	DeliveryStatus   *string    `json:"deliveryStatus,omitempty"`
-	VehicleType      *string    `json:"vehicleType,omitempty"`
-	PickupTime       *time.Time `json:"pickupTime,omitempty"`
-	EstimatedArrival *time.Time `json:"estimatedArrival,omitempty"`
+	ID                  string     `json:"id"`
+	ListingID           string     `json:"listingId"`
+	BidID               *string    `json:"bidId,omitempty"`
+	Reference           string     `json:"reference"`
+	BuyerID             string     `json:"buyerId"`
+	BuyerName           string     `json:"buyerName"`
+	BuyerContact        string     `json:"buyerContact,omitempty"`
+	Product             string     `json:"product"`
+	Location            string     `json:"location,omitempty"`
+	PickupNearestTown   string     `json:"pickupNearestTown,omitempty"`
+	PickupAddress       string     `json:"pickupAddress,omitempty"`
+	PickupLat           *float64   `json:"pickupLat,omitempty"`
+	PickupLng           *float64   `json:"pickupLng,omitempty"`
+	Quantity            float64    `json:"quantityKg"`
+	Price               float64    `json:"pricePerKg"`
+	Total               float64    `json:"total"`
+	Status              string     `json:"status"`
+	DeliveryAddress     string     `json:"deliveryAddress,omitempty"`
+	DeliveryNearestTown string     `json:"deliveryNearestTown,omitempty"`
+	DeliveryLat         *float64   `json:"deliveryLat,omitempty"`
+	DeliveryLng         *float64   `json:"deliveryLng,omitempty"`
+	Notes               string     `json:"notes,omitempty"`
+	CreatedAt           time.Time  `json:"createdAt"`
+	HoldExpiresAt       *time.Time `json:"holdExpiresAt,omitempty"`
+	DeliveryID          *string    `json:"deliveryId,omitempty"`
+	DeliveryStatus      *string    `json:"deliveryStatus,omitempty"`
+	VehicleType         *string    `json:"vehicleType,omitempty"`
+	PickupTime          *time.Time `json:"pickupTime,omitempty"`
+	EstimatedArrival    *time.Time `json:"estimatedArrival,omitempty"`
 }
 
 func NormalizeCreateSellerListing(input CreateSellerListing) (CreateSellerListing, error) {
@@ -109,6 +144,14 @@ func NormalizeCreateSellerListing(input CreateSellerListing) (CreateSellerListin
 	input.Quality = strings.TrimSpace(input.Quality)
 	input.Description = strings.TrimSpace(input.Description)
 	input.Location = strings.TrimSpace(input.Location)
+	input.NearestTown = strings.TrimSpace(input.NearestTown)
+	input.PickupAddress = strings.TrimSpace(input.PickupAddress)
+	if input.Location == "" && input.NearestTown != "" {
+		input.Location = truncateRunes(input.NearestTown, 140)
+	}
+	if input.Location == "" && input.PickupAddress != "" {
+		input.Location = truncateRunes(input.PickupAddress, 140)
+	}
 	input.SaleType = strings.ToLower(strings.TrimSpace(input.SaleType))
 	input.Status = strings.ToLower(strings.TrimSpace(input.Status))
 	input.HarvestDate = strings.TrimSpace(input.HarvestDate)
@@ -119,6 +162,12 @@ func NormalizeCreateSellerListing(input CreateSellerListing) (CreateSellerListin
 		return CreateSellerListing{}, ErrInvalidInput
 	}
 	if len([]rune(input.Location)) < 2 || len([]rune(input.Location)) > 140 {
+		return CreateSellerListing{}, ErrInvalidInput
+	}
+	if len([]rune(input.NearestTown)) > 140 || len([]rune(input.PickupAddress)) > 500 {
+		return CreateSellerListing{}, ErrInvalidInput
+	}
+	if !validOptionalCoordinates(input.PickupLat, input.PickupLng) {
 		return CreateSellerListing{}, ErrInvalidInput
 	}
 	if len([]rune(input.Category)) > 80 || len([]rune(input.Variety)) > 80 ||
@@ -204,6 +253,23 @@ func NormalizeUpdateSellerListing(input UpdateSellerListing) (UpdateSellerListin
 			return UpdateSellerListing{}, ErrInvalidInput
 		}
 		input.Location = &trimmed
+	}
+	if input.NearestTown != nil {
+		trimmed := strings.TrimSpace(*input.NearestTown)
+		if len([]rune(trimmed)) > 140 {
+			return UpdateSellerListing{}, ErrInvalidInput
+		}
+		input.NearestTown = &trimmed
+	}
+	if input.PickupAddress != nil {
+		trimmed := strings.TrimSpace(*input.PickupAddress)
+		if len([]rune(trimmed)) > 500 {
+			return UpdateSellerListing{}, ErrInvalidInput
+		}
+		input.PickupAddress = &trimmed
+	}
+	if !validOptionalCoordinates(input.PickupLat, input.PickupLng) {
+		return UpdateSellerListing{}, ErrInvalidInput
 	}
 	if input.Quantity != nil && !validQuantity(*input.Quantity) {
 		return UpdateSellerListing{}, ErrInvalidInput
@@ -316,4 +382,33 @@ func isValidImageURL(raw string) bool {
 		return false
 	}
 	return strings.HasPrefix(raw, "/assets/")
+}
+
+func validOptionalCoordinates(lat, lng *float64) bool {
+	if (lat == nil) != (lng == nil) {
+		return false
+	}
+	return validOptionalLatitude(lat) && validOptionalLongitude(lng)
+}
+
+func truncateRunes(value string, limit int) string {
+	runes := []rune(strings.TrimSpace(value))
+	if len(runes) <= limit {
+		return string(runes)
+	}
+	return strings.TrimSpace(string(runes[:limit]))
+}
+
+func validOptionalLatitude(value *float64) bool {
+	if value == nil {
+		return true
+	}
+	return !math.IsNaN(*value) && !math.IsInf(*value, 0) && *value >= -90 && *value <= 90
+}
+
+func validOptionalLongitude(value *float64) bool {
+	if value == nil {
+		return true
+	}
+	return !math.IsNaN(*value) && !math.IsInf(*value, 0) && *value >= -180 && *value <= 180
 }

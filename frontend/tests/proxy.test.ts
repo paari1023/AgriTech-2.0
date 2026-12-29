@@ -70,6 +70,7 @@ describe('dashboard session guard', () => {
     expect(csp).toContain('frame-src');
     expect(csp).toContain('https://auth.test.firebaseapp.com');
     expect(csp).toContain('https://*.tile.openstreetmap.org');
+    expect(csp).toContain('https://nominatim.openstreetmap.org');
     expect(csp).toContain("frame-ancestors 'none'");
     expect(response.headers.get('x-nonce')).toBeTruthy();
   });

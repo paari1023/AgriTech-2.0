@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	buyerhttp "github.com/paari1023/AgriTech/backend/internal/modules/market/adapters/inbound/http"
+	"github.com/paari1023/AgriTech/backend/internal/modules/market/adapters/outbound/nominatim"
 	"github.com/paari1023/AgriTech/backend/internal/modules/market/adapters/outbound/postgres"
 	"github.com/paari1023/AgriTech/backend/internal/modules/market/application"
 	"github.com/paari1023/AgriTech/backend/internal/shared/moduledeps"
@@ -21,7 +22,8 @@ type Module struct {
 
 func NewModule(dependencies moduledeps.Dependencies) *Module {
 	buyerRepository := postgres.NewBuyerRepository(dependencies.Database)
-	buyerService := application.NewBuyerService(buyerRepository)
+	geocoder := nominatim.NewClient()
+	buyerService := application.NewBuyerService(buyerRepository).WithGeocoder(geocoder)
 	sellerRepository := postgres.NewSellerRepository(dependencies.Database)
 	sellerService := application.NewSellerService(sellerRepository)
 	caRepository := postgres.NewConsumerAffairsRepository(dependencies.Database)

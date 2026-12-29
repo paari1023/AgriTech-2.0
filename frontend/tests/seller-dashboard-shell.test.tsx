@@ -155,7 +155,7 @@ describe('Seller and Buyer dashboard shell integration', () => {
       ['Marketplace', 'marketplace'],
       ['My Listings', 'listings'],
       ['Buyer Bids', 'bids'],
-      ['Dispatch & Transport', 'dispatch'],
+      ['My Orders', 'dispatch'],
       ['Transaction History', 'transactions'],
     ]) {
       expect(within(sellerNavigation).getByRole('link', { name: label })).toHaveAttribute(

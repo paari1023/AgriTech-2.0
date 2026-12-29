@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import {
+  AlertCircle,
   ArrowDownToLine,
   ArrowRight,
   ArrowUpRight,
@@ -25,6 +26,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Star,
   Store,
   Tag,
   Trash2,
@@ -41,6 +43,11 @@ import { marketKeys } from '@/features/market/api/queries';
 import { SaleTypeFilter } from '@/features/market/shared/components/sale-type-filter';
 import { SharedMarketplace } from '@/features/market/shared/components/shared-marketplace';
 import {
+  findSriLankanDistrict,
+  LocationPicker,
+} from '@/features/market/shared/components/location-picker';
+import { OrderTimeline } from '@/features/market/shared/components/order-timeline';
+import {
   formatDate,
   formatDateTime,
   formatMoney,
@@ -51,7 +58,6 @@ import {
   LISTING_SALE_TYPE_OPTIONS,
   MARKETPLACE_CATEGORIES,
   PRODUCE_IMAGE_PRESETS,
-  SRI_LANKAN_DISTRICTS,
   type SaleType,
 } from '@/features/market/shared/types';
 import {
@@ -89,6 +95,12 @@ const blankProduct: ProductFormValues = {
   quality: '',
   description: '',
   location: '',
+  nearestTown: '',
+  pickupLocationName: '',
+  pickupDistrict: '',
+  pickupAddress: '',
+  pickupLat: null,
+  pickupLng: null,
   pricePerKg: '',
   quantityKg: '',
   minimumOrderKg: '',
@@ -98,6 +110,24 @@ const blankProduct: ProductFormValues = {
   expiresAt: '',
   imageUrl: '/assets/produce-generic.svg',
 };
+
+function formatListingLocation(listing: {
+  location?: string;
+  nearestTown?: string;
+  pickupAddress?: string;
+}): string {
+  const town = listing.nearestTown?.trim() || '';
+  const region = listing.location?.trim() || '';
+  const address = listing.pickupAddress?.trim() || '';
+  const primary =
+    town && region && !region.toLowerCase().includes(town.toLowerCase())
+      ? `${town}, ${region}`
+      : region || town;
+  if (address && primary && !address.toLowerCase().includes(primary.toLowerCase())) {
+    return `${primary} · ${address}`;
+  }
+  return address || primary;
+}
 
 function normalizeSaleType(value?: string): SaleType {
   if (value === 'bid') return 'bid';
@@ -140,6 +170,30 @@ function InfoBanner({ children }: { children: ReactNode }) {
       <Info aria-hidden="true" />
       <p>{children}</p>
     </aside>
+  );
+}
+
+function ErrorStateCard({
+  title,
+  message,
+  onRetry,
+  retrying = false,
+}: {
+  title: string;
+  message: string;
+  onRetry: () => void;
+  retrying?: boolean;
+}) {
+  return (
+    <div className={styles.errorState} role="alert">
+      <AlertCircle aria-hidden="true" />
+      <h3>{title}</h3>
+      <p>{message}</p>
+      <button className={styles.primaryButton} type="button" disabled={retrying} onClick={onRetry}>
+        <RefreshCw className={retrying ? 'animate-spin' : undefined} aria-hidden="true" />
+        Retry
+      </button>
+    </div>
   );
 }
 
@@ -298,6 +352,7 @@ function SellerWorkspaceContent({
         orders: [] as SellerOrder[],
         deliveries: [] as SellerDelivery[],
         transactions: [] as SellerTransaction[],
+        ordersLoadError: '',
         partialErrors: [] as string[],
       };
       const opts = { signal };
@@ -320,8 +375,13 @@ function SellerWorkspaceContent({
         ) {
           throw new DOMException('The request was cancelled.', 'AbortError');
         }
-        if (ordersRes.status === 'fulfilled') result.orders = ordersRes.value.items ?? [];
-        else result.partialErrors.push(`Orders: ${errorMessage(ordersRes.reason)}`);
+        if (ordersRes.status === 'fulfilled') {
+          result.orders = ordersRes.value.items ?? [];
+        } else {
+          const msg = errorMessage(ordersRes.reason);
+          result.ordersLoadError = msg;
+          result.partialErrors.push(`Orders: ${msg}`);
+        }
         if (deliveriesRes.status === 'fulfilled')
           result.deliveries = deliveriesRes.value.items ?? [];
         else result.partialErrors.push(`Deliveries: ${errorMessage(deliveriesRes.reason)}`);
@@ -343,10 +403,14 @@ function SellerWorkspaceContent({
   const transactions = useMemo(() => pageData?.transactions ?? [], [pageData]);
   const loading = page !== 'marketplace' && pageQuery.isPending;
   const refreshing = pageQuery.isFetching && !loading;
+  const primaryLoadFailed =
+    page !== 'marketplace' &&
+    ((Boolean(pageQuery.error) && !pageData) ||
+      (page === 'dispatch' && Boolean(pageData?.ordersLoadError)));
   const pageError = pageQuery.error
     ? errorMessage(pageQuery.error)
     : (pageData?.partialErrors.join(' · ') ?? '');
-  const displayedError = error || pageError;
+  const displayedError = error || (!primaryLoadFailed ? pageError : '');
 
   const sellerMutation = useMutation({
     mutationFn: (action: () => Promise<unknown>) => action(),
@@ -408,6 +472,16 @@ function SellerWorkspaceContent({
             quality: listing.quality || '',
             description: listing.description || '',
             location: listing.location || '',
+            nearestTown: listing.nearestTown || listing.location || '',
+            pickupLocationName:
+              listing.pickupAddress?.split(',')[0]?.trim() ||
+              listing.nearestTown ||
+              listing.location ||
+              '',
+            pickupDistrict: findSriLankanDistrict(listing.location, listing.pickupAddress),
+            pickupAddress: listing.pickupAddress || '',
+            pickupLat: listing.pickupLat ?? null,
+            pickupLng: listing.pickupLng ?? null,
             pricePerKg: String(listing.pricePerKg),
             quantityKg: String(listing.quantityKg),
             minimumOrderKg:
@@ -446,7 +520,14 @@ function SellerWorkspaceContent({
         ? 0
         : undefined;
 
-    if (productForm.product.trim().length < 2 || productForm.location.trim().length < 2) {
+    const effectiveLocation = (
+      productForm.location.trim() ||
+      productForm.nearestTown?.trim() ||
+      productForm.pickupAddress?.trim() ||
+      ''
+    ).slice(0, 140);
+
+    if (productForm.product.trim().length < 2 || effectiveLocation.length < 2) {
       setFormError('Enter a product name and farm or pickup location (at least 2 characters).');
       return;
     }
@@ -472,7 +553,11 @@ function SellerWorkspaceContent({
       variety: productForm.variety.trim(),
       quality: productForm.quality.trim(),
       description: productForm.description.trim(),
-      location: productForm.location.trim(),
+      location: effectiveLocation,
+      nearestTown: productForm.nearestTown?.trim() || undefined,
+      pickupAddress: productForm.pickupAddress?.trim() || undefined,
+      pickupLat: productForm.pickupLat ?? undefined,
+      pickupLng: productForm.pickupLng ?? undefined,
       quantityKg: quantity,
       minimumOrderKg: minOrder,
       pricePerKg: price,
@@ -613,9 +698,17 @@ function SellerWorkspaceContent({
   const filteredListings = useMemo(
     () =>
       listings.filter((item) => {
-        const matchesQuery = `${item.product} ${item.category || ''} ${item.location || ''}`
-          .toLowerCase()
-          .includes(query.toLowerCase());
+        const searchable = [
+          item.product,
+          item.variety || '',
+          item.category || '',
+          item.location || '',
+          item.nearestTown || '',
+          item.pickupAddress || '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        const matchesQuery = searchable.includes(query.trim().toLowerCase());
         const matchesStatus = statusFilter === 'all' || item.status.toLowerCase() === statusFilter;
         return matchesQuery && matchesStatus;
       }),
@@ -646,6 +739,27 @@ function SellerWorkspaceContent({
       }),
     [dateFilter, query, statusFilter, transactions],
   );
+
+  const sellerReviewsQuery = useQuery({
+    queryKey: ['market', 'seller', 'reviews'],
+    enabled: page === 'dispatch',
+    retry: false,
+    queryFn: ({ signal }) =>
+      api.get<{
+        averageRating?: number | null;
+        totalReviews: number;
+        items: Array<{
+          id: string;
+          orderId: string;
+          product: string;
+          reviewerName: string;
+          rating: number;
+          comment?: string;
+          createdAt: string;
+        }>;
+      }>('/api/seller/reviews', { signal }),
+  });
+  const sellerReviewsSummary = sellerReviewsQuery.data;
 
   function goToPage(target: SellerPage) {
     if (onNavigatePage) {
@@ -763,7 +877,10 @@ function SellerWorkspaceContent({
                 <div>
                   <p className={styles.overline}>Your Inventory</p>
                   <h2>
-                    My Products <span>({filteredListings.length})</span>
+                    My Products{' '}
+                    {!loading && !primaryLoadFailed ? (
+                      <span>({filteredListings.length})</span>
+                    ) : null}
                   </h2>
                 </div>
               </div>
@@ -772,12 +889,21 @@ function SellerWorkspaceContent({
 
             {loading ? (
               <div className={styles.loadingState} role="status">
-                <RefreshCw aria-hidden="true" /> Loading your product listings…
+                <RefreshCw className="animate-spin" aria-hidden="true" /> Loading your product
+                listings…
               </div>
+            ) : primaryLoadFailed ? (
+              <ErrorStateCard
+                title="Unable to load your product listings"
+                message={pageError || 'The Seller service could not load your listings right now.'}
+                onRetry={reload}
+                retrying={refreshing}
+              />
             ) : filteredListings.length ? (
               <div className={styles.productList}>
                 {filteredListings.map((listing) => {
                   const isPublished = listing.status.toLowerCase() === 'published';
+                  const pickupDisplay = formatListingLocation(listing);
                   return (
                     <article className={styles.productCard} key={listing.id}>
                       <ProductThumbnail imageUrl={listing.imageUrl} />
@@ -787,6 +913,14 @@ function SellerWorkspaceContent({
                           {listing.variety ? ` · ${listing.variety}` : ''}
                         </h3>
                         <p className={styles.productMeta}>
+                          {listing.category ? (
+                            <>
+                              <span>
+                                <Leaf aria-hidden="true" /> {listing.category}
+                              </span>
+                              <span className={styles.metaDivider} aria-hidden="true" />
+                            </>
+                          ) : null}
                           <span>
                             <Tag aria-hidden="true" /> {formatMoney(listing.pricePerKg)} / kg
                           </span>
@@ -796,11 +930,11 @@ function SellerWorkspaceContent({
                             {listing.availableQuantityKg.toLocaleString()} /{' '}
                             {listing.quantityKg.toLocaleString()} kg
                           </span>
-                          {listing.location ? (
+                          {pickupDisplay ? (
                             <>
                               <span className={styles.metaDivider} aria-hidden="true" />
                               <span>
-                                <MapPin aria-hidden="true" /> {listing.location}
+                                <MapPin aria-hidden="true" /> {pickupDisplay}
                               </span>
                             </>
                           ) : null}
@@ -867,7 +1001,7 @@ function SellerWorkspaceContent({
                 <h3>
                   {query || statusFilter !== 'all'
                     ? 'No matching products'
-                    : 'No products listed yet'}
+                    : 'No products listed yet.'}
                 </h3>
                 <p>
                   {query || statusFilter !== 'all'
@@ -931,7 +1065,9 @@ function SellerWorkspaceContent({
                   </p>
                 </div>
               </div>
-              <span className={styles.countPill}>{filteredBids.length} offers</span>
+              {!loading && !primaryLoadFailed ? (
+                <span className={styles.countPill}>{filteredBids.length} offers</span>
+              ) : null}
             </div>
             <div className={styles.filterBar}>
               <label className={`${styles.searchField} ${styles.filterSearch}`}>
@@ -975,8 +1111,15 @@ function SellerWorkspaceContent({
             </div>
             {loading ? (
               <div className={styles.loadingState} role="status">
-                <RefreshCw aria-hidden="true" /> Loading buyer bids…
+                <RefreshCw className="animate-spin" aria-hidden="true" /> Loading buyer bids…
               </div>
+            ) : primaryLoadFailed ? (
+              <ErrorStateCard
+                title="Unable to load buyer bids"
+                message={pageError || 'Buyer bids could not be loaded right now.'}
+                onRetry={reload}
+                retrying={refreshing}
+              />
             ) : (
               <div className={styles.tableScroll}>
                 <table className={styles.dataTable}>
@@ -1108,8 +1251,20 @@ function SellerWorkspaceContent({
           ) : null}
           {loading ? (
             <div className={styles.loadingState} role="status">
-              <RefreshCw aria-hidden="true" /> Loading orders and transport records…
+              <RefreshCw className="animate-spin" aria-hidden="true" /> Loading orders and transport
+              records…
             </div>
+          ) : primaryLoadFailed ? (
+            <ErrorStateCard
+              title="Unable to load your orders"
+              message={
+                pageData?.ordersLoadError ||
+                pageError ||
+                'Orders could not be loaded from the Seller service right now.'
+              }
+              onRetry={reload}
+              retrying={refreshing}
+            />
           ) : selectedOrder ? (
             <div className={styles.dispatchStack} id="seller-dispatch">
               <section className={styles.dispatchCard}>
@@ -1165,6 +1320,8 @@ function SellerWorkspaceContent({
                         <small>Pickup location</small>
                         <strong>
                           {selectedDelivery?.pickupAddress ||
+                            selectedOrder.pickupAddress ||
+                            selectedOrder.pickupNearestTown ||
                             selectedOrder.location ||
                             'Seller location'}
                         </strong>
@@ -1207,13 +1364,21 @@ function SellerWorkspaceContent({
                       <Truck aria-hidden="true" />
                     </span>
                     <div>
-                      <h2>Arrange Transport &amp; Delivery</h2>
+                      <h2>Dispatch &amp; Transport</h2>
                       <p className={styles.sectionDescription}>
-                        Request transport and record live shipment milestones for this order.
+                        Monitor transport requests initiated by the buyer and live shipment
+                        milestones.
                       </p>
                     </div>
                   </div>
                   {selectedDelivery ? <StatusBadge status={selectedDelivery.status} /> : null}
+                </div>
+                <div className="mb-4">
+                  <OrderTimeline
+                    orderStatus={selectedOrder.status}
+                    transportStatus={selectedDelivery?.status}
+                    createdAt={selectedOrder.createdAt}
+                  />
                 </div>
                 <div className={styles.transportGrid}>
                   <div className={styles.routeTimeline}>
@@ -1223,6 +1388,8 @@ function SellerWorkspaceContent({
                         <small>Pickup</small>
                         <strong>
                           {selectedDelivery?.pickupAddress ||
+                            selectedOrder.pickupAddress ||
+                            selectedOrder.pickupNearestTown ||
                             selectedOrder.location ||
                             'Seller farm / pickup'}
                         </strong>
@@ -1236,6 +1403,7 @@ function SellerWorkspaceContent({
                         <strong>
                           {selectedDelivery?.dropAddress ||
                             selectedOrder.deliveryAddress ||
+                            selectedOrder.deliveryNearestTown ||
                             'Buyer delivery address pending'}
                         </strong>
                       </p>
@@ -1268,29 +1436,10 @@ function SellerWorkspaceContent({
                   <div className={styles.routePreview}>
                     <div className={styles.routeActions}>
                       {!selectedDelivery ? (
-                        <button
-                          className={styles.primaryButton}
-                          type="button"
-                          disabled={
-                            busy ||
-                            ['cancelled', 'rejected', 'expired', 'delivered'].includes(
-                              selectedOrder.status.toLowerCase(),
-                            )
-                          }
-                          onClick={() => {
-                            setTransportForm({
-                              vehicleType: 'Refrigerated Van',
-                              pickupTime: '',
-                              pickupAddress: selectedOrder.location || '',
-                              dropAddress: selectedOrder.deliveryAddress || '',
-                              notes: '',
-                            });
-                            setFormError('');
-                            setModal({ kind: 'transport-request', orderId: selectedOrder.id });
-                          }}
-                        >
-                          <Truck aria-hidden="true" /> Request Transport
-                        </button>
+                        <p className="text-xs text-slate-500">
+                          Transport not requested yet. Buyers initiate transport requests from their
+                          workspace.
+                        </p>
                       ) : (
                         <button
                           className={styles.primaryButton}
@@ -1366,6 +1515,61 @@ function SellerWorkspaceContent({
               </button>
             </div>
           )}
+
+          <section className={styles.dispatchCard} style={{ marginTop: 18 }}>
+            <div className={styles.sectionTitle}>
+              <div>
+                <span className={styles.sectionIcon}>
+                  <Star aria-hidden="true" />
+                </span>
+                <div>
+                  <h2>Buyer Ratings &amp; Reviews</h2>
+                  <p className={styles.sectionDescription}>
+                    Verified reviews submitted by buyers for delivered orders.
+                  </p>
+                </div>
+              </div>
+              {sellerReviewsSummary && sellerReviewsSummary.totalReviews > 0 ? (
+                <span className={styles.badge}>
+                  ★ {sellerReviewsSummary.averageRating?.toFixed(1) ?? '—'} (
+                  {sellerReviewsSummary.totalReviews}{' '}
+                  {sellerReviewsSummary.totalReviews === 1 ? 'review' : 'reviews'})
+                </span>
+              ) : (
+                <span className={styles.badge}>No reviews yet</span>
+              )}
+            </div>
+            {sellerReviewsSummary && sellerReviewsSummary.items.length > 0 ? (
+              <div className="grid gap-3">
+                {sellerReviewsSummary.items.map((review) => (
+                  <article
+                    key={review.id}
+                    className="rounded-xl border border-[#e6e2d8] bg-white p-3.5 text-sm"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong className="text-[#093B18]">
+                        {review.reviewerName} · ★ {review.rating}/5
+                      </strong>
+                      <span className="text-xs text-[#6e756f]">
+                        {review.product} · AGR-{review.orderId.slice(0, 8).toUpperCase()} ·{' '}
+                        {formatDate(review.createdAt)}
+                      </span>
+                    </div>
+                    {review.comment ? (
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#45544a]">
+                        {review.comment}
+                      </p>
+                    ) : null}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className={styles.sectionDescription}>
+                Genuine buyer ratings and feedback will appear here after orders are delivered and
+                reviewed.
+              </p>
+            )}
+          </section>
         </>
       );
     }
@@ -1395,7 +1599,9 @@ function SellerWorkspaceContent({
                 </p>
               </div>
             </div>
-            <span className={styles.countPill}>{filteredTransactions.length} records</span>
+            {!loading && !primaryLoadFailed ? (
+              <span className={styles.countPill}>{filteredTransactions.length} records</span>
+            ) : null}
           </div>
           <div className={styles.filterBar}>
             <label className={`${styles.searchField} ${styles.filterSearch}`}>
@@ -1440,8 +1646,15 @@ function SellerWorkspaceContent({
           </div>
           {loading ? (
             <div className={styles.loadingState} role="status">
-              <RefreshCw aria-hidden="true" /> Loading transactions…
+              <RefreshCw className="animate-spin" aria-hidden="true" /> Loading transactions…
             </div>
+          ) : primaryLoadFailed ? (
+            <ErrorStateCard
+              title="Unable to load transaction history"
+              message={pageError || 'Transaction records could not be loaded right now.'}
+              onRetry={reload}
+              retrying={refreshing}
+            />
           ) : (
             <div className={styles.tableScroll}>
               <table className={styles.dataTable}>
@@ -1633,27 +1846,45 @@ function SellerWorkspaceContent({
                   onChange={(value) => updateProductForm('saleType', value)}
                 />
               </label>
-              <label>
-                Farm / pickup location
-                <select
+              <div style={{ gridColumn: '1 / -1' }}>
+                <LocationPicker
                   required
-                  value={productForm.location}
-                  onChange={(event) => updateProductForm('location', event.target.value)}
-                >
-                  <option value="">Select district</option>
-                  {productForm.location &&
-                  !SRI_LANKAN_DISTRICTS.includes(
-                    productForm.location as (typeof SRI_LANKAN_DISTRICTS)[number],
-                  ) ? (
-                    <option value={productForm.location}>{productForm.location}</option>
-                  ) : null}
-                  {SRI_LANKAN_DISTRICTS.map((district) => (
-                    <option key={district} value={district}>
-                      {district}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  value={{
+                    locationName: productForm.pickupLocationName || '',
+                    nearestTown: productForm.nearestTown || '',
+                    address: productForm.pickupAddress || '',
+                    district: productForm.pickupDistrict || '',
+                    lat: productForm.pickupLat ?? null,
+                    lng: productForm.pickupLng ?? null,
+                  }}
+                  onChange={(next) => {
+                    const town = next.nearestTown.trim();
+                    const placeName = (next.locationName || '').trim();
+                    const district = (next.district || '').trim();
+                    const primary = town || placeName;
+                    const combinedLocation =
+                      primary && district && !primary.toLowerCase().includes(district.toLowerCase())
+                        ? `${primary}, ${district}`
+                        : primary || district;
+                    setProductForm((prev) => ({
+                      ...prev,
+                      pickupLocationName: next.locationName ?? prev.pickupLocationName ?? '',
+                      pickupDistrict: district,
+                      nearestTown: next.nearestTown,
+                      pickupAddress: next.address,
+                      pickupLat: next.lat,
+                      pickupLng: next.lng,
+                      location: (combinedLocation || next.address.trim()).slice(0, 140),
+                    }));
+                  }}
+                  townLabel="Nearest Town"
+                  townPlaceholder="Search your nearest town"
+                  exactLabel="Pickup Location"
+                  exactPlaceholder="Search for a location"
+                  selectButtonLabel="Select Pickup Location"
+                  confirmLabel="Confirm Pickup Location"
+                />
+              </div>
               <label>
                 Listing status
                 <select
@@ -1771,8 +2002,17 @@ function SellerWorkspaceContent({
               </div>
               <div>
                 <dt>Farm / pickup</dt>
-                <dd>{modalListing.location || '—'}</dd>
+                <dd>{formatListingLocation(modalListing) || '—'}</dd>
               </div>
+              {typeof modalListing.pickupLat === 'number' &&
+              typeof modalListing.pickupLng === 'number' ? (
+                <div>
+                  <dt>Pickup coordinates</dt>
+                  <dd>
+                    {modalListing.pickupLat.toFixed(6)}, {modalListing.pickupLng.toFixed(6)}
+                  </dd>
+                </div>
+              ) : null}
               <div>
                 <dt>Pending bids</dt>
                 <dd>{modalListing.pendingBidCount}</dd>
@@ -1886,7 +2126,7 @@ function SellerWorkspaceContent({
             </div>
             <div>
               <dt>Destination</dt>
-              <dd>{modalOrder.deliveryAddress || '—'}</dd>
+              <dd>{modalOrder.deliveryAddress || modalOrder.deliveryNearestTown || '—'}</dd>
             </div>
             <div>
               <dt>Status</dt>
