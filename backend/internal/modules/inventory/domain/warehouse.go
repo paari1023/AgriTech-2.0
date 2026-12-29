@@ -8,14 +8,14 @@ import (
 )
 
 var (
-	ErrInvalidInput            = errors.New("invalid warehouse inventory input")
-	ErrNotFound                = errors.New("warehouse record not found")
-	ErrForbidden               = errors.New("warehouse operation is not permitted")
-	ErrInsufficientStock       = errors.New("stock-out quantity exceeds available posted balance")
-	ErrCapacityExceeded        = errors.New("stock-in quantity exceeds available warehouse capacity")
-	ErrHandoverNotReady        = errors.New("driver must complete delivery before handover can be confirmed")
-	ErrDeallocationNotPending  = errors.New("storage booking is not awaiting deallocation approval")
-	ErrInventoryNotReady       = errors.New("warehouse operator inventory migration has not been applied yet")
+	ErrInvalidInput           = errors.New("invalid warehouse inventory input")
+	ErrNotFound               = errors.New("warehouse record not found")
+	ErrForbidden              = errors.New("warehouse operation is not permitted")
+	ErrInsufficientStock      = errors.New("stock-out quantity exceeds available posted balance")
+	ErrCapacityExceeded       = errors.New("stock-in quantity exceeds available warehouse capacity")
+	ErrHandoverNotReady       = errors.New("driver must complete delivery before handover can be confirmed")
+	ErrDeallocationNotPending = errors.New("storage booking is not awaiting deallocation approval")
+	ErrInventoryNotReady      = errors.New("warehouse operator inventory migration has not been applied yet")
 )
 
 type OperatorDocument struct {

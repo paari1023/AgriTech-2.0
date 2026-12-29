@@ -105,8 +105,7 @@ function WarehouseForm({
   const saveMutation = useSaveWarehouseSettings();
   const createMutation = useCreateWarehouse();
   const uploadDocMutation = useUploadWarehouseDocument();
-  const saving =
-    saveMutation.isPending || createMutation.isPending || uploadDocMutation.isPending;
+  const saving = saveMutation.isPending || createMutation.isPending || uploadDocMutation.isPending;
 
   const isEdit = mode === 'edit' && Boolean(initialWarehouse);
   const parsedRange = isEdit
@@ -212,11 +211,7 @@ function WarehouseForm({
         setPendingDocsByType({});
       }
 
-      onFeedback(
-        isEdit
-          ? 'Warehouse details updated.'
-          : 'Warehouse and capacity settings saved.',
-      );
+      onFeedback(isEdit ? 'Warehouse details updated.' : 'Warehouse and capacity settings saved.');
       onSaved(updated);
       onClose?.();
     } catch (problem) {
@@ -292,10 +287,7 @@ function WarehouseForm({
         <div className="drv-field full">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
-              <label
-                htmlFor={`wh-temp-min-${mode}`}
-                style={{ display: 'block', marginBottom: 6 }}
-              >
+              <label htmlFor={`wh-temp-min-${mode}`} style={{ display: 'block', marginBottom: 6 }}>
                 Cold storage lowest temperature
               </label>
               <Dropdown
@@ -311,10 +303,7 @@ function WarehouseForm({
             </div>
 
             <div>
-              <label
-                htmlFor={`wh-temp-max-${mode}`}
-                style={{ display: 'block', marginBottom: 6 }}
-              >
+              <label htmlFor={`wh-temp-max-${mode}`} style={{ display: 'block', marginBottom: 6 }}>
                 Cold storage highest temperature
               </label>
               <Dropdown
@@ -544,9 +533,7 @@ function WarehouseSettingsContent({
             </div>
           )}
           <div className="drv-kpi-sub">
-            {wh
-              ? wh.address || 'Active warehouse'
-              : 'Register your warehouse below'}
+            {wh ? wh.address || 'Active warehouse' : 'Register your warehouse below'}
           </div>
         </div>
 
@@ -638,7 +625,7 @@ function WarehouseSettingsContent({
 
       {/* Register Additional Warehouse Dialog */}
       <Dialog open={registerModalOpen} onOpenChange={setRegisterModalOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Register warehouse</DialogTitle>
             <DialogDescription>
@@ -659,7 +646,7 @@ function WarehouseSettingsContent({
 
       {/* Edit Existing Warehouse Dialog */}
       <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Edit warehouse</DialogTitle>
             <DialogDescription>

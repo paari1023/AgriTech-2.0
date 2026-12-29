@@ -59,10 +59,7 @@ function deliveryStatusMeta(
   }
 }
 
-export function WarehouseReceivingView({
-  warehouseId,
-  onChanged,
-}: WarehouseReceivingViewProps) {
+export function WarehouseReceivingView({ warehouseId, onChanged }: WarehouseReceivingViewProps) {
   const receivingQuery = useWarehouseReceiving(warehouseId);
   const recordMovementMutation = useRecordStockMovement();
   const confirmHandoverMutation = useConfirmWarehouseHandover();
@@ -274,7 +271,9 @@ export function WarehouseReceivingView({
                   }}
                 >
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
+                    >
                       <strong style={{ fontSize: 14, color: '#1b281e' }}>
                         {delivery.deliveryCode}
                       </strong>
@@ -284,7 +283,9 @@ export function WarehouseReceivingView({
                       Driver: {delivery.driverName || 'Assigned driver'} ·{' '}
                       {formatKg(delivery.quantityKg)}
                       {delivery.commodity ? ` ${delivery.commodity}` : ''}
-                      {delivery.assignedAt ? ` · Accepted ${formatDayMonth(delivery.assignedAt)}` : ''}
+                      {delivery.assignedAt
+                        ? ` · Accepted ${formatDayMonth(delivery.assignedAt)}`
+                        : ''}
                     </span>
                   </div>
 
@@ -315,7 +316,7 @@ export function WarehouseReceivingView({
 
       {/* Stock-in / Stock-out Console Dialog */}
       <Dialog open={consoleOpen} onOpenChange={setConsoleOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Stock-in / Stock-out Console</DialogTitle>
             <DialogDescription>
@@ -384,7 +385,7 @@ export function WarehouseReceivingView({
                 />
                 <Dropdown
                   aria-label="Movement storage kind"
-                  className="sm:min-w-[100px] w-[100px] shrink-0"
+                  className="w-[100px] shrink-0 sm:min-w-[100px]"
                   value={mvStorageKind}
                   onChange={(val) => setMvStorageKind(val as 'cold' | 'dry')}
                   options={STORAGE_KIND_OPTIONS}

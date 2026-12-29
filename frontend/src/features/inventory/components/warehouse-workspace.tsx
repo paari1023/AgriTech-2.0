@@ -481,9 +481,7 @@ function WarehouseWorkspaceContent({
             <WarehouseTransactionsView warehouseId={activeWarehouseId} />
           ) : null}
 
-          {section === 'profile' ? (
-            <WarehouseProfileView onUpdated={invalidateSettings} />
-          ) : null}
+          {section === 'profile' ? <WarehouseProfileView onUpdated={invalidateSettings} /> : null}
 
           <footer className="drv-footer-bar">AgriTech · Growing better, together.</footer>
         </main>

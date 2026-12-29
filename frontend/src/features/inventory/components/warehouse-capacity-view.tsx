@@ -5,12 +5,7 @@ import { Package } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Alert, Badge, Button } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
-import {
-  formatFullDate,
-  formatKg,
-  formatSnapshotTimestamp,
-  formatTonnes,
-} from '../constants';
+import { formatFullDate, formatKg, formatSnapshotTimestamp, formatTonnes } from '../constants';
 import { useApproveDeallocation, useWarehouseCapacity } from '../api/hooks';
 
 type WarehouseCapacityViewProps = {
@@ -232,9 +227,7 @@ export function WarehouseCapacityView({ warehouseId }: WarehouseCapacityViewProp
                         gap: 12,
                         padding: 16,
                         borderRadius: 10,
-                        border: needsDeallocApproval
-                          ? '1px solid #d99b26'
-                          : '1px solid #d6e0d7',
+                        border: needsDeallocApproval ? '1px solid #d99b26' : '1px solid #d6e0d7',
                         background: '#fffdf8',
                       }}
                     >
@@ -247,9 +240,7 @@ export function WarehouseCapacityView({ warehouseId }: WarehouseCapacityViewProp
                             gap: 8,
                           }}
                         >
-                          <strong style={{ fontSize: 15, color: '#1b281e' }}>
-                            {unit.bayCode}
-                          </strong>
+                          <strong style={{ fontSize: 15, color: '#1b281e' }}>{unit.bayCode}</strong>
                           <Badge variant={needsDeallocApproval ? 'warning' : 'success'}>
                             {needsDeallocApproval ? 'Deallocation Requested' : unit.status}
                           </Badge>

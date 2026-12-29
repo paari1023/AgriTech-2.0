@@ -14,9 +14,7 @@ type WarehouseInventoryReportsViewProps = {
   warehouseId?: string;
 };
 
-export function WarehouseInventoryReportsView({
-  warehouseId,
-}: WarehouseInventoryReportsViewProps) {
+export function WarehouseInventoryReportsView({ warehouseId }: WarehouseInventoryReportsViewProps) {
   const [query, setQuery] = useState('');
   const [movementType, setMovementType] = useState('all');
   const movementsQuery = usePostedMovements({ warehouseId, q: query, type: movementType });
