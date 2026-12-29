@@ -34,45 +34,45 @@ type SellerListing struct {
 }
 
 type CreateSellerListing struct {
-	Product      string
-	Category     string
-	Variety      string
-	Quality      string
-	Description  string
+	Product       string
+	Category      string
+	Variety       string
+	Quality       string
+	Description   string
 	Location      string
 	NearestTown   string
 	PickupAddress string
 	PickupLat     *float64
 	PickupLng     *float64
 	Quantity      float64
-	MinimumOrder *float64
-	PricePerKg   float64
-	SaleType     string
-	Status       string
-	HarvestDate  string
-	ExpiresAt    string
-	ImageURL     string
+	MinimumOrder  *float64
+	PricePerKg    float64
+	SaleType      string
+	Status        string
+	HarvestDate   string
+	ExpiresAt     string
+	ImageURL      string
 }
 
 type UpdateSellerListing struct {
-	Product      *string
-	Category     *string
-	Variety      *string
-	Quality      *string
-	Description  *string
+	Product       *string
+	Category      *string
+	Variety       *string
+	Quality       *string
+	Description   *string
 	Location      *string
 	NearestTown   *string
 	PickupAddress *string
 	PickupLat     *float64
 	PickupLng     *float64
 	Quantity      *float64
-	MinimumOrder *float64
-	PricePerKg   *float64
-	SaleType     *string
-	Status       *string
-	HarvestDate  *string
-	ExpiresAt    *string
-	ImageURL     *string
+	MinimumOrder  *float64
+	PricePerKg    *float64
+	SaleType      *string
+	Status        *string
+	HarvestDate   *string
+	ExpiresAt     *string
+	ImageURL      *string
 }
 
 type SellerReviewItem struct {
@@ -106,14 +106,14 @@ type SellerBid struct {
 }
 
 type SellerOrder struct {
-	ID               string     `json:"id"`
-	ListingID        string     `json:"listingId"`
-	BidID            *string    `json:"bidId,omitempty"`
-	Reference        string     `json:"reference"`
-	BuyerID          string     `json:"buyerId"`
-	BuyerName        string     `json:"buyerName"`
-	BuyerContact     string     `json:"buyerContact,omitempty"`
-	Product          string     `json:"product"`
+	ID                  string     `json:"id"`
+	ListingID           string     `json:"listingId"`
+	BidID               *string    `json:"bidId,omitempty"`
+	Reference           string     `json:"reference"`
+	BuyerID             string     `json:"buyerId"`
+	BuyerName           string     `json:"buyerName"`
+	BuyerContact        string     `json:"buyerContact,omitempty"`
+	Product             string     `json:"product"`
 	Location            string     `json:"location,omitempty"`
 	PickupNearestTown   string     `json:"pickupNearestTown,omitempty"`
 	PickupAddress       string     `json:"pickupAddress,omitempty"`
@@ -128,13 +128,13 @@ type SellerOrder struct {
 	DeliveryLat         *float64   `json:"deliveryLat,omitempty"`
 	DeliveryLng         *float64   `json:"deliveryLng,omitempty"`
 	Notes               string     `json:"notes,omitempty"`
-	CreatedAt        time.Time  `json:"createdAt"`
-	HoldExpiresAt    *time.Time `json:"holdExpiresAt,omitempty"`
-	DeliveryID       *string    `json:"deliveryId,omitempty"`
-	DeliveryStatus   *string    `json:"deliveryStatus,omitempty"`
-	VehicleType      *string    `json:"vehicleType,omitempty"`
-	PickupTime       *time.Time `json:"pickupTime,omitempty"`
-	EstimatedArrival *time.Time `json:"estimatedArrival,omitempty"`
+	CreatedAt           time.Time  `json:"createdAt"`
+	HoldExpiresAt       *time.Time `json:"holdExpiresAt,omitempty"`
+	DeliveryID          *string    `json:"deliveryId,omitempty"`
+	DeliveryStatus      *string    `json:"deliveryStatus,omitempty"`
+	VehicleType         *string    `json:"vehicleType,omitempty"`
+	PickupTime          *time.Time `json:"pickupTime,omitempty"`
+	EstimatedArrival    *time.Time `json:"estimatedArrival,omitempty"`
 }
 
 func NormalizeCreateSellerListing(input CreateSellerListing) (CreateSellerListing, error) {

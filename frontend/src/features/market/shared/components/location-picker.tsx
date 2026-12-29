@@ -1033,7 +1033,10 @@ export function LocationPicker({
       selectedPointRef.current = initialSaved;
       setSelectedPointState(initialSaved);
       setSearchQuery(derivePrimaryNameFromValue(value));
-    } else if (townHintSuggestion && isValidCoordinates(townHintSuggestion.lat, townHintSuggestion.lng)) {
+    } else if (
+      townHintSuggestion &&
+      isValidCoordinates(townHintSuggestion.lat, townHintSuggestion.lng)
+    ) {
       const hintedPoint: SelectedPickupPoint = {
         lat: roundCoord(townHintSuggestion.lat),
         lng: roundCoord(townHintSuggestion.lng),
@@ -1407,7 +1410,9 @@ export function LocationPicker({
                           onMouseEnter={() => setHighlightedIndex(index)}
                           onClick={() => selectSearchResult(item)}
                           className={`flex w-full cursor-pointer items-start gap-3 border-0 px-4 py-3 text-left text-sm transition ${
-                            isHighlighted ? 'bg-emerald-50' : 'bg-transparent hover:bg-emerald-50/70'
+                            isHighlighted
+                              ? 'bg-emerald-50'
+                              : 'bg-transparent hover:bg-emerald-50/70'
                           }`}
                         >
                           <MapPin

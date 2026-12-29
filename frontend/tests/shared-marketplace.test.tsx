@@ -194,15 +194,23 @@ describe('SharedMarketplace', () => {
 
     // Other seller's Direct Buy listing (seller-2): shows Add to Cart + Buy Now
     const otherDirectCard = screen.getByText('Red Onions').closest('article')!;
-    expect(within(otherDirectCard).getByRole('button', { name: /Add to Cart/i })).toBeInTheDocument();
+    expect(
+      within(otherDirectCard).getByRole('button', { name: /Add to Cart/i }),
+    ).toBeInTheDocument();
     expect(within(otherDirectCard).getByRole('button', { name: /Buy Now/i })).toBeInTheDocument();
-    expect(within(otherDirectCard).queryByRole('button', { name: /Place Bid/i })).not.toBeInTheDocument();
+    expect(
+      within(otherDirectCard).queryByRole('button', { name: /Place Bid/i }),
+    ).not.toBeInTheDocument();
 
     // Other seller's Bidding listing (seller-3): shows Place Bid
     const otherBidCard = screen.getByText('Ceylon Cinnamon').closest('article')!;
     expect(within(otherBidCard).getByRole('button', { name: /Place Bid/i })).toBeInTheDocument();
-    expect(within(otherBidCard).queryByRole('button', { name: /Add to Cart/i })).not.toBeInTheDocument();
-    expect(within(otherBidCard).queryByRole('button', { name: /Buy Now/i })).not.toBeInTheDocument();
+    expect(
+      within(otherBidCard).queryByRole('button', { name: /Add to Cart/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(otherBidCard).queryByRole('button', { name: /Buy Now/i }),
+    ).not.toBeInTheDocument();
 
     // Seller can reuse Add to Cart on another seller's direct-buy listing
     await user.click(within(otherDirectCard).getByRole('button', { name: /Add to Cart/i }));

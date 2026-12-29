@@ -1251,7 +1251,10 @@ function SharedMarketplaceContent({
               </dl>
 
               {actionMode === 'bid-checkout' && activeAcceptedBid ? (
-                <form className={styles.modalForm} onSubmit={(event) => void submitAcceptedBidOrder(event)}>
+                <form
+                  className={styles.modalForm}
+                  onSubmit={(event) => void submitAcceptedBidOrder(event)}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Badge variant="success">Accepted Bid Checkout</Badge>
                     <span className="text-xs text-[#6e756f]">
@@ -1670,66 +1673,74 @@ function SharedMarketplaceContent({
                 </>
               ) : null}
 
-              {actionMode === 'overview' ? (() => {
-                const returnMode: Exclude<ActionMode, 'overview' | 'bid-checkout'> | null =
-                  previousActionMode &&
-                  ((previousActionMode === 'bid' && listingSupportsBidding(selectedListing)) ||
-                    ((previousActionMode === 'order' || previousActionMode === 'cart') &&
-                      listingSupportsDirectBuy(selectedListing)))
-                    ? previousActionMode
-                    : listingSupportsDirectBuy(selectedListing)
-                      ? 'order'
-                      : null;
-                const canToggleBack = Boolean(canBuyerActOn(selectedListing) && returnMode);
-                return (
-                  <div className={styles.reviewsSection}>
-                    <h3 style={{ fontSize: 16 }}>
-                      {canToggleBack && returnMode ? (
-                        <button
-                          type="button"
-                          className={styles.reviewsToggleHeading}
-                          onClick={() => {
-                            setActionMode(returnMode);
-                            setModalError('');
-                          }}
-                        >
-                          Verified seller reviews
-                        </button>
-                      ) : (
-                        'Verified seller reviews'
-                      )}
-                    </h3>
-                    {detailLoading ? (
-                      <p className={styles.muted}>Loading seller reviews…</p>
-                    ) : selectedListing.reviews && selectedListing.reviews.length > 0 ? (
-                      selectedListing.reviews.map((review) => (
-                        <div className={styles.reviewCard} key={review.id}>
-                          <div className={styles.reviewTop}>
-                            <strong>
-                              {review.reviewerName} · ★ {review.rating}/5
-                            </strong>
-                            <span className={styles.muted}>
-                              {review.product} · {formatDate(review.createdAt)}
-                            </span>
-                          </div>
-                          {review.comment ? <p className={styles.muted}>{review.comment}</p> : null}
-                        </div>
-                      ))
-                    ) : (
-                      <p className={styles.muted}>
-                        No delivered-order reviews have been recorded for this seller yet.
-                      </p>
-                    )}
-                  </div>
-                );
-              })() : null}
+              {actionMode === 'overview'
+                ? (() => {
+                    const returnMode: Exclude<ActionMode, 'overview' | 'bid-checkout'> | null =
+                      previousActionMode &&
+                      ((previousActionMode === 'bid' && listingSupportsBidding(selectedListing)) ||
+                        ((previousActionMode === 'order' || previousActionMode === 'cart') &&
+                          listingSupportsDirectBuy(selectedListing)))
+                        ? previousActionMode
+                        : listingSupportsDirectBuy(selectedListing)
+                          ? 'order'
+                          : null;
+                    const canToggleBack = Boolean(canBuyerActOn(selectedListing) && returnMode);
+                    return (
+                      <div className={styles.reviewsSection}>
+                        <h3 style={{ fontSize: 16 }}>
+                          {canToggleBack && returnMode ? (
+                            <button
+                              type="button"
+                              className={styles.reviewsToggleHeading}
+                              onClick={() => {
+                                setActionMode(returnMode);
+                                setModalError('');
+                              }}
+                            >
+                              Verified seller reviews
+                            </button>
+                          ) : (
+                            'Verified seller reviews'
+                          )}
+                        </h3>
+                        {detailLoading ? (
+                          <p className={styles.muted}>Loading seller reviews…</p>
+                        ) : selectedListing.reviews && selectedListing.reviews.length > 0 ? (
+                          selectedListing.reviews.map((review) => (
+                            <div className={styles.reviewCard} key={review.id}>
+                              <div className={styles.reviewTop}>
+                                <strong>
+                                  {review.reviewerName} · ★ {review.rating}/5
+                                </strong>
+                                <span className={styles.muted}>
+                                  {review.product} · {formatDate(review.createdAt)}
+                                </span>
+                              </div>
+                              {review.comment ? (
+                                <p className={styles.muted}>{review.comment}</p>
+                              ) : null}
+                            </div>
+                          ))
+                        ) : (
+                          <p className={styles.muted}>
+                            No delivered-order reviews have been recorded for this seller yet.
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })()
+                : null}
             </div>
           </DialogContent>
         ) : null}
       </Dialog>
 
       <Dialog
-        open={Boolean(checkoutBidId) && !selectedListing && (bidCheckoutLoading || Boolean(bidCheckoutError))}
+        open={
+          Boolean(checkoutBidId) &&
+          !selectedListing &&
+          (bidCheckoutLoading || Boolean(bidCheckoutError))
+        }
         onOpenChange={(open) => {
           if (!open) closeBidCheckoutToBids();
         }}

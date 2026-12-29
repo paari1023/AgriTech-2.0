@@ -94,24 +94,24 @@ type OrderReview struct {
 }
 
 type Order struct {
-	ID               string     `json:"id"`
-	ListingID        string     `json:"listingId"`
-	BidID            *string    `json:"bidId,omitempty"`
-	Reference        string     `json:"reference"`
-	Product          string     `json:"product"`
-	SellerName       string     `json:"sellerName"`
-	Quantity         float64    `json:"quantityKg"`
-	Price            float64    `json:"pricePerKg"`
-	Total            float64    `json:"total"`
-	Status              string     `json:"status"`
-	DeliveryAddress     string     `json:"deliveryAddress,omitempty"`
-	DeliveryNearestTown string     `json:"deliveryNearestTown,omitempty"`
-	DeliveryLat         *float64   `json:"deliveryLat,omitempty"`
-	DeliveryLng         *float64   `json:"deliveryLng,omitempty"`
-	PickupNearestTown   string     `json:"pickupNearestTown,omitempty"`
-	PickupAddress       string     `json:"pickupAddress,omitempty"`
-	PickupLat           *float64   `json:"pickupLat,omitempty"`
-	PickupLng           *float64   `json:"pickupLng,omitempty"`
+	ID                  string       `json:"id"`
+	ListingID           string       `json:"listingId"`
+	BidID               *string      `json:"bidId,omitempty"`
+	Reference           string       `json:"reference"`
+	Product             string       `json:"product"`
+	SellerName          string       `json:"sellerName"`
+	Quantity            float64      `json:"quantityKg"`
+	Price               float64      `json:"pricePerKg"`
+	Total               float64      `json:"total"`
+	Status              string       `json:"status"`
+	DeliveryAddress     string       `json:"deliveryAddress,omitempty"`
+	DeliveryNearestTown string       `json:"deliveryNearestTown,omitempty"`
+	DeliveryLat         *float64     `json:"deliveryLat,omitempty"`
+	DeliveryLng         *float64     `json:"deliveryLng,omitempty"`
+	PickupNearestTown   string       `json:"pickupNearestTown,omitempty"`
+	PickupAddress       string       `json:"pickupAddress,omitempty"`
+	PickupLat           *float64     `json:"pickupLat,omitempty"`
+	PickupLng           *float64     `json:"pickupLng,omitempty"`
 	Notes               string       `json:"notes,omitempty"`
 	CreatedAt           time.Time    `json:"createdAt"`
 	HoldExpiresAt       *time.Time   `json:"holdExpiresAt,omitempty"`

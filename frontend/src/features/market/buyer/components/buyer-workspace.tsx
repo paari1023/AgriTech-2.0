@@ -912,7 +912,8 @@ function BuyerWorkspaceContent({
             </div>
             <div className="grid gap-1 rounded-lg border border-[#e6e2d8] bg-[#faf8f2] p-3 text-xs text-[#3b4a3f]">
               <span>
-                <strong>Order ID:</strong> AGR-{disputeModalOrder.reference.slice(0, 8).toUpperCase()}
+                <strong>Order ID:</strong> AGR-
+                {disputeModalOrder.reference.slice(0, 8).toUpperCase()}
               </span>
               <span>
                 <strong>Product:</strong> {disputeModalOrder.product}
@@ -965,8 +966,7 @@ function BuyerWorkspaceContent({
                   Cancel
                 </button>
                 <button className={styles.primary} type="submit" disabled={busy}>
-                  <AlertTriangle aria-hidden="true" />{' '}
-                  {busy ? 'Submitting…' : 'Submit Dispute'}
+                  <AlertTriangle aria-hidden="true" /> {busy ? 'Submitting…' : 'Submit Dispute'}
                 </button>
               </div>
             </form>
@@ -1005,7 +1005,8 @@ function BuyerWorkspaceContent({
             </div>
             <div className="grid gap-1 rounded-lg border border-[#e6e2d8] bg-[#faf8f2] p-3 text-xs text-[#3b4a3f]">
               <span>
-                <strong>Order ID:</strong> AGR-{reviewModalOrder.reference.slice(0, 8).toUpperCase()}
+                <strong>Order ID:</strong> AGR-
+                {reviewModalOrder.reference.slice(0, 8).toUpperCase()}
               </span>
               <span>
                 <strong>Product:</strong> {reviewModalOrder.product}
@@ -1615,7 +1616,8 @@ function BuyerWorkspaceContent({
             <div>
               <h3>Request Transport</h3>
               <p className="text-sm text-slate-500">
-                Select an eligible order to review pickup and delivery locations and track transport progress.
+                Select an eligible order to review pickup and delivery locations and track transport
+                progress.
               </p>
             </div>
             {onNavigatePage ? (

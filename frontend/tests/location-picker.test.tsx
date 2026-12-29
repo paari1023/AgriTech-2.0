@@ -471,13 +471,10 @@ describe('LocationPicker PickMe-style pickup map selection', () => {
       const url = String(input);
       if (url.includes('/search') && url.includes('Moratuwa')) {
         return Promise.resolve(
-          new Response(
-            JSON.stringify([moratuwaResult, moratuwaAdjacentCampusPolygonResult]),
-            {
-              status: 200,
-              headers: { 'Content-Type': 'application/json' },
-            },
-          ),
+          new Response(JSON.stringify([moratuwaResult, moratuwaAdjacentCampusPolygonResult]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
         );
       }
       return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));

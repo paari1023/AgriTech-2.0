@@ -102,18 +102,13 @@ export function OrderTimeline({
       <ol className="relative space-y-4">
         {ORDER_STAGES.map((stage, index) => {
           const state =
-            index < currentIndex
-              ? 'completed'
-              : index === currentIndex
-                ? 'current'
-                : 'upcoming';
+            index < currentIndex ? 'completed' : index === currentIndex ? 'current' : 'upcoming';
 
           const event =
             eventByStage.get(stage.key) ||
             (stage.key === 'ready_for_pickup' ? eventByStage.get('ready_for_dispatch') : undefined);
 
-          const timestamp =
-            event?.recordedAt || (index === 0 && createdAt ? createdAt : undefined);
+          const timestamp = event?.recordedAt || (index === 0 && createdAt ? createdAt : undefined);
 
           return (
             <li key={stage.key} className="relative flex gap-3.5">
@@ -169,9 +164,7 @@ export function OrderTimeline({
                   </span>
                 </div>
 
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {event?.note || stage.description}
-                </p>
+                <p className="mt-0.5 text-xs text-slate-500">{event?.note || stage.description}</p>
 
                 {timestamp && (
                   <p className="mt-1 text-[11px] font-medium text-slate-400">
