@@ -72,6 +72,7 @@ function WarehouseWorkspaceContent({
   onLogout,
 }: WarehouseWorkspaceProps) {
   const [section, setSection] = useState<WarehouseSection>(readInitialWarehouseSection);
+  const [selectedWarehouseId, setSelectedWarehouseId] = useState<string | undefined>(undefined);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
@@ -81,11 +82,12 @@ function WarehouseWorkspaceContent({
   const notifRef = useRef<HTMLDivElement>(null);
 
   const queryClient = useQueryClient();
-  const settingsQuery = useWarehouseSettings();
+  const settingsQuery = useWarehouseSettings(selectedWarehouseId);
   const notificationsQuery = useWarehouseNotifications({ enabled: notifOpen });
   const markReadMutation = useMarkNotificationRead();
 
   const overview = settingsQuery.data ?? null;
+  const activeWarehouseId = selectedWarehouseId ?? overview?.warehouse?.id;
   const loading = settingsQuery.isLoading;
   const notifications = notificationsQuery.data?.notifications ?? [];
   const bannerError = settingsQuery.error
@@ -113,7 +115,7 @@ function WarehouseWorkspaceContent({
   useEffect(() => {
     const titles: Record<WarehouseSection, string> = {
       settings: 'Warehouse Settings',
-      receiving: 'Receiving & Stock Movements',
+      receiving: 'Incoming Stock',
       capacity: 'Capacity',
       reports: 'Inventory & Reports',
       transactions: 'Transaction History',
@@ -156,10 +158,14 @@ function WarehouseWorkspaceContent({
 
   const displayName = overview?.operator.name || user.name;
   const displayMobile = overview?.operator.mobile || user.mobile;
+  const hasWarehouse = Boolean(overview?.warehouse);
+  const hasDocuments = (overview?.operator.documents?.length ?? 0) > 0;
   const isVerifiedOperator = overview?.warehouse?.verificationStatus === 'verified';
-  const regionLabel = [overview?.operator.city, overview?.operator.district]
-    .filter(Boolean)
-    .join(', ');
+  const sidebarVerificationLabel = isVerifiedOperator
+    ? 'Verified Operator'
+    : hasDocuments
+      ? 'Verification Pending'
+      : 'Upload Documents';
 
   return (
     <div className="driver-app">
@@ -252,10 +258,12 @@ function WarehouseWorkspaceContent({
             </div>
           ) : null}
 
-          <div className={clsx('drv-license-chip', isVerifiedOperator ? 'verified' : 'pending')}>
-            {isVerifiedOperator ? <Check size={13} aria-hidden="true" /> : null}
-            <span>{isVerifiedOperator ? 'Verified Operator' : 'Verification Pending'}</span>
-          </div>
+          {hasWarehouse ? (
+            <div className={clsx('drv-license-chip', isVerifiedOperator ? 'verified' : 'pending')}>
+              {isVerifiedOperator ? <Check size={13} aria-hidden="true" /> : null}
+              <span>{sidebarVerificationLabel}</span>
+            </div>
+          ) : null}
         </div>
 
         <p className="drv-nav-heading" aria-hidden="true">
@@ -279,7 +287,7 @@ function WarehouseWorkspaceContent({
             onClick={() => navigateSection('receiving')}
           >
             <ArrowLeftRight aria-hidden="true" />
-            <span>Receiving &amp; Stock Movements</span>
+            <span>Incoming Stock</span>
           </button>
 
           <button
@@ -445,8 +453,9 @@ function WarehouseWorkspaceContent({
           {section === 'settings' ? (
             <WarehouseSettingsView
               overview={overview}
-              regionLabel={regionLabel}
               loading={loading}
+              selectedWarehouseId={activeWarehouseId}
+              onSelectWarehouse={setSelectedWarehouseId}
               onSaved={invalidateSettings}
               onNavigate={navigateSection}
             />
@@ -455,24 +464,24 @@ function WarehouseWorkspaceContent({
           {section === 'receiving' ? (
             <WarehouseReceivingView
               operatorName={displayName}
-              regionLabel={regionLabel}
+              warehouseId={activeWarehouseId}
               onChanged={invalidateSettings}
             />
           ) : null}
 
-          {section === 'capacity' ? <WarehouseCapacityView regionLabel={regionLabel} /> : null}
+          {section === 'capacity' ? (
+            <WarehouseCapacityView warehouseId={activeWarehouseId} />
+          ) : null}
 
           {section === 'reports' ? (
-            <WarehouseInventoryReportsView regionLabel={regionLabel} />
+            <WarehouseInventoryReportsView warehouseId={activeWarehouseId} />
           ) : null}
 
           {section === 'transactions' ? (
-            <WarehouseTransactionsView regionLabel={regionLabel} />
+            <WarehouseTransactionsView warehouseId={activeWarehouseId} />
           ) : null}
 
-          {section === 'profile' ? (
-            <WarehouseProfileView regionLabel={regionLabel} onUpdated={invalidateSettings} />
-          ) : null}
+          {section === 'profile' ? <WarehouseProfileView onUpdated={invalidateSettings} /> : null}
 
           <footer className="drv-footer-bar">AgriTech · Growing better, together.</footer>
         </main>

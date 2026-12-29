@@ -8,12 +8,14 @@ import (
 )
 
 var (
-	ErrInvalidInput      = errors.New("invalid warehouse inventory input")
-	ErrNotFound          = errors.New("warehouse record not found")
-	ErrForbidden         = errors.New("warehouse operation is not permitted")
-	ErrInsufficientStock = errors.New("stock-out quantity exceeds available posted balance")
-	ErrCapacityExceeded  = errors.New("stock-in quantity exceeds available warehouse capacity")
-	ErrInventoryNotReady = errors.New("warehouse operator inventory migration 010 has not been applied yet")
+	ErrInvalidInput           = errors.New("invalid warehouse inventory input")
+	ErrNotFound               = errors.New("warehouse record not found")
+	ErrForbidden              = errors.New("warehouse operation is not permitted")
+	ErrInsufficientStock      = errors.New("stock-out quantity exceeds available posted balance")
+	ErrCapacityExceeded       = errors.New("stock-in quantity exceeds available warehouse capacity")
+	ErrHandoverNotReady       = errors.New("driver must complete delivery before handover can be confirmed")
+	ErrDeallocationNotPending = errors.New("storage booking is not awaiting deallocation approval")
+	ErrInventoryNotReady      = errors.New("warehouse operator inventory migration has not been applied yet")
 )
 
 type OperatorDocument struct {
@@ -75,30 +77,60 @@ type WarehouseRecord struct {
 	Availability         bool       `json:"availability"`
 }
 
+type AllocatedStorageUnit struct {
+	ID                    string     `json:"id"`
+	BookingCode           string     `json:"bookingCode"`
+	BayID                 string     `json:"bayId,omitempty"`
+	BayCode               string     `json:"bayCode"`
+	StorageKind           string     `json:"storageKind"`
+	RequestedQtyKg        float64    `json:"requestedQtyKg"`
+	AllocatedQtyKg        float64    `json:"allocatedQtyKg"`
+	FromDate              *time.Time `json:"fromDate,omitempty"`
+	ToDate                *time.Time `json:"toDate,omitempty"`
+	Status                string     `json:"status"`
+	DeallocationRequested bool       `json:"deallocationRequested"`
+	Notes                 string     `json:"notes,omitempty"`
+}
+
+type IncomingDelivery struct {
+	ID                string     `json:"id"`
+	DeliveryCode      string     `json:"deliveryCode"`
+	DriverName        string     `json:"driverName"`
+	Commodity         string     `json:"commodity"`
+	QuantityKg        float64    `json:"quantityKg"`
+	DeliveryStatus    string     `json:"deliveryStatus"`
+	HandoverConfirmed bool       `json:"handoverConfirmed"`
+	AssignedAt        *time.Time `json:"assignedAt,omitempty"`
+	CompletedAt       *time.Time `json:"completedAt,omitempty"`
+}
+
 type CapacitySnapshot struct {
-	WarehouseCode        string    `json:"warehouseCode"`
-	ColdTotalTonnes      float64   `json:"coldTotalTonnes"`
-	ColdUsedTonnes       float64   `json:"coldUsedTonnes"`
-	ColdAvailableTonnes  float64   `json:"coldAvailableTonnes"`
-	ColdOccupancyPercent int       `json:"coldOccupancyPercent"`
-	DryTotalTonnes       float64   `json:"dryTotalTonnes"`
-	DryUsedTonnes        float64   `json:"dryUsedTonnes"`
-	DryAvailableTonnes   float64   `json:"dryAvailableTonnes"`
-	DryOccupancyPercent  int       `json:"dryOccupancyPercent"`
-	TotalCapacityTonnes  float64   `json:"totalCapacityTonnes"`
-	TotalUsedTonnes      float64   `json:"totalUsedTonnes"`
-	TotalOccupancyPct    int       `json:"totalOccupancyPercent"`
-	CurrentTempCelsius   *float64  `json:"currentTempCelsius,omitempty"`
-	TempStatus           string    `json:"tempStatus"`
-	SnapshotAt           time.Time `json:"snapshotAt"`
+	WarehouseCode        string                 `json:"warehouseCode"`
+	ColdTotalTonnes      float64                `json:"coldTotalTonnes"`
+	ColdUsedTonnes       float64                `json:"coldUsedTonnes"`
+	ColdAvailableTonnes  float64                `json:"coldAvailableTonnes"`
+	ColdOccupancyPercent int                    `json:"coldOccupancyPercent"`
+	DryTotalTonnes       float64                `json:"dryTotalTonnes"`
+	DryUsedTonnes        float64                `json:"dryUsedTonnes"`
+	DryAvailableTonnes   float64                `json:"dryAvailableTonnes"`
+	DryOccupancyPercent  int                    `json:"dryOccupancyPercent"`
+	TotalCapacityTonnes  float64                `json:"totalCapacityTonnes"`
+	TotalUsedTonnes      float64                `json:"totalUsedTonnes"`
+	TotalOccupancyPct    int                    `json:"totalOccupancyPercent"`
+	CurrentTempCelsius   *float64               `json:"currentTempCelsius,omitempty"`
+	TempStatus           string                 `json:"tempStatus"`
+	SnapshotAt           time.Time              `json:"snapshotAt"`
+	Bays                 []WarehouseBay         `json:"bays"`
+	AllocatedUnits       []AllocatedStorageUnit `json:"allocatedUnits"`
 }
 
 type WarehouseSettingsOverview struct {
-	Operator            OperatorProfile  `json:"operator"`
-	Warehouse           *WarehouseRecord `json:"warehouse,omitempty"`
-	Capacity            CapacitySnapshot `json:"capacity"`
-	Bays                []WarehouseBay   `json:"bays"`
-	UnreadNotifications int              `json:"unreadNotifications"`
+	Operator            OperatorProfile   `json:"operator"`
+	Warehouse           *WarehouseRecord  `json:"warehouse,omitempty"`
+	Warehouses          []WarehouseRecord `json:"warehouses"`
+	Capacity            CapacitySnapshot  `json:"capacity"`
+	Bays                []WarehouseBay    `json:"bays"`
+	UnreadNotifications int               `json:"unreadNotifications"`
 }
 
 type StockMovement struct {
@@ -133,10 +165,11 @@ type StorageBookingSummary struct {
 }
 
 type ReceivingOverview struct {
-	Warehouse      *WarehouseRecord       `json:"warehouse,omitempty"`
-	Bays           []WarehouseBay         `json:"bays"`
-	DraftReceipts  []StockMovement        `json:"draftReceipts"`
-	PlannedBooking *StorageBookingSummary `json:"plannedBooking,omitempty"`
+	Warehouse          *WarehouseRecord       `json:"warehouse,omitempty"`
+	Bays               []WarehouseBay         `json:"bays"`
+	DraftReceipts      []StockMovement        `json:"draftReceipts"`
+	IncomingDeliveries []IncomingDelivery     `json:"incomingDeliveries"`
+	PlannedBooking     *StorageBookingSummary `json:"plannedBooking,omitempty"`
 }
 
 type StorageFeeTransaction struct {
@@ -159,6 +192,7 @@ type TransactionHistoryOverview struct {
 }
 
 type SaveWarehouseSettingsInput struct {
+	WarehouseID          string  `json:"warehouseId,omitempty"`
 	WarehouseName        string  `json:"warehouseName"`
 	OperatorOrganization string  `json:"operatorOrganization"`
 	Address              string  `json:"address"`
@@ -166,6 +200,11 @@ type SaveWarehouseSettingsInput struct {
 	ColdCapacityTonnes   float64 `json:"coldCapacityTonnes"`
 	DryCapacityTonnes    float64 `json:"dryCapacityTonnes"`
 	ColdTempRange        string  `json:"coldTempRange"`
+}
+
+type UploadDocumentInput struct {
+	DocumentType string `json:"documentType"`
+	FileName     string `json:"fileName"`
 }
 
 type RecordMovementInput struct {
@@ -188,6 +227,7 @@ type OperatorProfileUpdateInput struct {
 
 func ValidateWarehouseSettings(in SaveWarehouseSettingsInput) (SaveWarehouseSettingsInput, error) {
 	out := SaveWarehouseSettingsInput{
+		WarehouseID:          strings.TrimSpace(in.WarehouseID),
 		WarehouseName:        strings.TrimSpace(in.WarehouseName),
 		OperatorOrganization: strings.TrimSpace(in.OperatorOrganization),
 		Address:              strings.TrimSpace(in.Address),
@@ -252,6 +292,20 @@ func ValidateRecordMovement(in RecordMovementInput) (RecordMovementInput, error)
 	if len(out.LotRef) > 64 || len(out.Commodity) > 80 || len(out.BayLabel) > 60 ||
 		len(out.OwnerOrderRef) > 120 || len(out.ConditionNote) > 240 || len(out.ReceivedByLabel) > 120 {
 		return RecordMovementInput{}, ErrInvalidInput
+	}
+	return out, nil
+}
+
+func ValidateUploadDocument(in UploadDocumentInput) (UploadDocumentInput, error) {
+	out := UploadDocumentInput{
+		DocumentType: strings.TrimSpace(in.DocumentType),
+		FileName:     strings.TrimSpace(in.FileName),
+	}
+	if len(out.DocumentType) < 2 || len(out.DocumentType) > 80 {
+		return UploadDocumentInput{}, ErrInvalidInput
+	}
+	if len(out.FileName) < 1 || len(out.FileName) > 180 || strings.ContainsAny(out.FileName, `/\`) {
+		return UploadDocumentInput{}, ErrInvalidInput
 	}
 	return out, nil
 }

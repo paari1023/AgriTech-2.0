@@ -9,22 +9,61 @@ import type {
   WarehouseSettingsOverview,
 } from '@/types/warehouse';
 
+function withWarehouseQuery(path: string, warehouseId?: string): string {
+  if (!warehouseId) return path;
+  const search = new URLSearchParams({ warehouseId });
+  return `${path}?${search.toString()}`;
+}
+
 export const warehouseApi = {
-  getSettings: (signal?: AbortSignal) =>
-    api.get<WarehouseSettingsOverview>('/api/inventory/warehouse/settings', { signal }),
+  getSettings: (warehouseId?: string, signal?: AbortSignal) =>
+    api.get<WarehouseSettingsOverview>(
+      withWarehouseQuery('/api/inventory/warehouse/settings', warehouseId),
+      { signal },
+    ),
 
   saveSettings: (payload: {
+    warehouseId?: string;
     warehouseName: string;
-    operatorOrganization: string;
+    operatorOrganization?: string;
     address: string;
-    registrationNumber: string;
+    registrationNumber?: string;
     coldCapacityTonnes: number;
     dryCapacityTonnes: number;
     coldTempRange: string;
-  }) => api.put<WarehouseSettingsOverview>('/api/inventory/warehouse/settings', payload),
+  }) =>
+    api.put<WarehouseSettingsOverview>('/api/inventory/warehouse/settings', {
+      ...payload,
+      operatorOrganization: payload.operatorOrganization ?? '',
+      registrationNumber: payload.registrationNumber ?? '',
+    }),
 
-  getReceiving: (signal?: AbortSignal) =>
-    api.get<ReceivingOverview>('/api/inventory/warehouse/receiving', { signal }),
+  createWarehouse: (payload: {
+    warehouseName: string;
+    operatorOrganization?: string;
+    address: string;
+    registrationNumber?: string;
+    coldCapacityTonnes: number;
+    dryCapacityTonnes: number;
+    coldTempRange: string;
+  }) =>
+    api.post<WarehouseSettingsOverview>('/api/inventory/warehouse/warehouses', {
+      ...payload,
+      operatorOrganization: payload.operatorOrganization ?? '',
+      registrationNumber: payload.registrationNumber ?? '',
+    }),
+
+  getReceiving: (warehouseId?: string, signal?: AbortSignal) =>
+    api.get<ReceivingOverview>(
+      withWarehouseQuery('/api/inventory/warehouse/receiving', warehouseId),
+      { signal },
+    ),
+
+  confirmHandover: (deliveryId: string) =>
+    api.post<{ ok: boolean }>(
+      `/api/inventory/warehouse/incoming/${encodeURIComponent(deliveryId)}/confirm-handover`,
+      {},
+    ),
 
   recordGoodsReceived: (payload: {
     quantityKg: number;
@@ -54,11 +93,24 @@ export const warehouseApi = {
     conditionNote?: string;
   }) => api.post<{ movement: StockMovement }>('/api/inventory/warehouse/movements', payload),
 
-  getCapacity: (signal?: AbortSignal) =>
-    api.get<CapacitySnapshot>('/api/inventory/warehouse/capacity', { signal }),
+  getCapacity: (warehouseId?: string, signal?: AbortSignal) =>
+    api.get<CapacitySnapshot>(
+      withWarehouseQuery('/api/inventory/warehouse/capacity', warehouseId),
+      { signal },
+    ),
 
-  listPostedMovements: (params: { q?: string; type?: string } = {}, signal?: AbortSignal) => {
+  approveDeallocation: (bookingId: string) =>
+    api.post<{ ok: boolean }>(
+      `/api/inventory/warehouse/allocations/${encodeURIComponent(bookingId)}/approve-deallocate`,
+      {},
+    ),
+
+  listPostedMovements: (
+    params: { warehouseId?: string; q?: string; type?: string } = {},
+    signal?: AbortSignal,
+  ) => {
     const search = new URLSearchParams();
+    if (params.warehouseId) search.set('warehouseId', params.warehouseId);
     if (params.q?.trim()) search.set('q', params.q.trim());
     if (params.type && params.type !== 'all') search.set('type', params.type);
     const qs = search.toString();
@@ -68,8 +120,9 @@ export const warehouseApi = {
     );
   },
 
-  reportUrl: (params: { q?: string; type?: string } = {}) => {
+  reportUrl: (params: { warehouseId?: string; q?: string; type?: string } = {}) => {
     const search = new URLSearchParams();
+    if (params.warehouseId) search.set('warehouseId', params.warehouseId);
     if (params.q?.trim()) search.set('q', params.q.trim());
     if (params.type && params.type !== 'all') search.set('type', params.type);
     const qs = search.toString();
@@ -77,10 +130,17 @@ export const warehouseApi = {
   },
 
   listTransactions: (
-    params: { q?: string; range?: string; type?: string; status?: string } = {},
+    params: {
+      warehouseId?: string;
+      q?: string;
+      range?: string;
+      type?: string;
+      status?: string;
+    } = {},
     signal?: AbortSignal,
   ) => {
     const search = new URLSearchParams();
+    if (params.warehouseId) search.set('warehouseId', params.warehouseId);
     if (params.q?.trim()) search.set('q', params.q.trim());
     if (params.range && params.range !== 'all') search.set('range', params.range);
     if (params.type && params.type !== 'all') search.set('type', params.type);
@@ -97,6 +157,12 @@ export const warehouseApi = {
 
   updateProfile: (payload: { name: string; email: string }) =>
     api.put<{ profile: OperatorProfile }>('/api/inventory/warehouse/profile', payload),
+
+  uploadDocument: (payload: { documentType: string; fileName: string }) =>
+    api.post<{ document: { id: string; documentType: string; fileName: string; status: string } }>(
+      '/api/inventory/warehouse/documents',
+      payload,
+    ),
 
   listNotifications: (signal?: AbortSignal) =>
     api.get<{ notifications: OperatorNotification[] }>('/api/inventory/warehouse/notifications', {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2, Clock, FileText, MapPin } from 'lucide-react';
+import { CheckCircle2, Clock, FileText } from 'lucide-react';
 import { clsx } from 'clsx';
 import { getErrorMessage } from '@/lib/format';
 import { verificationLabel } from '../constants';
@@ -9,11 +9,10 @@ import { operatorProfileSchema } from '../schemas';
 import { useUpdateWarehouseProfile, useWarehouseProfile } from '../api/hooks';
 
 type WarehouseProfileViewProps = {
-  regionLabel: string;
   onUpdated: () => void;
 };
 
-export function WarehouseProfileView({ regionLabel, onUpdated }: WarehouseProfileViewProps) {
+export function WarehouseProfileView({ onUpdated }: WarehouseProfileViewProps) {
   const profileQuery = useWarehouseProfile();
   const updateProfileMutation = useUpdateWarehouseProfile();
   const profile = profileQuery.data?.profile;
@@ -69,10 +68,6 @@ export function WarehouseProfileView({ regionLabel, onUpdated }: WarehouseProfil
           <p className="drv-page-sub">
             Manage your warehouse operator details and authority verification documents.
           </p>
-        </div>
-        <div className="drv-region-pill">
-          <MapPin size={14} aria-hidden="true" />
-          <span>{regionLabel || 'Sri Lanka Storage Network'}</span>
         </div>
       </div>
 

@@ -50,15 +50,19 @@ func (h *Handler) Register(mux *http.ServeMux) {
 
 	mux.Handle("GET /api/inventory/warehouse/settings", operator(h.getSettings))
 	mux.Handle("PUT /api/inventory/warehouse/settings", operator(h.saveSettings))
+	mux.Handle("POST /api/inventory/warehouse/warehouses", operator(h.createWarehouse))
 	mux.Handle("GET /api/inventory/warehouse/receiving", operator(h.getReceiving))
+	mux.Handle("POST /api/inventory/warehouse/incoming/{id}/confirm-handover", operator(h.confirmHandover))
 	mux.Handle("POST /api/inventory/warehouse/receiving/goods", operator(h.recordGoodsReceived))
 	mux.Handle("POST /api/inventory/warehouse/movements", operator(h.recordMovement))
 	mux.Handle("GET /api/inventory/warehouse/capacity", operator(h.getCapacity))
+	mux.Handle("POST /api/inventory/warehouse/allocations/{id}/approve-deallocate", operator(h.approveDeallocation))
 	mux.Handle("GET /api/inventory/warehouse/movements", operator(h.listMovements))
 	mux.Handle("GET /api/inventory/warehouse/report", operator(h.downloadReport))
 	mux.Handle("GET /api/inventory/warehouse/transactions", operator(h.listTransactions))
 	mux.Handle("GET /api/inventory/warehouse/profile", operator(h.getProfile))
 	mux.Handle("PUT /api/inventory/warehouse/profile", operator(h.updateProfile))
+	mux.Handle("POST /api/inventory/warehouse/documents", operator(h.uploadDocument))
 	mux.Handle("GET /api/inventory/warehouse/notifications", operator(h.listNotifications))
 	mux.Handle("POST /api/inventory/warehouse/notifications/{id}/read", operator(h.markNotificationRead))
 }
@@ -68,7 +72,7 @@ func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.service.GetSettingsOverview(r.Context(), principal.UserID)
+	res, err := h.service.GetSettingsOverview(r.Context(), principal.UserID, r.URL.Query().Get("warehouseId"))
 	if err != nil {
 		h.writeError(w, err)
 		return
@@ -96,12 +100,62 @@ func (h *Handler) saveSettings(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, res)
 }
 
+func (h *Handler) createWarehouse(w http.ResponseWriter, r *http.Request) {
+	if !h.sameOrigin(w, r) {
+		return
+	}
+	principal, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	var body domain.SaveWarehouseSettingsInput
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	res, err := h.service.CreateWarehouse(r.Context(), principal.UserID, body)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, res)
+}
+
+func (h *Handler) confirmHandover(w http.ResponseWriter, r *http.Request) {
+	if !h.sameOrigin(w, r) {
+		return
+	}
+	principal, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	if err := h.service.ConfirmHandover(r.Context(), principal.UserID, r.PathValue("id")); err != nil {
+		h.writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (h *Handler) approveDeallocation(w http.ResponseWriter, r *http.Request) {
+	if !h.sameOrigin(w, r) {
+		return
+	}
+	principal, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	if err := h.service.ApproveDeallocation(r.Context(), principal.UserID, r.PathValue("id")); err != nil {
+		h.writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
 func (h *Handler) getReceiving(w http.ResponseWriter, r *http.Request) {
 	principal, ok := h.principal(w, r)
 	if !ok {
 		return
 	}
-	res, err := h.service.GetReceivingOverview(r.Context(), principal.UserID)
+	res, err := h.service.GetReceivingOverview(r.Context(), principal.UserID, r.URL.Query().Get("warehouseId"))
 	if err != nil {
 		h.writeError(w, err)
 		return
@@ -154,7 +208,7 @@ func (h *Handler) getCapacity(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.service.GetCapacity(r.Context(), principal.UserID)
+	res, err := h.service.GetCapacity(r.Context(), principal.UserID, r.URL.Query().Get("warehouseId"))
 	if err != nil {
 		h.writeError(w, err)
 		return
@@ -170,6 +224,7 @@ func (h *Handler) listMovements(w http.ResponseWriter, r *http.Request) {
 	items, err := h.service.ListPostedMovements(
 		r.Context(),
 		principal.UserID,
+		r.URL.Query().Get("warehouseId"),
 		r.URL.Query().Get("q"),
 		r.URL.Query().Get("type"),
 	)
@@ -188,6 +243,7 @@ func (h *Handler) downloadReport(w http.ResponseWriter, r *http.Request) {
 	items, err := h.service.ListPostedMovements(
 		r.Context(),
 		principal.UserID,
+		r.URL.Query().Get("warehouseId"),
 		r.URL.Query().Get("q"),
 		r.URL.Query().Get("type"),
 	)
@@ -227,6 +283,7 @@ func (h *Handler) listTransactions(w http.ResponseWriter, r *http.Request) {
 	res, err := h.service.ListTransactions(
 		r.Context(),
 		principal.UserID,
+		r.URL.Query().Get("warehouseId"),
 		r.URL.Query().Get("q"),
 		r.URL.Query().Get("range"),
 		r.URL.Query().Get("type"),
@@ -270,6 +327,26 @@ func (h *Handler) updateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"profile": res})
+}
+
+func (h *Handler) uploadDocument(w http.ResponseWriter, r *http.Request) {
+	if !h.sameOrigin(w, r) {
+		return
+	}
+	principal, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	var body domain.UploadDocumentInput
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	doc, err := h.service.UploadDocument(r.Context(), principal.UserID, body)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, map[string]any{"document": doc})
 }
 
 func (h *Handler) listNotifications(w http.ResponseWriter, r *http.Request) {
@@ -341,8 +418,15 @@ func (h *Handler) writeError(w http.ResponseWriter, err error) {
 		httpx.Error(w, http.StatusConflict, "Stock-out quantity exceeds the available posted stock balance.")
 	case errors.Is(err, domain.ErrCapacityExceeded):
 		httpx.Error(w, http.StatusConflict, "Stock-in quantity exceeds available cold or dry warehouse capacity.")
+	case errors.Is(err, domain.ErrHandoverNotReady):
+		httpx.Error(w, http.StatusConflict, "Driver must complete delivery before handover can be confirmed.")
+	case errors.Is(err, domain.ErrDeallocationNotPending):
+		httpx.Error(w, http.StatusConflict, "This storage unit is not awaiting deallocation approval.")
 	case errors.Is(err, domain.ErrInventoryNotReady):
-		httpx.Error(w, http.StatusServiceUnavailable, "Warehouse operator inventory migration 010 has not been applied yet.")
+		if h.logger != nil {
+			h.logger.Warn("warehouse inventory schema or grant not ready", "error", err)
+		}
+		httpx.Error(w, http.StatusServiceUnavailable, "Warehouse operator inventory migration has not been applied yet.")
 	default:
 		if h.logger != nil {
 			h.logger.Error("warehouse inventory request failed", "error", err)

@@ -91,22 +91,24 @@ type stubWarehouseRepo struct {
 	settingsErr    error
 }
 
-func (r *stubWarehouseRepo) GetSettingsOverview(_ context.Context, operatorID string) (domain.WarehouseSettingsOverview, error) {
+func (r *stubWarehouseRepo) GetSettingsOverview(_ context.Context, operatorID, _ string) (domain.WarehouseSettingsOverview, error) {
 	r.lastOperatorID = operatorID
 	if r.settingsErr != nil {
 		return domain.WarehouseSettingsOverview{}, r.settingsErr
 	}
+	wh := domain.WarehouseRecord{
+		ID:                  "wh-1",
+		WarehouseCode:       "WH-008",
+		WarehouseName:       "Dambulla Cold Store",
+		ColdCapacityTonnes:  10,
+		DryCapacityTonnes:   20,
+		TotalCapacityTonnes: 30,
+		VerificationStatus:  "verified",
+	}
 	return domain.WarehouseSettingsOverview{
-		Operator: domain.OperatorProfile{UserID: operatorID, Name: "D. Senanayake", VerificationStatus: "verified"},
-		Warehouse: &domain.WarehouseRecord{
-			ID:                  "wh-1",
-			WarehouseCode:       "WH-008",
-			WarehouseName:       "Dambulla Cold Store",
-			ColdCapacityTonnes:  10,
-			DryCapacityTonnes:   20,
-			TotalCapacityTonnes: 30,
-			VerificationStatus:  "verified",
-		},
+		Operator:   domain.OperatorProfile{UserID: operatorID, Name: "D. Senanayake", VerificationStatus: "verified"},
+		Warehouse:  &wh,
+		Warehouses: []domain.WarehouseRecord{wh},
 		Capacity: domain.CapacitySnapshot{
 			WarehouseCode:       "WH-008",
 			ColdTotalTonnes:     10,
@@ -118,6 +120,8 @@ func (r *stubWarehouseRepo) GetSettingsOverview(_ context.Context, operatorID st
 			TotalCapacityTonnes: 30,
 			TotalUsedTonnes:     18,
 			TotalOccupancyPct:   60,
+			Bays:                []domain.WarehouseBay{},
+			AllocatedUnits:      []domain.AllocatedStorageUnit{},
 		},
 		Bays: []domain.WarehouseBay{},
 	}, nil
@@ -126,12 +130,32 @@ func (r *stubWarehouseRepo) GetSettingsOverview(_ context.Context, operatorID st
 func (r *stubWarehouseRepo) SaveSettings(_ context.Context, operatorID string, input domain.SaveWarehouseSettingsInput) (domain.WarehouseSettingsOverview, error) {
 	r.lastOperatorID = operatorID
 	r.savedSettings = input
-	return r.GetSettingsOverview(context.Background(), operatorID)
+	return r.GetSettingsOverview(context.Background(), operatorID, "")
 }
 
-func (r *stubWarehouseRepo) GetReceivingOverview(_ context.Context, operatorID string) (domain.ReceivingOverview, error) {
+func (r *stubWarehouseRepo) CreateWarehouse(_ context.Context, operatorID string, input domain.SaveWarehouseSettingsInput) (domain.WarehouseSettingsOverview, error) {
 	r.lastOperatorID = operatorID
-	return domain.ReceivingOverview{Bays: []domain.WarehouseBay{}, DraftReceipts: []domain.StockMovement{}}, nil
+	r.savedSettings = input
+	return r.GetSettingsOverview(context.Background(), operatorID, "")
+}
+
+func (r *stubWarehouseRepo) ConfirmHandover(_ context.Context, operatorID, _ string) error {
+	r.lastOperatorID = operatorID
+	return nil
+}
+
+func (r *stubWarehouseRepo) ApproveDeallocation(_ context.Context, operatorID, _ string) error {
+	r.lastOperatorID = operatorID
+	return nil
+}
+
+func (r *stubWarehouseRepo) GetReceivingOverview(_ context.Context, operatorID, _ string) (domain.ReceivingOverview, error) {
+	r.lastOperatorID = operatorID
+	return domain.ReceivingOverview{
+		Bays:               []domain.WarehouseBay{},
+		DraftReceipts:      []domain.StockMovement{},
+		IncomingDeliveries: []domain.IncomingDelivery{},
+	}, nil
 }
 
 func (r *stubWarehouseRepo) RecordMovement(_ context.Context, operatorID string, input domain.RecordMovementInput) (domain.StockMovement, error) {
@@ -154,7 +178,7 @@ func (r *stubWarehouseRepo) RecordMovement(_ context.Context, operatorID string,
 	}, nil
 }
 
-func (r *stubWarehouseRepo) GetCapacity(_ context.Context, operatorID string) (domain.CapacitySnapshot, error) {
+func (r *stubWarehouseRepo) GetCapacity(_ context.Context, operatorID, _ string) (domain.CapacitySnapshot, error) {
 	r.lastOperatorID = operatorID
 	temp := 4.2
 	return domain.CapacitySnapshot{
@@ -170,10 +194,12 @@ func (r *stubWarehouseRepo) GetCapacity(_ context.Context, operatorID string) (d
 		CurrentTempCelsius:   &temp,
 		TempStatus:           "normal",
 		SnapshotAt:           time.Now().UTC(),
+		Bays:                 []domain.WarehouseBay{},
+		AllocatedUnits:       []domain.AllocatedStorageUnit{},
 	}, nil
 }
 
-func (r *stubWarehouseRepo) ListPostedMovements(_ context.Context, operatorID, _, _ string) ([]domain.StockMovement, error) {
+func (r *stubWarehouseRepo) ListPostedMovements(_ context.Context, operatorID, _, _, _ string) ([]domain.StockMovement, error) {
 	r.lastOperatorID = operatorID
 	if r.movements != nil {
 		return r.movements, nil
@@ -196,7 +222,7 @@ func (r *stubWarehouseRepo) ListPostedMovements(_ context.Context, operatorID, _
 	}, nil
 }
 
-func (r *stubWarehouseRepo) ListTransactions(_ context.Context, operatorID, _, _, _, _ string) (domain.TransactionHistoryOverview, error) {
+func (r *stubWarehouseRepo) ListTransactions(_ context.Context, operatorID, _, _, _, _, _ string) (domain.TransactionHistoryOverview, error) {
 	r.lastOperatorID = operatorID
 	return domain.TransactionHistoryOverview{
 		Currency:       "LKR",
@@ -213,6 +239,16 @@ func (r *stubWarehouseRepo) GetProfile(_ context.Context, operatorID string) (do
 func (r *stubWarehouseRepo) UpdateProfile(_ context.Context, operatorID string, input domain.OperatorProfileUpdateInput) (domain.OperatorProfile, error) {
 	r.lastOperatorID = operatorID
 	return domain.OperatorProfile{UserID: operatorID, Name: input.Name, Email: input.Email, Documents: []domain.OperatorDocument{}}, nil
+}
+
+func (r *stubWarehouseRepo) UploadDocument(_ context.Context, operatorID string, input domain.UploadDocumentInput) (domain.OperatorDocument, error) {
+	r.lastOperatorID = operatorID
+	return domain.OperatorDocument{
+		ID:           "doc-1",
+		DocumentType: input.DocumentType,
+		FileName:     input.FileName,
+		Status:       "pending",
+	}, nil
 }
 
 func (r *stubWarehouseRepo) ListNotifications(_ context.Context, operatorID string) ([]domain.OperatorNotification, error) {
@@ -318,6 +354,46 @@ func TestWarehouseOperationsValidationAndCSVReport(t *testing.T) {
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || repo.savedSettings.ColdCapacityTonnes != 10 {
 		t.Fatalf("expected 200 saving warehouse settings, got %d", rec.Code)
+	}
+
+	// Create additional warehouse -> 201
+	req = httptest.NewRequest(http.MethodPost, "/api/inventory/warehouse/warehouses", strings.NewReader(`{"warehouseName":"Kurunegala Dry Hub","operatorOrganization":"Harvest Link","address":"45 Main St","coldCapacityTonnes":5,"dryCapacityTonnes":15,"coldTempRange":"2–8 °C"}`))
+	req.Header.Set("Origin", testOrigin)
+	req.AddCookie(&http.Cookie{Name: "agri_session", Value: testOperatorToken})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating additional warehouse, got %d", rec.Code)
+	}
+
+	// Confirm incoming delivery handover -> 200
+	req = httptest.NewRequest(http.MethodPost, "/api/inventory/warehouse/incoming/del-123/confirm-handover", nil)
+	req.Header.Set("Origin", testOrigin)
+	req.AddCookie(&http.Cookie{Name: "agri_session", Value: testOperatorToken})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 confirming handover, got %d", rec.Code)
+	}
+
+	// Approve storage deallocation -> 200
+	req = httptest.NewRequest(http.MethodPost, "/api/inventory/warehouse/allocations/bkg-123/approve-deallocate", nil)
+	req.Header.Set("Origin", testOrigin)
+	req.AddCookie(&http.Cookie{Name: "agri_session", Value: testOperatorToken})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 approving deallocation, got %d", rec.Code)
+	}
+
+	// Upload verification document -> 201
+	req = httptest.NewRequest(http.MethodPost, "/api/inventory/warehouse/documents", strings.NewReader(`{"documentType":"warehouse_registration","fileName":"license.pdf"}`))
+	req.Header.Set("Origin", testOrigin)
+	req.AddCookie(&http.Cookie{Name: "agri_session", Value: testOperatorToken})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 uploading warehouse document, got %d", rec.Code)
 	}
 
 	// Zero total capacity -> 400

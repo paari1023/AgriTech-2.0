@@ -60,6 +60,33 @@ export type WarehouseRecord = {
   availability: boolean;
 };
 
+export type AllocatedStorageUnit = {
+  id: string;
+  bookingCode: string;
+  bayId?: string;
+  bayCode: string;
+  storageKind: 'cold' | 'dry' | string;
+  requestedQtyKg: number;
+  allocatedQtyKg: number;
+  fromDate?: string;
+  toDate?: string;
+  status: string;
+  deallocationRequested?: boolean;
+  notes?: string;
+};
+
+export type IncomingDelivery = {
+  id: string;
+  deliveryCode: string;
+  driverName: string;
+  commodity: string;
+  quantityKg: number;
+  deliveryStatus: 'assigned' | 'in_transit' | 'arrived' | 'completed' | string;
+  handoverConfirmed: boolean;
+  assignedAt?: string;
+  completedAt?: string;
+};
+
 export type CapacitySnapshot = {
   warehouseCode: string;
   coldTotalTonnes: number;
@@ -76,11 +103,14 @@ export type CapacitySnapshot = {
   currentTempCelsius?: number | null;
   tempStatus: 'normal' | 'warning' | 'critical' | string;
   snapshotAt: string;
+  bays?: WarehouseBay[];
+  allocatedUnits?: AllocatedStorageUnit[];
 };
 
 export type WarehouseSettingsOverview = {
   operator: OperatorProfile;
   warehouse?: WarehouseRecord | null;
+  warehouses?: WarehouseRecord[];
   capacity: CapacitySnapshot;
   bays: WarehouseBay[];
   unreadNotifications: number;
@@ -121,6 +151,7 @@ export type ReceivingOverview = {
   warehouse?: WarehouseRecord | null;
   bays: WarehouseBay[];
   draftReceipts: StockMovement[];
+  incomingDeliveries?: IncomingDelivery[];
   plannedBooking?: StorageBookingSummary | null;
 };
 

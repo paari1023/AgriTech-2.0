@@ -7,9 +7,9 @@ export const warehouseSettingsSchema = z
       .trim()
       .min(2, 'Warehouse name must be at least 2 characters.')
       .max(120, 'Warehouse name is too long.'),
-    operatorOrganization: z.string().trim().max(160, 'Organization name is too long.'),
+    operatorOrganization: z.string().trim().max(160, 'Organization name is too long.').default(''),
     address: z.string().trim().max(240, 'Address is too long.'),
-    registrationNumber: z.string().trim().max(80, 'Registration number is too long.'),
+    registrationNumber: z.string().trim().max(80, 'Registration number is too long.').default(''),
     coldCapacityTonnes: z.coerce
       .number()
       .min(0, 'Cold capacity cannot be negative.')
@@ -48,6 +48,7 @@ export const stockMovementSchema = z.object({
   lotRef: z.string().trim().min(1, 'Enter a lot reference.').max(64),
   commodity: z.string().trim().max(80),
   ownerOrderRef: z.string().trim().max(120),
+  conditionNote: z.string().trim().max(240, 'Description is too long.').default(''),
   bayLabel: z.string().trim().min(1, 'Select or enter a storage bay.').max(60),
   storageKind: z.enum(['cold', 'dry']),
 });

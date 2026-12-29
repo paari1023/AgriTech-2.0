@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { MapPin, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { clsx } from 'clsx';
 import { DataTable, type DataTableColumnDef } from '@/components/data-table/data-table';
 import { Alert, Badge, Dropdown } from '@/components/ui';
@@ -11,15 +11,16 @@ import { formatFullDate, formatKg, formatLkr } from '../constants';
 import { useWarehouseTransactions } from '../api/hooks';
 
 type WarehouseTransactionsViewProps = {
-  regionLabel: string;
+  warehouseId?: string;
 };
 
-export function WarehouseTransactionsView({ regionLabel }: WarehouseTransactionsViewProps) {
+export function WarehouseTransactionsView({ warehouseId }: WarehouseTransactionsViewProps) {
   const [query, setQuery] = useState('');
   const [dateRange, setDateRange] = useState('all');
   const [feeType, setFeeType] = useState('storage_booking_fees');
   const [statusFilter, setStatusFilter] = useState('all');
   const transactionsQuery = useWarehouseTransactions({
+    warehouseId,
     q: query,
     range: dateRange,
     type: feeType,
@@ -85,10 +86,6 @@ export function WarehouseTransactionsView({ regionLabel }: WarehouseTransactions
           <p className="drv-page-sub">
             Track recorded storage fee payments and verified booking transaction records.
           </p>
-        </div>
-        <div className="drv-region-pill">
-          <MapPin size={14} aria-hidden="true" />
-          <span>{regionLabel || 'Sri Lanka Storage Network'}</span>
         </div>
       </div>
 

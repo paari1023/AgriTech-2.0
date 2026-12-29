@@ -573,7 +573,10 @@ function DashboardAppInner({
     );
   }
 
-  if (activeRole === 'warehouse_operator' && activeModule === 'inventory') {
+  if (
+    activeRole === 'warehouse_operator' &&
+    (activeModule === 'inventory' || activeModule === 'logistics')
+  ) {
     return (
       <WarehouseWorkspace
         user={user}

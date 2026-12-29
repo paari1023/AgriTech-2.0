@@ -16,16 +16,25 @@ func NewWarehouseService(repo ports.WarehouseRepository) *WarehouseService {
 	return &WarehouseService{repo: repo}
 }
 
-func (s *WarehouseService) GetSettingsOverview(ctx context.Context, operatorID string) (domain.WarehouseSettingsOverview, error) {
+func (s *WarehouseService) GetSettingsOverview(ctx context.Context, operatorID, warehouseID string) (domain.WarehouseSettingsOverview, error) {
 	if strings.TrimSpace(operatorID) == "" {
 		return domain.WarehouseSettingsOverview{}, domain.ErrForbidden
 	}
-	res, err := s.repo.GetSettingsOverview(ctx, operatorID)
+	res, err := s.repo.GetSettingsOverview(ctx, operatorID, strings.TrimSpace(warehouseID))
 	if err != nil {
 		return domain.WarehouseSettingsOverview{}, err
 	}
 	if res.Bays == nil {
 		res.Bays = []domain.WarehouseBay{}
+	}
+	if res.Warehouses == nil {
+		res.Warehouses = []domain.WarehouseRecord{}
+	}
+	if res.Capacity.Bays == nil {
+		res.Capacity.Bays = []domain.WarehouseBay{}
+	}
+	if res.Capacity.AllocatedUnits == nil {
+		res.Capacity.AllocatedUnits = []domain.AllocatedStorageUnit{}
 	}
 	return res, nil
 }
@@ -41,11 +50,22 @@ func (s *WarehouseService) SaveSettings(ctx context.Context, operatorID string, 
 	return s.repo.SaveSettings(ctx, operatorID, validated)
 }
 
-func (s *WarehouseService) GetReceivingOverview(ctx context.Context, operatorID string) (domain.ReceivingOverview, error) {
+func (s *WarehouseService) CreateWarehouse(ctx context.Context, operatorID string, input domain.SaveWarehouseSettingsInput) (domain.WarehouseSettingsOverview, error) {
+	if strings.TrimSpace(operatorID) == "" {
+		return domain.WarehouseSettingsOverview{}, domain.ErrForbidden
+	}
+	validated, err := domain.ValidateWarehouseSettings(input)
+	if err != nil {
+		return domain.WarehouseSettingsOverview{}, err
+	}
+	return s.repo.CreateWarehouse(ctx, operatorID, validated)
+}
+
+func (s *WarehouseService) GetReceivingOverview(ctx context.Context, operatorID, warehouseID string) (domain.ReceivingOverview, error) {
 	if strings.TrimSpace(operatorID) == "" {
 		return domain.ReceivingOverview{}, domain.ErrForbidden
 	}
-	res, err := s.repo.GetReceivingOverview(ctx, operatorID)
+	res, err := s.repo.GetReceivingOverview(ctx, operatorID, strings.TrimSpace(warehouseID))
 	if err != nil {
 		return domain.ReceivingOverview{}, err
 	}
@@ -55,7 +75,32 @@ func (s *WarehouseService) GetReceivingOverview(ctx context.Context, operatorID 
 	if res.DraftReceipts == nil {
 		res.DraftReceipts = []domain.StockMovement{}
 	}
+	if res.IncomingDeliveries == nil {
+		res.IncomingDeliveries = []domain.IncomingDelivery{}
+	}
 	return res, nil
+}
+
+func (s *WarehouseService) ConfirmHandover(ctx context.Context, operatorID, deliveryID string) error {
+	if strings.TrimSpace(operatorID) == "" {
+		return domain.ErrForbidden
+	}
+	deliveryID = strings.TrimSpace(deliveryID)
+	if deliveryID == "" {
+		return domain.ErrInvalidInput
+	}
+	return s.repo.ConfirmHandover(ctx, operatorID, deliveryID)
+}
+
+func (s *WarehouseService) ApproveDeallocation(ctx context.Context, operatorID, bookingID string) error {
+	if strings.TrimSpace(operatorID) == "" {
+		return domain.ErrForbidden
+	}
+	bookingID = strings.TrimSpace(bookingID)
+	if bookingID == "" {
+		return domain.ErrInvalidInput
+	}
+	return s.repo.ApproveDeallocation(ctx, operatorID, bookingID)
 }
 
 func (s *WarehouseService) RecordGoodsReceived(ctx context.Context, operatorID string, input domain.RecordMovementInput) (domain.StockMovement, error) {
@@ -84,14 +129,24 @@ func (s *WarehouseService) RecordMovement(ctx context.Context, operatorID string
 	return s.repo.RecordMovement(ctx, operatorID, validated)
 }
 
-func (s *WarehouseService) GetCapacity(ctx context.Context, operatorID string) (domain.CapacitySnapshot, error) {
+func (s *WarehouseService) GetCapacity(ctx context.Context, operatorID, warehouseID string) (domain.CapacitySnapshot, error) {
 	if strings.TrimSpace(operatorID) == "" {
 		return domain.CapacitySnapshot{}, domain.ErrForbidden
 	}
-	return s.repo.GetCapacity(ctx, operatorID)
+	res, err := s.repo.GetCapacity(ctx, operatorID, strings.TrimSpace(warehouseID))
+	if err != nil {
+		return domain.CapacitySnapshot{}, err
+	}
+	if res.Bays == nil {
+		res.Bays = []domain.WarehouseBay{}
+	}
+	if res.AllocatedUnits == nil {
+		res.AllocatedUnits = []domain.AllocatedStorageUnit{}
+	}
+	return res, nil
 }
 
-func (s *WarehouseService) ListPostedMovements(ctx context.Context, operatorID, query, movementType string) ([]domain.StockMovement, error) {
+func (s *WarehouseService) ListPostedMovements(ctx context.Context, operatorID, warehouseID, query, movementType string) ([]domain.StockMovement, error) {
 	if strings.TrimSpace(operatorID) == "" {
 		return nil, domain.ErrForbidden
 	}
@@ -105,7 +160,7 @@ func (s *WarehouseService) ListPostedMovements(ctx context.Context, operatorID, 
 	default:
 		return nil, domain.ErrInvalidInput
 	}
-	items, err := s.repo.ListPostedMovements(ctx, operatorID, query, movementType)
+	items, err := s.repo.ListPostedMovements(ctx, operatorID, strings.TrimSpace(warehouseID), query, movementType)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +170,7 @@ func (s *WarehouseService) ListPostedMovements(ctx context.Context, operatorID, 
 	return items, nil
 }
 
-func (s *WarehouseService) ListTransactions(ctx context.Context, operatorID, query, dateRange, feeType, status string) (domain.TransactionHistoryOverview, error) {
+func (s *WarehouseService) ListTransactions(ctx context.Context, operatorID, warehouseID, query, dateRange, feeType, status string) (domain.TransactionHistoryOverview, error) {
 	if strings.TrimSpace(operatorID) == "" {
 		return domain.TransactionHistoryOverview{}, domain.ErrForbidden
 	}
@@ -136,7 +191,7 @@ func (s *WarehouseService) ListTransactions(ctx context.Context, operatorID, que
 	default:
 		return domain.TransactionHistoryOverview{}, domain.ErrInvalidInput
 	}
-	res, err := s.repo.ListTransactions(ctx, operatorID, query, dateRange, feeType, status)
+	res, err := s.repo.ListTransactions(ctx, operatorID, strings.TrimSpace(warehouseID), query, dateRange, feeType, status)
 	if err != nil {
 		return domain.TransactionHistoryOverview{}, err
 	}
@@ -175,6 +230,17 @@ func (s *WarehouseService) UpdateProfile(ctx context.Context, operatorID string,
 		return domain.OperatorProfile{}, err
 	}
 	return s.repo.UpdateProfile(ctx, operatorID, validated)
+}
+
+func (s *WarehouseService) UploadDocument(ctx context.Context, operatorID string, input domain.UploadDocumentInput) (domain.OperatorDocument, error) {
+	if strings.TrimSpace(operatorID) == "" {
+		return domain.OperatorDocument{}, domain.ErrForbidden
+	}
+	validated, err := domain.ValidateUploadDocument(input)
+	if err != nil {
+		return domain.OperatorDocument{}, err
+	}
+	return s.repo.UploadDocument(ctx, operatorID, validated)
 }
 
 func (s *WarehouseService) ListNotifications(ctx context.Context, operatorID string) ([]domain.OperatorNotification, error) {

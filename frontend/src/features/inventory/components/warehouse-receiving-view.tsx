@@ -1,100 +1,154 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { MapPin } from 'lucide-react';
-import { clsx } from 'clsx';
-import { getErrorMessage } from '@/lib/format';
-import { formatDayMonth, formatKg, formatLkr, paymentStateLabel } from '../constants';
-import { goodsReceivedSchema, stockMovementSchema } from '../schemas';
+import { useMemo, useState } from 'react';
+import { ArrowLeftRight, CheckCircle2, Truck } from 'lucide-react';
 import {
-  useRecordGoodsReceived,
+  Alert,
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Dropdown,
+  Input,
+  Textarea,
+  type DropdownOption,
+} from '@/components/ui';
+import { getErrorMessage } from '@/lib/format';
+import { formatDayMonth, formatKg } from '../constants';
+import { stockMovementSchema } from '../schemas';
+import {
+  useConfirmWarehouseHandover,
   useRecordStockMovement,
   useWarehouseReceiving,
 } from '../api/hooks';
 
+const STORAGE_KIND_OPTIONS: DropdownOption[] = [
+  { value: 'dry', label: 'Dry' },
+  { value: 'cold', label: 'Cold' },
+];
+
 type WarehouseReceivingViewProps = {
   operatorName: string;
-  regionLabel: string;
+  warehouseId?: string;
   onChanged: () => void;
 };
 
-export function WarehouseReceivingView({
-  operatorName,
-  regionLabel,
-  onChanged,
-}: WarehouseReceivingViewProps) {
-  const receivingQuery = useWarehouseReceiving();
-  const recordGoodsMutation = useRecordGoodsReceived();
+function deliveryStatusMeta(
+  status: string,
+  handoverConfirmed: boolean,
+): {
+  label: string;
+  variant: 'success' | 'warning' | 'neutral';
+} {
+  if (handoverConfirmed) {
+    return { label: 'Handover Confirmed', variant: 'success' };
+  }
+  switch (status.toLowerCase()) {
+    case 'completed':
+      return { label: 'Delivered · Ready for Handover', variant: 'success' };
+    case 'arrived':
+      return { label: 'Driver Arrived', variant: 'warning' };
+    case 'in_transit':
+      return { label: 'In Transit', variant: 'warning' };
+    case 'assigned':
+    default:
+      return { label: 'Driver Accepted', variant: 'neutral' };
+  }
+}
+
+export function WarehouseReceivingView({ warehouseId, onChanged }: WarehouseReceivingViewProps) {
+  const receivingQuery = useWarehouseReceiving(warehouseId);
   const recordMovementMutation = useRecordStockMovement();
+  const confirmHandoverMutation = useConfirmWarehouseHandover();
   const data = receivingQuery.data ?? null;
   const loading = receivingQuery.isPending;
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [confirmingDeliveryId, setConfirmingDeliveryId] = useState<string | null>(null);
+  const [consoleOpen, setConsoleOpen] = useState(false);
 
-  // Card 1 — Record Goods Received
-  const [grQuantity, setGrQuantity] = useState('');
-  const [grCommodity, setGrCommodity] = useState('');
-  const [grLotRef, setGrLotRef] = useState('');
-  const [grBayLabel, setGrBayLabel] = useState('');
-  const [grStorageKind, setGrStorageKind] = useState<'cold' | 'dry'>('dry');
-  const [grCondition, setGrCondition] = useState('');
-
-  // Card 2 — Stock-in / Stock-out Console
-  const [mode, setMode] = useState<'in' | 'out'>('in');
+  // Stock-in / Stock-out Console Dialog state
+  const [pendingMovementType, setPendingMovementType] = useState<'in' | 'out' | null>(null);
   const [mvLotRef, setMvLotRef] = useState('');
   const [mvCommodity, setMvCommodity] = useState('');
-  const [mvOwnerOrder, setMvOwnerOrder] = useState('');
+  const [mvOwner, setMvOwner] = useState('');
+  const [mvDescription, setMvDescription] = useState('');
   const [mvQuantity, setMvQuantity] = useState('');
   const [mvBayLabel, setMvBayLabel] = useState('');
   const [mvStorageKind, setMvStorageKind] = useState<'cold' | 'dry'>('cold');
+
   const loadError = receivingQuery.error
-    ? getErrorMessage(receivingQuery.error, 'Unable to load receiving console.')
+    ? getErrorMessage(receivingQuery.error, 'Unable to load incoming stock console.')
     : '';
 
-  const whCode = data?.warehouse?.warehouseCode || 'WH';
-  const receivedByDefault = `${operatorName} · ${whCode}`;
+  const incomingDeliveries = useMemo(() => data?.incomingDeliveries ?? [], [data]);
+  const draftReceipts = useMemo(() => data?.draftReceipts ?? [], [data]);
 
-  async function handleRecordGoods(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError('');
-    setFeedback('');
+  const incomingLotOptions = useMemo<DropdownOption[]>(() => {
+    const seen = new Set<string>();
+    const options: DropdownOption[] = [];
 
-    const parsed = goodsReceivedSchema.safeParse({
-      quantityKg: grQuantity,
-      lotRef: grLotRef,
-      commodity: grCommodity,
-      bayLabel: grBayLabel,
-      storageKind: grStorageKind,
-      conditionNote: grCondition,
-      receivedByLabel: receivedByDefault,
-    });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Please check the goods received details.');
-      return;
+    for (const delivery of incomingDeliveries) {
+      const code = delivery.deliveryCode;
+      if (!code || seen.has(code)) continue;
+      seen.add(code);
+      options.push({
+        value: code,
+        label: `${code}${delivery.commodity ? ` · ${delivery.commodity}` : ''} (${formatKg(delivery.quantityKg)})`,
+      });
     }
 
-    try {
-      const res = await recordGoodsMutation.mutateAsync({
-        ...parsed.data,
-        postingStatus: 'draft',
+    for (const draft of draftReceipts) {
+      const code = draft.lotRef || draft.movementCode;
+      if (!code || seen.has(code)) continue;
+      seen.add(code);
+      options.push({
+        value: code,
+        label: `${code}${draft.commodity ? ` · ${draft.commodity}` : ''} (${formatKg(draft.quantityKg)})`,
       });
-      setFeedback(
-        `Draft goods receipt ${res.movement.movementCode} recorded (${formatKg(res.movement.quantityKg)}). Drafts are excluded from posted stock until posted.`,
-      );
-      setGrQuantity('');
-      setGrCommodity('');
-      setGrLotRef('');
-      setGrCondition('');
+    }
+
+    return options;
+  }, [incomingDeliveries, draftReceipts]);
+
+  function handleSelectIncomingLot(lotCode: string) {
+    setMvLotRef(lotCode);
+    const matchedDelivery = incomingDeliveries.find((d) => d.deliveryCode === lotCode);
+    if (matchedDelivery) {
+      if (matchedDelivery.commodity) setMvCommodity(matchedDelivery.commodity);
+      if (matchedDelivery.quantityKg > 0) setMvQuantity(String(matchedDelivery.quantityKg));
+      return;
+    }
+    const matchedDraft = draftReceipts.find((d) => (d.lotRef || d.movementCode) === lotCode);
+    if (matchedDraft) {
+      if (matchedDraft.commodity) setMvCommodity(matchedDraft.commodity);
+      if (matchedDraft.quantityKg > 0) setMvQuantity(String(matchedDraft.quantityKg));
+      if (matchedDraft.bayLabel) setMvBayLabel(matchedDraft.bayLabel);
+    }
+  }
+
+  async function handleConfirmHandover(deliveryId: string) {
+    setError('');
+    setFeedback('');
+    setConfirmingDeliveryId(deliveryId);
+    try {
+      await confirmHandoverMutation.mutateAsync(deliveryId);
+      setFeedback('Warehouse handover confirmed for incoming delivery.');
       onChanged();
     } catch (problem) {
-      setError(getErrorMessage(problem, 'Unable to record goods received.'));
+      setError(getErrorMessage(problem, 'Unable to confirm delivery handover.'));
+    } finally {
+      setConfirmingDeliveryId(null);
     }
   }
 
   async function handleRecordMovement(movementType: 'in' | 'out') {
     setError('');
     setFeedback('');
-    setMode(movementType);
+    setPendingMovementType(movementType);
 
     const parsed = stockMovementSchema.safeParse({
       movementType,
@@ -102,12 +156,14 @@ export function WarehouseReceivingView({
       quantityKg: mvQuantity,
       lotRef: mvLotRef,
       commodity: mvCommodity,
-      ownerOrderRef: mvOwnerOrder,
+      ownerOrderRef: mvOwner,
+      conditionNote: mvDescription,
       bayLabel: mvBayLabel,
       storageKind: mvStorageKind,
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Please check the stock movement fields.');
+      setPendingMovementType(null);
       return;
     }
 
@@ -119,209 +175,198 @@ export function WarehouseReceivingView({
       setMvQuantity('');
       setMvLotRef('');
       setMvCommodity('');
-      setMvOwnerOrder('');
+      setMvOwner('');
+      setMvDescription('');
+      setMvBayLabel('');
+      setConsoleOpen(false);
       onChanged();
     } catch (problem) {
       setError(getErrorMessage(problem, 'Unable to record stock movement.'));
+    } finally {
+      setPendingMovementType(null);
     }
   }
-
-  const latestDraft = data?.draftReceipts[0] ?? null;
-  const booking = data?.plannedBooking ?? null;
 
   return (
     <div>
       <div className="drv-page-header">
         <div>
-          <h1 className="drv-page-title">Receiving &amp; Stock Movements</h1>
+          <h1 className="drv-page-title">Incoming Stock</h1>
           <p className="drv-page-sub">
-            Record inbound produce shipments, manage bay stock movements, and verify buyer bookings.
+            Track incoming driver deliveries, confirm handovers, and record bay stock movements.
           </p>
         </div>
-        <div className="drv-region-pill">
-          <MapPin size={14} aria-hidden="true" />
-          <span>{regionLabel || 'Sri Lanka Storage Network'}</span>
-        </div>
+
+        <Button
+          type="button"
+          variant="primary"
+          onClick={() => {
+            setError('');
+            setFeedback('');
+            setConsoleOpen(true);
+          }}
+        >
+          <ArrowLeftRight size={15} aria-hidden="true" />
+          <span>Stock-in / Stock-out Console</span>
+        </Button>
       </div>
 
       {error || loadError ? (
-        <div className="drv-alert error" role="alert">
+        <Alert variant="error" className="mb-4">
           {error || loadError}
-        </div>
+        </Alert>
       ) : null}
       {feedback ? (
-        <div className="drv-alert success" role="status">
+        <Alert variant="success" className="mb-4">
           {feedback}
-        </div>
+        </Alert>
       ) : null}
 
-      <div
-        className="drv-split-profile"
-        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}
-      >
-        {/* Card 1 — Record Goods Received */}
-        <section className="drv-card" aria-labelledby="wh-goods-heading">
-          <h2 id="wh-goods-heading" className="drv-section-title">
-            Warehouse operator · record goods received
-          </h2>
-          <form onSubmit={(event) => void handleRecordGoods(event)} noValidate>
-            <div className="drv-form-grid">
-              <div className="drv-field">
-                <label htmlFor="gr-qty">Received quantity (kg)</label>
-                <input
-                  id="gr-qty"
-                  type="number"
-                  min="0.1"
-                  step="0.1"
-                  className="drv-input"
-                  value={grQuantity}
-                  onChange={(event) => setGrQuantity(event.target.value)}
-                  placeholder="e.g. 300"
-                />
-              </div>
-
-              <div className="drv-field">
-                <label htmlFor="gr-bay">Storage bay</label>
-                <input
-                  id="gr-bay"
-                  className="drv-input"
-                  value={grBayLabel}
-                  onChange={(event) => setGrBayLabel(event.target.value)}
-                  placeholder="e.g. Dry bay D-03"
-                />
-              </div>
-
-              <div className="drv-field">
-                <label htmlFor="gr-lot">Lot reference</label>
-                <input
-                  id="gr-lot"
-                  className="drv-input"
-                  value={grLotRef}
-                  onChange={(event) => setGrLotRef(event.target.value)}
-                  placeholder="e.g. LOT-035"
-                />
-              </div>
-
-              <div className="drv-field">
-                <label htmlFor="gr-commodity">Commodity &amp; storage type</label>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input
-                    id="gr-commodity"
-                    className="drv-input"
-                    value={grCommodity}
-                    onChange={(event) => setGrCommodity(event.target.value)}
-                    placeholder="e.g. okra"
-                  />
-                  <select
-                    aria-label="Goods received storage kind"
-                    className="drv-select"
-                    style={{ width: 92 }}
-                    value={grStorageKind}
-                    onChange={(event) => setGrStorageKind(event.target.value as 'cold' | 'dry')}
-                  >
-                    <option value="dry">Dry</option>
-                    <option value="cold">Cold</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="drv-field">
-                <label htmlFor="gr-condition">Condition</label>
-                <input
-                  id="gr-condition"
-                  className="drv-input"
-                  value={grCondition}
-                  onChange={(event) => setGrCondition(event.target.value)}
-                  placeholder="Good · no visible damage"
-                />
-              </div>
-
-              <div className="drv-field">
-                <label htmlFor="gr-received-by">Received by</label>
-                <input
-                  id="gr-received-by"
-                  className="drv-input"
-                  value={receivedByDefault}
-                  readOnly
-                />
-              </div>
-            </div>
-
-            <div style={{ marginTop: 18 }}>
-              <button
-                type="submit"
-                className="drv-btn-primary"
-                disabled={loading || recordGoodsMutation.isPending}
-              >
-                {recordGoodsMutation.isPending ? 'Recording...' : 'Record Goods Received'}
-              </button>
-            </div>
-          </form>
-        </section>
-
-        {/* Card 2 — Stock-in / Stock-out Console */}
-        <section className="drv-card" aria-labelledby="wh-console-heading">
-          <div className="drv-toolbar">
-            <h2 id="wh-console-heading" className="drv-section-title">
-              Stock-in / stock-out console
+      {/* Incoming Deliveries from Drivers (rows in a column) */}
+      <section className="drv-card" aria-labelledby="wh-incoming-heading">
+        <div className="drv-toolbar">
+          <div>
+            <h2 id="wh-incoming-heading" className="drv-section-title">
+              Incoming deliveries
             </h2>
-            <div className="drv-segmented" style={{ marginBottom: 0 }}>
-              <button
-                type="button"
-                className={clsx('drv-seg-btn', mode === 'in' && 'active')}
-                onClick={() => setMode('in')}
-              >
-                Stock-in
-              </button>
-              <button
-                type="button"
-                className={clsx('drv-seg-btn', mode === 'out' && 'active')}
-                onClick={() => setMode('out')}
-              >
-                Stock-out
-              </button>
-            </div>
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#5f6f62' }}>
+              Deliveries appear here once a driver accepts a warehouse trip. Confirm Handover
+              activates after the driver completes delivery.
+            </p>
           </div>
+          <Badge variant="neutral">{incomingDeliveries.length} incoming</Badge>
+        </div>
 
-          <div className="drv-form-grid">
+        {incomingDeliveries.length === 0 ? (
+          <div className="drv-empty" style={{ padding: '24px 12px' }}>
+            <Truck size={24} aria-hidden="true" />
+            <h3>No incoming deliveries right now</h3>
+            <p style={{ margin: 0, fontSize: 12.5 }}>
+              When a driver accepts a delivery to this warehouse, it will appear here as a row ready
+              for handover confirmation.
+            </p>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
+            {incomingDeliveries.map((delivery) => {
+              const meta = deliveryStatusMeta(delivery.deliveryStatus, delivery.handoverConfirmed);
+              const canConfirm =
+                delivery.deliveryStatus.toLowerCase() === 'completed' &&
+                !delivery.handoverConfirmed;
+              const isConfirming = confirmingDeliveryId === delivery.id;
+
+              return (
+                <div
+                  key={delivery.id}
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    border: '1px solid #d6e0d7',
+                    background: '#fffdf8',
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
+                    >
+                      <strong style={{ fontSize: 14, color: '#1b281e' }}>
+                        {delivery.deliveryCode}
+                      </strong>
+                      <Badge variant={meta.variant}>{meta.label}</Badge>
+                    </div>
+                    <span style={{ fontSize: 12.5, color: '#5f6f62' }}>
+                      Driver: {delivery.driverName || 'Assigned driver'} ·{' '}
+                      {formatKg(delivery.quantityKg)}
+                      {delivery.commodity ? ` ${delivery.commodity}` : ''}
+                      {delivery.assignedAt
+                        ? ` · Accepted ${formatDayMonth(delivery.assignedAt)}`
+                        : ''}
+                    </span>
+                  </div>
+
+                  <div>
+                    {delivery.handoverConfirmed ? (
+                      <Badge variant="success" style={{ gap: 5 }}>
+                        <CheckCircle2 size={13} aria-hidden="true" />
+                        <span>Confirmed</span>
+                      </Badge>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        disabled={!canConfirm || isConfirming}
+                        onClick={() => void handleConfirmHandover(delivery.id)}
+                      >
+                        {isConfirming ? 'Confirming...' : 'Confirm Handover'}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Stock-in / Stock-out Console Dialog */}
+      <Dialog open={consoleOpen} onOpenChange={setConsoleOpen}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Stock-in / Stock-out Console</DialogTitle>
+            <DialogDescription>
+              Select an incoming stock lot and record posted Stock-in or Stock-out movements.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="drv-form-grid" style={{ marginTop: 12 }}>
             <div className="drv-field">
-              <label htmlFor="mv-lot">Lot reference</label>
-              <input
+              <label htmlFor="mv-lot">Lot number (incoming stocks)</label>
+              <Dropdown
                 id="mv-lot"
-                className="drv-input"
+                aria-label="Lot number"
+                fullWidth
                 value={mvLotRef}
-                onChange={(event) => setMvLotRef(event.target.value)}
-                placeholder="e.g. LOT-036"
+                onChange={handleSelectIncomingLot}
+                options={incomingLotOptions}
+                placeholder={
+                  incomingLotOptions.length > 0
+                    ? 'Select an incoming stock lot'
+                    : 'No incoming stock lots available'
+                }
+                disabled={loading || incomingLotOptions.length === 0}
               />
             </div>
 
             <div className="drv-field">
-              <label htmlFor="mv-owner">Owner / order</label>
-              <input
+              <label htmlFor="mv-owner">Owner</label>
+              <Input
                 id="mv-owner"
-                className="drv-input"
-                value={mvOwnerOrder}
-                onChange={(event) => setMvOwnerOrder(event.target.value)}
-                placeholder="e.g. Green Basket · AGR-2036"
+                value={mvOwner}
+                onChange={(event) => setMvOwner(event.target.value)}
+                placeholder="e.g. Green Basket"
               />
             </div>
 
             <div className="drv-field">
               <label htmlFor="mv-qty">Quantity (kg) &amp; produce</label>
               <div style={{ display: 'flex', gap: 6 }}>
-                <input
+                <Input
                   id="mv-qty"
                   type="number"
                   min="0.1"
                   step="0.1"
-                  className="drv-input"
                   value={mvQuantity}
                   onChange={(event) => setMvQuantity(event.target.value)}
                   placeholder="400"
                 />
-                <input
+                <Input
                   aria-label="Movement commodity"
-                  className="drv-input"
                   value={mvCommodity}
                   onChange={(event) => setMvCommodity(event.target.value)}
                   placeholder="carrots"
@@ -331,102 +376,59 @@ export function WarehouseReceivingView({
 
             <div className="drv-field">
               <label htmlFor="mv-bay">Storage bay</label>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <input
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <Input
                   id="mv-bay"
-                  className="drv-input"
                   value={mvBayLabel}
                   onChange={(event) => setMvBayLabel(event.target.value)}
                   placeholder="C-01 · cold storage"
                 />
-                <select
+                <Dropdown
                   aria-label="Movement storage kind"
-                  className="drv-select"
-                  style={{ width: 92 }}
+                  className="w-[100px] shrink-0 sm:min-w-[100px]"
                   value={mvStorageKind}
-                  onChange={(event) => setMvStorageKind(event.target.value as 'cold' | 'dry')}
-                >
-                  <option value="cold">Cold</option>
-                  <option value="dry">Dry</option>
-                </select>
+                  onChange={(val) => setMvStorageKind(val as 'cold' | 'dry')}
+                  options={STORAGE_KIND_OPTIONS}
+                />
               </div>
+            </div>
+
+            <div className="drv-field full">
+              <label htmlFor="mv-description">Description</label>
+              <Textarea
+                id="mv-description"
+                rows={3}
+                value={mvDescription}
+                onChange={(event) => setMvDescription(event.target.value)}
+                placeholder="Add notes or description for this stock movement..."
+              />
             </div>
           </div>
 
-          <p style={{ margin: '12px 0 16px', fontSize: 12, color: '#5f6f62' }}>
-            {latestDraft
-              ? `Received ${formatDayMonth(latestDraft.recordedAt)} · inventory receipt draft (${latestDraft.lotRef || latestDraft.movementCode}) · not included in posted stock yet`
-              : 'Draft goods receipts are excluded from posted stock until posted via Stock-in.'}
-          </p>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-            <button
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 20 }}>
+            <Button
               type="button"
-              className="drv-btn-primary"
+              variant="primary"
               disabled={loading || recordMovementMutation.isPending}
               onClick={() => void handleRecordMovement('in')}
             >
-              {recordMovementMutation.isPending && mode === 'in'
+              {recordMovementMutation.isPending && pendingMovementType === 'in'
                 ? 'Recording...'
                 : 'Record Stock-in'}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="drv-btn-outline"
+              variant="outline"
               disabled={loading || recordMovementMutation.isPending}
               onClick={() => void handleRecordMovement('out')}
             >
-              {recordMovementMutation.isPending && mode === 'out'
+              {recordMovementMutation.isPending && pendingMovementType === 'out'
                 ? 'Recording...'
                 : 'Record Stock-out'}
-            </button>
+            </Button>
           </div>
-        </section>
-      </div>
-
-      {/* Card 3 — Booking & Payment Status */}
-      <section className="drv-card" style={{ marginTop: 20 }} aria-labelledby="wh-booking-heading">
-        <div className="drv-vehicle-top">
-          <div>
-            <h2 id="wh-booking-heading" className="drv-section-title">
-              Booking &amp; payment status
-            </h2>
-            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#5f6f62' }}>
-              {booking
-                ? `${booking.warehouseCode} · planned buyer booking · ${formatKg(booking.requestedQtyKg)} · ${booking.durationDays} days`
-                : 'No unconfirmed buyer bookings queued for this warehouse right now.'}
-            </p>
-          </div>
-          <span className="drv-pill neutral">Read-only · unconfirmed</span>
-        </div>
-
-        <div className="drv-kpi-grid-3" style={{ marginTop: 16, marginBottom: 14 }}>
-          <div className="drv-notice-box" style={{ padding: '14px 16px' }}>
-            <span style={{ display: 'block', fontSize: 12 }}>Planned fee</span>
-            <strong style={{ display: 'block', fontSize: 17, color: '#1b281e', marginTop: 4 }}>
-              {booking ? formatLkr(booking.plannedFee, booking.currency) : '—'}
-            </strong>
-          </div>
-          <div className="drv-notice-box" style={{ padding: '14px 16px' }}>
-            <span style={{ display: 'block', fontSize: 12 }}>Provider payment state</span>
-            <strong style={{ display: 'block', fontSize: 15, color: '#1b281e', marginTop: 4 }}>
-              {paymentStateLabel(booking?.providerPaymentState ?? 'awaiting_booking')}
-            </strong>
-          </div>
-          <div className="drv-notice-box" style={{ padding: '14px 16px' }}>
-            <span style={{ display: 'block', fontSize: 12 }}>Protected / released status</span>
-            <strong style={{ display: 'block', fontSize: 15, color: '#1b281e', marginTop: 4 }}>
-              {paymentStateLabel(booking?.escrowStatus ?? 'terms_not_confirmed')}
-            </strong>
-          </div>
-        </div>
-
-        <p style={{ margin: 0, fontSize: 12, color: '#5f6f62' }}>
-          Booking is not confirmed; payment has not been taken. After confirmation, the fee and
-          provider payment state appear here. Protected / released status is shown only when agreed
-          terms apply.
-        </p>
-      </section>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
