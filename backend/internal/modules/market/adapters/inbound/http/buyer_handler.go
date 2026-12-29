@@ -26,6 +26,11 @@ func (h *BuyerHandler) Register(mux *http.ServeMux, identity *identityhttp.Handl
 			identityhttp.RequireAnyPermission([]string{"buyer.market.read", "seller.market.read"}, handler))
 		return identity.Authenticate(protected)
 	}
+	marketParticipantRoute := func(permissions []string, handler http.HandlerFunc) http.Handler {
+		protected := identityhttp.RequireAnyRole([]string{"buyer", "seller"},
+			identityhttp.RequireAnyPermission(permissions, handler))
+		return identity.Authenticate(protected)
+	}
 	buyerRoute := func(permission string, handler http.HandlerFunc) http.Handler {
 		protected := identityhttp.RequireRole("buyer",
 			identityhttp.RequirePermission(permission, handler))
@@ -40,18 +45,71 @@ func (h *BuyerHandler) Register(mux *http.ServeMux, identity *identityhttp.Handl
 		return middleware.RequireSameOrigin(appOrigin, handler)
 	}
 
+	mux.Handle("GET /api/v1/market/locations/search", sharedMarketRoute(h.searchLocations))
+	mux.Handle("GET /api/v1/market/locations/reverse", sharedMarketRoute(h.reverseLocation))
+	mux.Handle("GET /api/market/locations/search", sharedMarketRoute(h.searchLocations))
+	mux.Handle("GET /api/market/locations/reverse", sharedMarketRoute(h.reverseLocation))
 	mux.Handle("GET /api/market/listings", sharedMarketRoute(h.listListings))
 	mux.Handle("GET /api/market/listings/{id}", sharedMarketRoute(h.getListing))
 	mux.Handle("GET /api/market/price-history", buyerRoute("buyer.market.read", h.listPriceHistory))
-	mux.Handle("GET /api/market/bids", buyerRoute("buyer.market.bid", h.listBids))
-	mux.Handle("POST /api/market/bids", unsafe(buyerRoute("buyer.market.bid", h.createBid)))
-	mux.Handle("PATCH /api/market/bids/{id}", unsafe(buyerRoute("buyer.market.bid", h.updateBid)))
-	mux.Handle("POST /api/market/bids/{id}/withdraw", unsafe(buyerRoute("buyer.market.bid", h.withdrawBid)))
+	mux.Handle("GET /api/market/bids", marketParticipantRoute([]string{"buyer.market.bid", "seller.market.read"}, h.listBids))
+	mux.Handle("POST /api/market/bids", unsafe(marketParticipantRoute([]string{"buyer.market.bid", "seller.market.read"}, h.createBid)))
+	mux.Handle("PATCH /api/market/bids/{id}", unsafe(marketParticipantRoute([]string{"buyer.market.bid", "seller.market.read"}, h.updateBid)))
+	mux.Handle("POST /api/market/bids/{id}/withdraw", unsafe(marketParticipantRoute([]string{"buyer.market.bid", "seller.market.read"}, h.withdrawBid)))
 	mux.Handle("POST /api/seller/bids/{id}/decision", unsafe(sellerRoute("seller.market.bids.manage", h.decideBid)))
-	mux.Handle("GET /api/market/orders", buyerRoute("buyer.orders.manage", h.listOrders))
-	mux.Handle("POST /api/market/orders", unsafe(buyerRoute("buyer.orders.manage", h.createOrder)))
-	mux.Handle("POST /api/market/orders/{id}/cancel", unsafe(buyerRoute("buyer.orders.manage", h.cancelOrder)))
-	mux.Handle("POST /api/market/orders/{id}/reviews", unsafe(buyerRoute("buyer.orders.manage", h.createReview)))
+	mux.Handle("GET /api/market/orders", marketParticipantRoute([]string{"buyer.orders.manage", "seller.market.read"}, h.listOrders))
+	mux.Handle("POST /api/market/orders", unsafe(marketParticipantRoute([]string{"buyer.orders.manage", "seller.market.read"}, h.createOrder)))
+	mux.Handle("POST /api/market/orders/{id}/cancel", unsafe(marketParticipantRoute([]string{"buyer.orders.manage", "seller.market.read"}, h.cancelOrder)))
+	mux.Handle("POST /api/market/orders/{id}/reviews", unsafe(marketParticipantRoute([]string{"buyer.orders.manage", "seller.market.read"}, h.createReview)))
+}
+
+func (h *BuyerHandler) searchLocations(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query().Get("q")
+	limit := 10
+	if rawLimit := r.URL.Query().Get("limit"); rawLimit != "" {
+		parsed, err := strconv.Atoi(rawLimit)
+		if err != nil || parsed <= 0 {
+			writeBuyerError(w, domain.ErrInvalidInput)
+			return
+		}
+		limit = parsed
+	}
+	payload, err := h.service.SearchLocations(r.Context(), query, limit)
+	if err != nil {
+		writeBuyerError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "private, max-age=120")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(payload)
+}
+
+func (h *BuyerHandler) reverseLocation(w http.ResponseWriter, r *http.Request) {
+	rawLat := r.URL.Query().Get("lat")
+	rawLon := r.URL.Query().Get("lon")
+	if rawLon == "" {
+		rawLon = r.URL.Query().Get("lng")
+	}
+	if rawLat == "" || rawLon == "" {
+		writeBuyerError(w, domain.ErrInvalidInput)
+		return
+	}
+	lat, errLat := strconv.ParseFloat(rawLat, 64)
+	lng, errLng := strconv.ParseFloat(rawLon, 64)
+	if errLat != nil || errLng != nil {
+		writeBuyerError(w, domain.ErrInvalidInput)
+		return
+	}
+	payload, err := h.service.ReverseGeocode(r.Context(), lat, lng)
+	if err != nil {
+		writeBuyerError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "private, max-age=120")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(payload)
 }
 
 func (h *BuyerHandler) listListings(w http.ResponseWriter, r *http.Request) {
@@ -221,11 +279,14 @@ func (h *BuyerHandler) listOrders(w http.ResponseWriter, r *http.Request) {
 
 func (h *BuyerHandler) createOrder(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		ListingID       string  `json:"listingId"`
-		BidID           string  `json:"bidId"`
-		Quantity        float64 `json:"quantityKg"`
-		DeliveryAddress string  `json:"deliveryAddress"`
-		Notes           string  `json:"notes"`
+		ListingID           string   `json:"listingId"`
+		BidID               string   `json:"bidId"`
+		Quantity            float64  `json:"quantityKg"`
+		DeliveryAddress     string   `json:"deliveryAddress"`
+		DeliveryNearestTown string   `json:"deliveryNearestTown"`
+		DeliveryLat         *float64 `json:"deliveryLat"`
+		DeliveryLng         *float64 `json:"deliveryLng"`
+		Notes               string   `json:"notes"`
 	}
 	if err := httpx.Decode(w, r, &body); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "Request body is invalid.")
@@ -233,11 +294,14 @@ func (h *BuyerHandler) createOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := identityhttp.CurrentPrincipal(r.Context())
 	result, err := h.service.CreateOrder(r.Context(), principal.UserID, domain.CreateOrder{
-		ListingID:       body.ListingID,
-		BidID:           body.BidID,
-		Quantity:        body.Quantity,
-		DeliveryAddress: body.DeliveryAddress,
-		Notes:           body.Notes,
+		ListingID:           body.ListingID,
+		BidID:               body.BidID,
+		Quantity:            body.Quantity,
+		DeliveryAddress:     body.DeliveryAddress,
+		DeliveryNearestTown: body.DeliveryNearestTown,
+		DeliveryLat:         body.DeliveryLat,
+		DeliveryLng:         body.DeliveryLng,
+		Notes:               body.Notes,
 	})
 	if err != nil {
 		writeBuyerError(w, err)

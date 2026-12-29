@@ -180,6 +180,7 @@
   display: grid;
   grid-template-columns: minmax(180px, 1.8fr) repeat(3, minmax(120px, 1fr));
   gap: 10px;
+  align-items: center;
 }
 
 .filtersSecondRow {
@@ -750,6 +751,26 @@
 .reviewsSection {
   display: grid;
   gap: 10px;
+}
+
+.reviewsToggleHeading {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.reviewsToggleHeading:hover {
+  color: #1d6038;
+  opacity: 0.85;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .reviewCard {

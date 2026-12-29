@@ -131,6 +131,7 @@ func (r *BuyerRepository) ListListings(
 			); err != nil {
 				return mapBuyerDBError(err)
 			}
+			item.Description, _, _ = stripEmbeddedPickupMetadata(item.Description)
 			result.TotalItems = totalCount
 			item.SellerReviewCount = reviewCount
 			if reviewCount > 0 {
@@ -219,6 +220,7 @@ func (r *BuyerRepository) GetListing(ctx context.Context, principalID, listingID
 		if err != nil {
 			return mapBuyerDBError(err)
 		}
+		result.Description, _, _ = stripEmbeddedPickupMetadata(result.Description)
 		if harvestID != nil && *harvestID != "" &&
 			(result.Product == "" || result.Variety == "" || result.Quality == "" || harvestDate == nil) {
 			if meta, err := loadHarvestMeta(ctx, tx, []string{*harvestID}); err == nil {
@@ -304,14 +306,19 @@ func (r *BuyerRepository) ListPriceHistory(
 func (r *BuyerRepository) ListBids(ctx context.Context, buyerID string) (result []domain.Bid, err error) {
 	err = r.withReadPrincipal(ctx, buyerID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT id::text, listing_id::text, coalesce(product, ''),
-			  coalesce(bid_qty, 0)::float8,
-			  coalesce(bid_amount, 0)::float8,
-			  coalesce(bid_qty * bid_amount, 0)::float8,
-			  lower(coalesce(bid_status, 'pending')),
-			  coalesce(bid_timestamp, now())
-			FROM market.buyer_bid_details
-			ORDER BY bid_timestamp DESC NULLS LAST, id DESC`)
+			SELECT b.id::text, b.listing_id::text, coalesce(b.product, ''),
+			  coalesce(b.bid_qty, 0)::float8,
+			  coalesce(b.bid_amount, 0)::float8,
+			  coalesce(b.bid_qty * b.bid_amount, 0)::float8,
+			  lower(coalesce(b.bid_status, 'pending')),
+			  coalesce(b.bid_timestamp, now())
+			FROM market.buyer_bid_details b
+			WHERE NOT EXISTS (
+			  SELECT 1
+			  FROM market.harvest_orders ord
+			  WHERE ord.bid_id = b.id
+			)
+			ORDER BY b.bid_timestamp DESC NULLS LAST, b.id DESC`)
 		if err != nil {
 			return mapBuyerDBError(err)
 		}
@@ -506,20 +513,22 @@ func (r *BuyerRepository) DecideBid(ctx context.Context, sellerID, bidID, decisi
 func (r *BuyerRepository) ListOrders(ctx context.Context, buyerID string) (result []domain.Order, err error) {
 	err = r.withReadPrincipal(ctx, buyerID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT id::text, listing_id::text, bid_id::text, coalesce(product, ''),
-			  coalesce(seller_name, ''),
-			  coalesce(quantity, 0)::float8,
-			  coalesce((total_amount / nullif(quantity, 0))::float8, 0),
-			  coalesce(total_amount, 0)::float8,
+			SELECT o.id::text, o.listing_id::text, o.bid_id::text, coalesce(o.product, ''),
+			  coalesce(o.seller_name, ''),
+			  coalesce(o.quantity, 0)::float8,
+			  coalesce((o.total_amount / nullif(o.quantity, 0))::float8, 0),
+			  coalesce(o.total_amount, 0)::float8,
 			  CASE
-			    WHEN lower(coalesce(status, 'pending')) = 'awaiting_payment'
-			      AND hold_expires_at <= statement_timestamp() THEN 'expired'
-			    ELSE lower(coalesce(status, 'pending'))
+			    WHEN lower(coalesce(o.status, 'pending')) = 'awaiting_payment'
+			      AND o.hold_expires_at <= statement_timestamp() THEN 'expired'
+			    ELSE lower(coalesce(o.status, 'pending'))
 			  END,
-			  coalesce(buyer_delivery_address, ''),
-			  coalesce(buyer_notes, ''), coalesce(order_date, now()), hold_expires_at
-			FROM market.buyer_order_details
-			ORDER BY order_date DESC NULLS LAST, id DESC`)
+			  coalesce(o.buyer_delivery_address, ''),
+			  coalesce(o.buyer_notes, ''), coalesce(o.order_date, now()), o.hold_expires_at,
+			  rev.id::text, rev.rating, coalesce(rev.comment, ''), rev.created_at
+			FROM market.buyer_order_details o
+			LEFT JOIN market.seller_reviews rev ON rev.order_id = o.id
+			ORDER BY o.order_date DESC NULLS LAST, o.id DESC`)
 		if err != nil {
 			return mapBuyerDBError(err)
 		}
@@ -528,16 +537,33 @@ func (r *BuyerRepository) ListOrders(ctx context.Context, buyerID string) (resul
 		for rows.Next() {
 			var order domain.Order
 			var bidID *string
+			var reviewID *string
+			var reviewRating *int
+			var reviewComment string
+			var reviewCreatedAt *time.Time
 			if err := rows.Scan(
 				&order.ID, &order.ListingID, &bidID, &order.Product, &order.SellerName,
 				&order.Quantity, &order.Price, &order.Total, &order.Status,
 				&order.DeliveryAddress, &order.Notes, &order.CreatedAt, &order.HoldExpiresAt,
+				&reviewID, &reviewRating, &reviewComment, &reviewCreatedAt,
 			); err != nil {
 				return mapBuyerDBError(err)
 			}
 			order.BidID = bidID
 			order.Reference = order.ID
 			order.PaymentAvailable = false
+			if reviewID != nil && *reviewID != "" && reviewRating != nil {
+				created := order.CreatedAt
+				if reviewCreatedAt != nil {
+					created = *reviewCreatedAt
+				}
+				order.Review = &domain.OrderReview{
+					ID:        *reviewID,
+					Rating:    *reviewRating,
+					Comment:   reviewComment,
+					CreatedAt: created,
+				}
+			}
 			result = append(result, order)
 		}
 		return mapBuyerDBError(rows.Err())
@@ -608,19 +634,42 @@ func (r *BuyerRepository) CreateOrder(
 			return err
 		}
 
-		const holdMinutes = 15
-		err = tx.QueryRow(ctx, `
-			INSERT INTO market.harvest_orders (
-			  listing_id, buyer_id, bid_id, quantity, total_amount, status,
-			  buyer_delivery_address, buyer_notes, hold_expires_at
-			)
-			VALUES ($1::uuid, $2::uuid, nullif($3, '')::uuid, $4, $5, 'awaiting_payment',
-			  nullif($6, ''), nullif($7, ''), statement_timestamp() + $8 * interval '1 minute')
-			RETURNING id::text, listing_id::text, bid_id::text, order_date, hold_expires_at`,
-			listingID, buyerID, bidID, quantity, math.Round(quantity*price*100)/100,
-			strings.TrimSpace(input.DeliveryAddress), strings.TrimSpace(input.Notes), holdMinutes,
-		).Scan(&result.ID, &result.ListingID, &result.BidID, &result.CreatedAt, &result.HoldExpiresAt)
+		caps, err := resolveLocationCapabilities(ctx, r.pool, tx)
 		if err != nil {
+			return mapBuyerDBError(err)
+		}
+		const holdMinutes = 15
+		if caps.orderLocationWrite {
+			err = tx.QueryRow(ctx, `
+				INSERT INTO market.harvest_orders (
+				  listing_id, buyer_id, bid_id, quantity, total_amount, status,
+				  buyer_delivery_address, delivery_nearest_town, delivery_lat, delivery_lng,
+				  buyer_notes, hold_expires_at
+				)
+				VALUES ($1::uuid, $2::uuid, nullif($3, '')::uuid, $4, $5, 'awaiting_payment',
+				  nullif($6, ''), nullif($7, ''), $8, $9,
+				  nullif($10, ''), statement_timestamp() + $11 * interval '1 minute')
+				RETURNING id::text, listing_id::text, bid_id::text, order_date, hold_expires_at`,
+				listingID, buyerID, bidID, quantity, math.Round(quantity*price*100)/100,
+				strings.TrimSpace(input.DeliveryAddress), strings.TrimSpace(input.DeliveryNearestTown),
+				input.DeliveryLat, input.DeliveryLng,
+				strings.TrimSpace(input.Notes), holdMinutes,
+			).Scan(&result.ID, &result.ListingID, &result.BidID, &result.CreatedAt, &result.HoldExpiresAt)
+		} else {
+			err = tx.QueryRow(ctx, `
+				INSERT INTO market.harvest_orders (
+				  listing_id, buyer_id, bid_id, quantity, total_amount, status,
+				  buyer_delivery_address, buyer_notes, hold_expires_at
+				)
+				VALUES ($1::uuid, $2::uuid, nullif($3, '')::uuid, $4, $5, 'awaiting_payment',
+				  nullif($6, ''), nullif($7, ''), statement_timestamp() + $8 * interval '1 minute')
+				RETURNING id::text, listing_id::text, bid_id::text, order_date, hold_expires_at`,
+				listingID, buyerID, bidID, quantity, math.Round(quantity*price*100)/100,
+				strings.TrimSpace(input.DeliveryAddress), strings.TrimSpace(input.Notes), holdMinutes,
+			).Scan(&result.ID, &result.ListingID, &result.BidID, &result.CreatedAt, &result.HoldExpiresAt)
+		}
+		if err != nil {
+			invalidateLocationCapabilitiesIfSchemaError(r.pool, err)
 			return mapBuyerDBError(err)
 		}
 		result.Reference = result.ID
@@ -631,6 +680,11 @@ func (r *BuyerRepository) CreateOrder(
 		result.Total = math.Round(quantity*price*100) / 100
 		result.Status = "awaiting_payment"
 		result.DeliveryAddress = strings.TrimSpace(input.DeliveryAddress)
+		if caps.orderLocationWrite {
+			result.DeliveryNearestTown = strings.TrimSpace(input.DeliveryNearestTown)
+			result.DeliveryLat = input.DeliveryLat
+			result.DeliveryLng = input.DeliveryLng
+		}
 		result.Notes = strings.TrimSpace(input.Notes)
 		result.PaymentAvailable = false
 		return nil

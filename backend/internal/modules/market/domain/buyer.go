@@ -86,6 +86,13 @@ type Bid struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+type OrderReview struct {
+	ID        string    `json:"id"`
+	Rating    int       `json:"rating"`
+	Comment   string    `json:"comment,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 type Order struct {
 	ID               string     `json:"id"`
 	ListingID        string     `json:"listingId"`
@@ -96,12 +103,20 @@ type Order struct {
 	Quantity         float64    `json:"quantityKg"`
 	Price            float64    `json:"pricePerKg"`
 	Total            float64    `json:"total"`
-	Status           string     `json:"status"`
-	DeliveryAddress  string     `json:"deliveryAddress,omitempty"`
-	Notes            string     `json:"notes,omitempty"`
-	CreatedAt        time.Time  `json:"createdAt"`
-	HoldExpiresAt    *time.Time `json:"holdExpiresAt,omitempty"`
-	PaymentAvailable bool       `json:"paymentAvailable"`
+	Status              string     `json:"status"`
+	DeliveryAddress     string     `json:"deliveryAddress,omitempty"`
+	DeliveryNearestTown string     `json:"deliveryNearestTown,omitempty"`
+	DeliveryLat         *float64   `json:"deliveryLat,omitempty"`
+	DeliveryLng         *float64   `json:"deliveryLng,omitempty"`
+	PickupNearestTown   string     `json:"pickupNearestTown,omitempty"`
+	PickupAddress       string     `json:"pickupAddress,omitempty"`
+	PickupLat           *float64   `json:"pickupLat,omitempty"`
+	PickupLng           *float64   `json:"pickupLng,omitempty"`
+	Notes               string       `json:"notes,omitempty"`
+	CreatedAt           time.Time    `json:"createdAt"`
+	HoldExpiresAt       *time.Time   `json:"holdExpiresAt,omitempty"`
+	PaymentAvailable    bool         `json:"paymentAvailable"`
+	Review              *OrderReview `json:"review,omitempty"`
 }
 
 type CreateBid struct {
@@ -116,11 +131,14 @@ type UpdateBid struct {
 }
 
 type CreateOrder struct {
-	ListingID       string
-	BidID           string
-	Quantity        float64
-	DeliveryAddress string
-	Notes           string
+	ListingID           string
+	BidID               string
+	Quantity            float64
+	DeliveryAddress     string
+	DeliveryNearestTown string
+	DeliveryLat         *float64
+	DeliveryLng         *float64
+	Notes               string
 }
 
 func NormalizeFilter(filter ListingFilter) (ListingFilter, error) {
@@ -184,9 +202,13 @@ func ValidateUpdateBid(input UpdateBid) error {
 
 func ValidateCreateOrder(input CreateOrder) error {
 	input.DeliveryAddress = strings.TrimSpace(input.DeliveryAddress)
+	input.DeliveryNearestTown = strings.TrimSpace(input.DeliveryNearestTown)
 	input.Notes = strings.TrimSpace(input.Notes)
 	if (strings.TrimSpace(input.ListingID) == "") == (strings.TrimSpace(input.BidID) == "") ||
-		len(input.DeliveryAddress) > 500 || len(input.Notes) > 1000 {
+		len(input.DeliveryAddress) > 500 || len([]rune(input.DeliveryNearestTown)) > 140 || len(input.Notes) > 1000 {
+		return ErrInvalidInput
+	}
+	if !validOptionalLatitude(input.DeliveryLat) || !validOptionalLongitude(input.DeliveryLng) {
 		return ErrInvalidInput
 	}
 	if input.BidID == "" && !validQuantity(input.Quantity) {

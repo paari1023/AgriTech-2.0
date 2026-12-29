@@ -51,12 +51,15 @@ import {
   type SaleTypeFilter as SaleTypeFilterValue,
 } from '../types';
 import { SaleTypeFilter } from './sale-type-filter';
+import { LocationPicker } from './location-picker';
 import styles from './shared-marketplace.module.css';
 
 type SharedMarketplaceProps = {
   role: MarketplaceRole;
   currentUserId?: string;
   hideRefresh?: boolean;
+  checkoutBidId?: string;
+  onCheckoutBidClose?: () => void;
   onCountChange?: (count: number) => void;
   onNavigateToMyListings?: () => void;
   onNavigateToSellerBids?: () => void;
@@ -64,7 +67,18 @@ type SharedMarketplaceProps = {
   onNavigateToBuyerOrders?: () => void;
 };
 
-type ActionMode = 'overview' | 'bid' | 'order' | 'cart';
+type ActionMode = 'overview' | 'bid' | 'order' | 'cart' | 'bid-checkout';
+
+type AcceptedBidRecord = {
+  id: string;
+  listingId: string;
+  product: string;
+  reference: string;
+  quantityKg: number;
+  pricePerKg: number;
+  total: number;
+  status: string;
+};
 
 function availabilityBadge(listing: MarketplaceListing) {
   if (listing.availableQuantityKg <= 0) {
@@ -109,6 +123,8 @@ function SharedMarketplaceContent({
   role,
   currentUserId,
   hideRefresh = false,
+  checkoutBidId,
+  onCheckoutBidClose,
   onCountChange,
   onNavigateToMyListings,
   onNavigateToSellerBids,
@@ -184,19 +200,31 @@ function SharedMarketplaceContent({
     mutationFn: async ({
       items,
       deliveryAddress,
+      deliveryNearestTown,
+      deliveryLat,
+      deliveryLng,
       notes,
     }: {
       items: CartItem[];
       deliveryAddress: string;
+      deliveryNearestTown?: string;
+      deliveryLat?: number | null;
+      deliveryLng?: number | null;
       notes: string;
     }) => {
       for (const item of items) {
-        await api.post<unknown>('/api/market/orders', {
+        const body: Record<string, unknown> = {
           listingId: item.listing.id,
           quantityKg: item.quantityKg,
           deliveryAddress,
           notes,
-        });
+        };
+        if (deliveryNearestTown) body.deliveryNearestTown = deliveryNearestTown;
+        if (typeof deliveryLat === 'number' && typeof deliveryLng === 'number') {
+          body.deliveryLat = deliveryLat;
+          body.deliveryLng = deliveryLng;
+        }
+        await api.post<unknown>('/api/market/orders', body);
       }
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: marketKeys.all }),
@@ -222,10 +250,22 @@ function SharedMarketplaceContent({
   const [selectedListing, setSelectedListing] = useState<MarketplaceListing | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [actionMode, setActionMode] = useState<ActionMode>('overview');
+  const [previousActionMode, setPreviousActionMode] = useState<Exclude<
+    ActionMode,
+    'overview' | 'bid-checkout'
+  > | null>(null);
+  const [activeAcceptedBid, setActiveAcceptedBid] = useState<AcceptedBidRecord | null>(null);
+  const [bidCheckoutError, setBidCheckoutError] = useState('');
+  const [bidCheckoutLoading, setBidCheckoutLoading] = useState(false);
   const [bidQuantity, setBidQuantity] = useState('');
   const [bidPrice, setBidPrice] = useState('');
   const [orderQuantity, setOrderQuantity] = useState('');
+  const [orderStep, setOrderStep] = useState<'quantity' | 'checkout'>('quantity');
   const [orderAddress, setOrderAddress] = useState('');
+  const [orderNearestTown, setOrderNearestTown] = useState('');
+  const [orderLat, setOrderLat] = useState<number | null>(null);
+  const [orderLng, setOrderLng] = useState<number | null>(null);
+  const [showOrderMap, setShowOrderMap] = useState(false);
   const [orderNotes, setOrderNotes] = useState('');
   const [modalError, setModalError] = useState('');
 
@@ -233,8 +273,58 @@ function SharedMarketplaceContent({
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [cartAddress, setCartAddress] = useState('');
+  const [cartNearestTown, setCartNearestTown] = useState('');
+  const [cartLat, setCartLat] = useState<number | null>(null);
+  const [cartLng, setCartLng] = useState<number | null>(null);
+  const [showCartMap, setShowCartMap] = useState(false);
   const [cartNotes, setCartNotes] = useState('');
   const [cartError, setCartError] = useState('');
+
+  const isCheckoutActive =
+    (role === 'buyer' || role === 'seller') &&
+    (cartOpen ||
+      (Boolean(selectedListing) && actionMode === 'order' && orderStep === 'checkout') ||
+      (Boolean(checkoutBidId) && actionMode === 'bid-checkout'));
+  const savedOrdersQuery = useQuery({
+    queryKey: ['market', 'buyer', 'saved-delivery-addresses'],
+    enabled: isCheckoutActive,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: ({ signal }) =>
+      api.get<{
+        items?: Array<{
+          deliveryAddress?: string;
+          deliveryNearestTown?: string;
+          deliveryLat?: number | null;
+          deliveryLng?: number | null;
+        }>;
+      }>('/api/market/orders', { signal }),
+  });
+  const savedDeliveryAddresses = useMemo(() => {
+    const items = savedOrdersQuery.data?.items ?? [];
+    const seen = new Set<string>();
+    const list: Array<{
+      address: string;
+      nearestTown: string;
+      lat: number | null;
+      lng: number | null;
+    }> = [];
+    for (const item of items) {
+      const addr = item.deliveryAddress?.trim();
+      if (!addr) continue;
+      const key = addr.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push({
+        address: addr,
+        nearestTown: item.deliveryNearestTown?.trim() || '',
+        lat: typeof item.deliveryLat === 'number' ? item.deliveryLat : null,
+        lng: typeof item.deliveryLng === 'number' ? item.deliveryLng : null,
+      });
+      if (list.length >= 3) break;
+    }
+    return list;
+  }, [savedOrdersQuery.data]);
 
   // Compare (Buyer UX)
   const [compareMode, setCompareMode] = useState(false);
@@ -260,6 +350,68 @@ function SharedMarketplaceContent({
   }, [listingsQuery.data, totalItems]);
 
   useEffect(() => () => detailAbortRef.current?.abort(), []);
+
+  // Load accepted bid and listing from backend when redirected from Your Bids -> Create order
+  useEffect(() => {
+    if (!checkoutBidId) return;
+    let cancelled = false;
+    const controller = new AbortController();
+
+    async function loadAcceptedBidCheckout() {
+      setBidCheckoutLoading(true);
+      setBidCheckoutError('');
+      setModalError('');
+      setOrderAddress('');
+      setOrderNearestTown('');
+      setOrderLat(null);
+      setOrderLng(null);
+      setShowOrderMap(false);
+      setOrderNotes('');
+      try {
+        const bidsResponse = await api.get<{ items?: AcceptedBidRecord[] }>('/api/market/bids', {
+          signal: controller.signal,
+        });
+        if (cancelled) return;
+        const matched = (bidsResponse.items ?? []).find((item) => item.id === checkoutBidId);
+        if (!matched) {
+          setActiveAcceptedBid(null);
+          setBidCheckoutError(
+            'This bid is no longer available for checkout. It may have already been converted into an order.',
+          );
+          return;
+        }
+        if (matched.status.toLowerCase() !== 'accepted') {
+          setActiveAcceptedBid(null);
+          setBidCheckoutError('Only accepted bids can proceed to checkout.');
+          return;
+        }
+        const listing = await api.get<MarketplaceListing>(
+          `/api/market/listings/${matched.listingId}`,
+          { signal: controller.signal },
+        );
+        if (cancelled) return;
+        setActiveAcceptedBid(matched);
+        setSelectedListing(listing);
+        setActionMode('bid-checkout');
+        setOrderQuantity(String(matched.quantityKg));
+      } catch (problem) {
+        if (!cancelled && !controller.signal.aborted) {
+          setActiveAcceptedBid(null);
+          setBidCheckoutError(errorMessage(problem));
+        }
+      } finally {
+        if (!cancelled) {
+          setBidCheckoutLoading(false);
+        }
+      }
+    }
+
+    void loadAcceptedBidCheckout();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [checkoutBidId]);
 
   const hasActiveFilters = Boolean(
     query ||
@@ -338,16 +490,28 @@ function SharedMarketplaceContent({
   async function submitCartCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!cartItems.length) return;
+    const trimmedAddress = cartAddress.trim();
+    if (!trimmedAddress) {
+      setCartError('Enter or select a delivery address before confirming your order.');
+      return;
+    }
     setCartError('');
     try {
       await checkoutMutation.mutateAsync({
         items: cartItems,
-        deliveryAddress: cartAddress.trim(),
+        deliveryAddress: trimmedAddress,
+        deliveryNearestTown: cartNearestTown.trim() || undefined,
+        deliveryLat: cartLat,
+        deliveryLng: cartLng,
         notes: cartNotes.trim(),
       });
       const count = cartItems.length;
       setCartItems([]);
       setCartAddress('');
+      setCartNearestTown('');
+      setCartLat(null);
+      setCartLng(null);
+      setShowCartMap(false);
       setCartNotes('');
       setCartOpen(false);
       setToast({
@@ -366,13 +530,21 @@ function SharedMarketplaceContent({
     detailAbortRef.current = controller;
     setSelectedListing(listing);
     setActionMode(initialMode);
+    setPreviousActionMode(
+      initialMode === 'overview' || initialMode === 'bid-checkout' ? null : initialMode,
+    );
     setModalError('');
     const defaultQty =
       listing.minimumOrderKg && listing.minimumOrderKg > 0 ? String(listing.minimumOrderKg) : '';
     setBidQuantity(defaultQty);
     setBidPrice(String(listing.pricePerKg));
     setOrderQuantity(defaultQty);
+    setOrderStep('quantity');
     setOrderAddress('');
+    setOrderNearestTown('');
+    setOrderLat(null);
+    setOrderLng(null);
+    setShowOrderMap(false);
     setOrderNotes('');
     setDetailLoading(true);
     try {
@@ -431,16 +603,29 @@ function SharedMarketplaceContent({
   async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedListing) return;
+    const trimmedAddress = orderAddress.trim();
+    if (!trimmedAddress) {
+      setModalError('Enter or select a delivery address before confirming your order.');
+      return;
+    }
     setModalError('');
+    const body: Record<string, unknown> = {
+      listingId: selectedListing.id,
+      quantityKg: Number(orderQuantity),
+      deliveryAddress: trimmedAddress,
+      notes: orderNotes.trim(),
+    };
+    if (orderNearestTown.trim()) {
+      body.deliveryNearestTown = orderNearestTown.trim();
+    }
+    if (typeof orderLat === 'number' && typeof orderLng === 'number') {
+      body.deliveryLat = orderLat;
+      body.deliveryLng = orderLng;
+    }
     try {
       await submitMutation.mutateAsync({
         path: '/api/market/orders',
-        body: {
-          listingId: selectedListing.id,
-          quantityKg: Number(orderQuantity),
-          deliveryAddress: orderAddress.trim(),
-          notes: orderNotes.trim(),
-        },
+        body,
       });
       setSelectedListing(null);
       setToast({
@@ -453,53 +638,66 @@ function SharedMarketplaceContent({
     }
   }
 
+  async function submitAcceptedBidOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeAcceptedBid) return;
+    const trimmedAddress = orderAddress.trim();
+    if (!trimmedAddress) {
+      setModalError('Enter or select a delivery address before confirming your order.');
+      return;
+    }
+    setModalError('');
+    const body: Record<string, unknown> = {
+      bidId: activeAcceptedBid.id,
+      deliveryAddress: trimmedAddress,
+      notes: orderNotes.trim(),
+    };
+    if (orderNearestTown.trim()) {
+      body.deliveryNearestTown = orderNearestTown.trim();
+    }
+    if (typeof orderLat === 'number' && typeof orderLng === 'number') {
+      body.deliveryLat = orderLat;
+      body.deliveryLng = orderLng;
+    }
+    try {
+      await submitMutation.mutateAsync({
+        path: '/api/market/orders',
+        body,
+      });
+      const productName = activeAcceptedBid.product;
+      setSelectedListing(null);
+      setActiveAcceptedBid(null);
+      setActionMode('overview');
+      onCheckoutBidClose?.();
+      setToast({
+        message: `Order request created from accepted bid for ${productName}. Follow status in Orders & Delivery.`,
+        actionLabel: onNavigateToBuyerOrders ? 'View Orders' : undefined,
+        onAction: onNavigateToBuyerOrders,
+      });
+      onNavigateToBuyerOrders?.();
+    } catch (problem) {
+      setModalError(errorMessage(problem));
+    }
+  }
+
+  function closeBidCheckoutToBids() {
+    setSelectedListing(null);
+    setActiveAcceptedBid(null);
+    setBidCheckoutError('');
+    setModalError('');
+    setActionMode('overview');
+    onCheckoutBidClose?.();
+    onNavigateToBuyerBids?.();
+  }
+
   const canBuyerActOn = (listing: MarketplaceListing) =>
-    role === 'buyer' &&
+    (role === 'buyer' || role === 'seller') &&
     listing.sellerId !== currentUserId &&
     listing.availableQuantityKg > 0 &&
     listing.status.toLowerCase() === 'published';
 
   return (
     <div className={styles.marketplace}>
-      {role === 'seller' ? (
-        <aside className={styles.sellerBanner} aria-label="Seller marketplace summary">
-          <div className={styles.sellerBannerCopy}>
-            <span className={styles.sectionIcon}>
-              <Store aria-hidden="true" />
-            </span>
-            <div>
-              <strong>
-                Shared AgriTech Marketplace · {ownPublishedCount} of your listings currently live
-              </strong>
-              <p>
-                Browse live market pricing across all sellers or jump straight to managing your own
-                listings and incoming buyer bids.
-              </p>
-            </div>
-          </div>
-          <div className={styles.sellerBannerActions}>
-            {onNavigateToMyListings ? (
-              <button
-                className={styles.primaryButton}
-                type="button"
-                onClick={onNavigateToMyListings}
-              >
-                <Package aria-hidden="true" /> Manage My Listings
-              </button>
-            ) : null}
-            {onNavigateToSellerBids ? (
-              <button
-                className={styles.outlineButton}
-                type="button"
-                onClick={onNavigateToSellerBids}
-              >
-                <Gavel aria-hidden="true" /> Incoming Buyer Bids
-              </button>
-            ) : null}
-          </div>
-        </aside>
-      ) : null}
-
       <section className={styles.panel} aria-labelledby="shared-marketplace-heading">
         <div className={styles.panelHeader}>
           <div className={styles.panelTitle}>
@@ -508,13 +706,10 @@ function SharedMarketplaceContent({
             </span>
             <div>
               <p className={styles.overline}>Live Marketplace</p>
-              <h2 id="shared-marketplace-heading">
-                {role === 'buyer' ? 'Available produce' : 'Published marketplace listings'}
-              </h2>
+              <h2 id="shared-marketplace-heading">Published marketplace listings</h2>
               <p className={styles.muted}>
-                {role === 'buyer'
-                  ? 'Search verified seller listings, inspect seller ratings, compare options, and place bids or order requests.'
-                  : 'Inspect published listings across AgriTech to check market pricing, quantities, and visibility of your produce.'}
+                Browse published agricultural products, compare current market pricing, and view
+                live listings across AgriTech.
               </p>
             </div>
           </div>
@@ -522,7 +717,32 @@ function SharedMarketplaceContent({
             <span className={styles.countPill}>
               {totalItems} {totalItems === 1 ? 'listing' : 'listings'}
             </span>
-            {role === 'buyer' ? (
+            {role === 'seller' ? (
+              <>
+                <span className={styles.countPill}>
+                  {ownPublishedCount} of your listings currently live
+                </span>
+                {onNavigateToMyListings ? (
+                  <button
+                    className={styles.primaryButton}
+                    type="button"
+                    onClick={onNavigateToMyListings}
+                  >
+                    <Package aria-hidden="true" /> Manage My Listings
+                  </button>
+                ) : null}
+                {onNavigateToSellerBids ? (
+                  <button
+                    className={styles.outlineButton}
+                    type="button"
+                    onClick={onNavigateToSellerBids}
+                  >
+                    <Gavel aria-hidden="true" /> Incoming Buyer Bids
+                  </button>
+                ) : null}
+              </>
+            ) : null}
+            {role === 'buyer' || role === 'seller' ? (
               <>
                 <Button
                   variant={compareMode ? 'secondary' : 'outline'}
@@ -591,31 +811,21 @@ function SharedMarketplaceContent({
               ...MARKETPLACE_CATEGORIES.map((item) => ({ value: item, label: item })),
             ]}
           />
-          <label className={styles.inputWrap}>
-            <MapPin aria-hidden="true" />
-            <span className={styles.visuallyHidden}>Filter by location</span>
-            <select
-              aria-label="Filter by location"
-              value={location}
-              onChange={(event) => setLocation(event.target.value)}
-            >
-              <option value="">All locations</option>
-              {locationOptions.map((district) => (
-                <option key={district} value={district}>
-                  {district}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={styles.inputWrap}>
-            <Gavel aria-hidden="true" />
-            <span className={styles.visuallyHidden}>Filter by sale type</span>
-            <SaleTypeFilter
-              ariaLabel="Filter by sale type"
-              value={saleTypeFilter}
-              onChange={setSaleTypeFilter}
-            />
-          </label>
+          <Dropdown
+            fullWidth
+            aria-label="Filter by location"
+            value={location}
+            onChange={setLocation}
+            options={[
+              { value: '', label: 'All locations' },
+              ...locationOptions.map((district) => ({ value: district, label: district })),
+            ]}
+          />
+          <SaleTypeFilter
+            ariaLabel="Filter by sale type"
+            value={saleTypeFilter}
+            onChange={setSaleTypeFilter}
+          />
         </div>
 
         <div className={styles.filtersSecondRow}>
@@ -679,7 +889,7 @@ function SharedMarketplaceContent({
           ) : null}
         </div>
 
-        {role === 'buyer' && compareMode ? (
+        {(role === 'buyer' || role === 'seller') && compareMode ? (
           <div className={styles.compareBar}>
             <span>Select products to compare · {compareIds.length} of 4 selected</span>
             <div className={styles.sellerBannerActions}>
@@ -814,12 +1024,8 @@ function SharedMarketplaceContent({
                       </span>
                       <div className={styles.cardHeading}>
                         <div className={styles.badgesRow}>
-                          {role !== 'buyer' ? (
-                            <>
-                              <Badge variant="default">{listing.category || 'Produce'}</Badge>
-                              <Badge variant={badgeVariantForTone(avail.tone)}>{avail.label}</Badge>
-                            </>
-                          ) : null}
+                          <Badge variant="default">{listing.category || 'Produce'}</Badge>
+                          <Badge variant={badgeVariantForTone(avail.tone)}>{avail.label}</Badge>
                           <Badge variant={saleBadge.variant}>{saleBadge.label}</Badge>
                           {isOwn ? <Badge variant="neutral">Your listing</Badge> : null}
                         </div>
@@ -883,7 +1089,7 @@ function SharedMarketplaceContent({
                               <Button
                                 variant="secondary"
                                 size="sm"
-                                onClick={() => void openDetail(listing, 'cart')}
+                                onClick={() => addToCart(listing)}
                               >
                                 <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
                                 Add to Cart
@@ -936,7 +1142,13 @@ function SharedMarketplaceContent({
       <Dialog
         open={Boolean(selectedListing)}
         onOpenChange={(open) => {
-          if (!open) setSelectedListing(null);
+          if (!open) {
+            if (actionMode === 'bid-checkout') {
+              closeBidCheckoutToBids();
+            } else {
+              setSelectedListing(null);
+            }
+          }
         }}
       >
         {selectedListing ? (
@@ -1038,21 +1250,152 @@ function SharedMarketplaceContent({
                 </div>
               </dl>
 
-              {canBuyerActOn(selectedListing) ? (
-                <>
-                  <div className={styles.actionTabs} role="tablist" aria-label="Listing actions">
+              {actionMode === 'bid-checkout' && activeAcceptedBid ? (
+                <form className={styles.modalForm} onSubmit={(event) => void submitAcceptedBidOrder(event)}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Badge variant="success">Accepted Bid Checkout</Badge>
+                    <span className="text-xs text-[#6e756f]">
+                      Bid Ref: {activeAcceptedBid.reference.slice(0, 8).toUpperCase()}
+                    </span>
+                  </div>
+                  <div className={styles.totalPreview}>
+                    <span>
+                      {activeAcceptedBid.product} · {activeAcceptedBid.quantityKg.toLocaleString()}{' '}
+                      kg @ {formatMoney(activeAcceptedBid.pricePerKg)} / kg
+                    </span>
+                    <strong>{formatMoney(activeAcceptedBid.total)}</strong>
+                  </div>
+                  <p className="text-xs text-[#526155]">
+                    Pickup: {selectedListing.region || 'Confirmed seller location'} · Seller:{' '}
+                    {selectedListing.sellerName}
+                  </p>
+                  {modalError ? (
+                    <p className={styles.errorBanner} role="alert">
+                      {modalError}
+                    </p>
+                  ) : null}
+                  {savedDeliveryAddresses.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-medium text-[#45544a]">Saved addresses:</span>
+                      {savedDeliveryAddresses.map((saved) => (
+                        <button
+                          key={saved.address}
+                          type="button"
+                          className={styles.outlineButton}
+                          onClick={() => {
+                            setOrderAddress(saved.address);
+                            setOrderNearestTown(saved.nearestTown);
+                            setOrderLat(saved.lat);
+                            setOrderLng(saved.lng);
+                            setModalError('');
+                          }}
+                        >
+                          Use: {saved.address}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  <label className={styles.field}>
+                    <span>Delivery address</span>
+                    <Input
+                      required
+                      maxLength={500}
+                      placeholder="Warehouse or market drop-off address"
+                      value={orderAddress}
+                      onChange={(event) => setOrderAddress(event.target.value)}
+                    />
+                  </label>
+                  <div>
                     <button
                       type="button"
-                      role="tab"
-                      aria-selected={actionMode === 'overview'}
-                      className={`${styles.outlineButton} ${actionMode === 'overview' ? styles.tabActive : ''}`}
-                      onClick={() => {
-                        setActionMode('overview');
-                        setModalError('');
-                      }}
+                      className={styles.outlineButton}
+                      onClick={() => setShowOrderMap((prev) => !prev)}
                     >
-                      Seller reviews
+                      <MapPin aria-hidden="true" />
+                      {showOrderMap
+                        ? 'Hide delivery map'
+                        : orderLat !== null && orderLng !== null
+                          ? 'Edit delivery pin on map'
+                          : 'Pin delivery location on map (optional)'}
                     </button>
+                  </div>
+                  {showOrderMap ? (
+                    <LocationPicker
+                      value={{
+                        nearestTown: orderNearestTown,
+                        address: orderAddress,
+                        lat: orderLat,
+                        lng: orderLng,
+                      }}
+                      onChange={(next) => {
+                        setOrderNearestTown(next.nearestTown);
+                        if (next.address) setOrderAddress(next.address);
+                        setOrderLat(next.lat);
+                        setOrderLng(next.lng);
+                      }}
+                      townLabel="Nearest Town"
+                      exactLabel="Delivery Location"
+                      selectButtonLabel="Select Delivery Location"
+                      confirmLabel="Confirm Delivery Location"
+                    />
+                  ) : null}
+                  <label className={styles.field}>
+                    <span>Delivery notes (optional)</span>
+                    <textarea
+                      maxLength={1000}
+                      placeholder="Preferred receiving hours, packaging instructions…"
+                      value={orderNotes}
+                      onChange={(event) => setOrderNotes(event.target.value)}
+                    />
+                  </label>
+                  <DialogFooter className="mt-2">
+                    <Button variant="outline" type="button" onClick={closeBidCheckoutToBids}>
+                      Cancel
+                    </Button>
+                    <Button variant="primary" type="submit" disabled={busy}>
+                      <ShoppingBag className="h-4 w-4" aria-hidden="true" />{' '}
+                      {busy ? 'Creating order…' : 'Confirm Order'}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              ) : null}
+
+              {actionMode !== 'bid-checkout' && canBuyerActOn(selectedListing) ? (
+                <>
+                  <div className={styles.actionTabs} role="tablist" aria-label="Listing actions">
+                    {(() => {
+                      const returnMode: Exclude<ActionMode, 'overview' | 'bid-checkout'> | null =
+                        previousActionMode &&
+                        ((previousActionMode === 'bid' &&
+                          listingSupportsBidding(selectedListing)) ||
+                          ((previousActionMode === 'order' || previousActionMode === 'cart') &&
+                            listingSupportsDirectBuy(selectedListing)))
+                          ? previousActionMode
+                          : listingSupportsDirectBuy(selectedListing)
+                            ? 'order'
+                            : null;
+                      const isShowingReviewsWithReturn =
+                        actionMode === 'overview' && returnMode !== null;
+                      return (
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={actionMode === 'overview'}
+                          className={`${styles.outlineButton} ${actionMode === 'overview' ? styles.tabActive : ''}`}
+                          onClick={() => {
+                            if (actionMode !== 'overview') {
+                              setPreviousActionMode(actionMode);
+                              setActionMode('overview');
+                            } else if (returnMode) {
+                              setActionMode(returnMode);
+                            }
+                            setModalError('');
+                          }}
+                        >
+                          {isShowingReviewsWithReturn ? 'Back' : 'Seller Reviews'}
+                        </button>
+                      );
+                    })()}
                     {listingSupportsBidding(selectedListing) ? (
                       <button
                         type="button"
@@ -1061,6 +1404,7 @@ function SharedMarketplaceContent({
                         className={`${styles.outlineButton} ${actionMode === 'bid' ? styles.tabActive : ''}`}
                         onClick={() => {
                           setActionMode('bid');
+                          setPreviousActionMode('bid');
                           setModalError('');
                         }}
                       >
@@ -1135,10 +1479,6 @@ function SharedMarketplaceContent({
                     <form
                       className={styles.modalForm}
                       onSubmit={(event) => {
-                        if (actionMode === 'order') {
-                          void submitOrder(event);
-                          return;
-                        }
                         event.preventDefault();
                         const qty = Number(orderQuantity);
                         if (!Number.isFinite(qty) || qty <= 0) {
@@ -1161,107 +1501,259 @@ function SharedMarketplaceContent({
                           );
                           return;
                         }
-                        addToCart(selectedListing, qty);
-                        setSelectedListing(null);
+                        setModalError('');
+                        if (actionMode === 'cart') {
+                          addToCart(selectedListing, qty);
+                          setSelectedListing(null);
+                          return;
+                        }
+                        if (orderStep === 'quantity') {
+                          setOrderStep('checkout');
+                          return;
+                        }
+                        void submitOrder(event);
                       }}
                     >
-                      <div className={styles.formGrid}>
-                        <label className={styles.field}>
-                          <span>
-                            Order quantity (kg)
-                            {selectedListing.minimumOrderKg
-                              ? ` · min ${selectedListing.minimumOrderKg} kg`
-                              : ''}
-                          </span>
-                          <Input
-                            type="number"
-                            min={
-                              selectedListing.minimumOrderKg && selectedListing.minimumOrderKg > 0
-                                ? selectedListing.minimumOrderKg
-                                : 0.001
-                            }
-                            max={selectedListing.availableQuantityKg}
-                            step="0.001"
-                            required
-                            placeholder={`Up to ${selectedListing.availableQuantityKg} kg`}
-                            value={orderQuantity}
-                            onChange={(event) => setOrderQuantity(event.target.value)}
-                          />
-                        </label>
-                        <label className={styles.field}>
-                          <span>Delivery address</span>
-                          <Input
-                            required
-                            maxLength={500}
-                            placeholder="Warehouse or market drop-off address"
-                            value={orderAddress}
-                            onChange={(event) => setOrderAddress(event.target.value)}
-                          />
-                        </label>
-                      </div>
-                      <label className={styles.field}>
-                        <span>Delivery notes (optional)</span>
-                        <textarea
-                          maxLength={1000}
-                          placeholder="Preferred receiving hours, packaging instructions…"
-                          value={orderNotes}
-                          onChange={(event) => setOrderNotes(event.target.value)}
-                        />
-                      </label>
-                      {Number(orderQuantity) > 0 ? (
-                        <div className={styles.totalPreview}>
-                          <span>Estimated order total (unpaid hold)</span>
-                          <strong>
-                            {formatMoney(Number(orderQuantity) * selectedListing.pricePerKg)}
-                          </strong>
-                        </div>
-                      ) : null}
-                      <DialogFooter className="mt-2">
-                        {actionMode === 'order' ? (
-                          <Button variant="primary" type="submit" disabled={busy}>
-                            <ShoppingBag className="h-4 w-4" aria-hidden="true" />{' '}
-                            {busy ? 'Creating order…' : 'Buy Now'}
-                          </Button>
-                        ) : (
-                          <Button variant="primary" type="submit">
-                            <ShoppingCart className="h-4 w-4" aria-hidden="true" /> Add to Cart
-                          </Button>
-                        )}
-                      </DialogFooter>
+                      {actionMode === 'cart' || orderStep === 'quantity' ? (
+                        <>
+                          <label className={styles.field}>
+                            <span>
+                              Order quantity (kg)
+                              {selectedListing.minimumOrderKg
+                                ? ` · min ${selectedListing.minimumOrderKg} kg`
+                                : ''}
+                            </span>
+                            <Input
+                              type="number"
+                              min={
+                                selectedListing.minimumOrderKg && selectedListing.minimumOrderKg > 0
+                                  ? selectedListing.minimumOrderKg
+                                  : 0.001
+                              }
+                              max={selectedListing.availableQuantityKg}
+                              step="0.001"
+                              required
+                              placeholder={`Up to ${selectedListing.availableQuantityKg} kg`}
+                              value={orderQuantity}
+                              onChange={(event) => setOrderQuantity(event.target.value)}
+                            />
+                          </label>
+                          {Number(orderQuantity) > 0 ? (
+                            <div className={styles.totalPreview}>
+                              <span>
+                                {actionMode === 'cart'
+                                  ? 'Estimated item total'
+                                  : 'Estimated order total (unpaid hold)'}
+                              </span>
+                              <strong>
+                                {formatMoney(Number(orderQuantity) * selectedListing.pricePerKg)}
+                              </strong>
+                            </div>
+                          ) : null}
+                          <DialogFooter className="mt-2">
+                            {actionMode === 'order' ? (
+                              <Button variant="primary" type="submit">
+                                <ShoppingBag className="h-4 w-4" aria-hidden="true" /> Continue to
+                                Checkout
+                              </Button>
+                            ) : (
+                              <Button variant="primary" type="submit">
+                                <ShoppingCart className="h-4 w-4" aria-hidden="true" /> Add to Cart
+                              </Button>
+                            )}
+                          </DialogFooter>
+                        </>
+                      ) : (
+                        <>
+                          <div className={styles.totalPreview}>
+                            <span>
+                              Checkout · {selectedListing.product} ({Number(orderQuantity)} kg)
+                            </span>
+                            <strong>
+                              {formatMoney(Number(orderQuantity) * selectedListing.pricePerKg)}
+                            </strong>
+                          </div>
+                          {savedDeliveryAddresses.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <span className="font-medium text-[#45544a]">Saved addresses:</span>
+                              {savedDeliveryAddresses.map((saved) => (
+                                <button
+                                  key={saved.address}
+                                  type="button"
+                                  className={styles.outlineButton}
+                                  onClick={() => {
+                                    setOrderAddress(saved.address);
+                                    setOrderNearestTown(saved.nearestTown);
+                                    setOrderLat(saved.lat);
+                                    setOrderLng(saved.lng);
+                                    setModalError('');
+                                  }}
+                                >
+                                  Use: {saved.address}
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+                          <label className={styles.field}>
+                            <span>Delivery address</span>
+                            <Input
+                              required
+                              maxLength={500}
+                              placeholder="Warehouse or market drop-off address"
+                              value={orderAddress}
+                              onChange={(event) => setOrderAddress(event.target.value)}
+                            />
+                          </label>
+                          <div>
+                            <button
+                              type="button"
+                              className={styles.outlineButton}
+                              onClick={() => setShowOrderMap((prev) => !prev)}
+                            >
+                              <MapPin aria-hidden="true" />
+                              {showOrderMap
+                                ? 'Hide delivery map'
+                                : orderLat !== null && orderLng !== null
+                                  ? 'Edit delivery pin on map'
+                                  : 'Pin delivery location on map (optional)'}
+                            </button>
+                          </div>
+                          {showOrderMap ? (
+                            <LocationPicker
+                              value={{
+                                nearestTown: orderNearestTown,
+                                address: orderAddress,
+                                lat: orderLat,
+                                lng: orderLng,
+                              }}
+                              onChange={(next) => {
+                                setOrderNearestTown(next.nearestTown);
+                                if (next.address) setOrderAddress(next.address);
+                                setOrderLat(next.lat);
+                                setOrderLng(next.lng);
+                              }}
+                              townLabel="Nearest Town"
+                              exactLabel="Delivery Location"
+                              selectButtonLabel="Select Delivery Location"
+                              confirmLabel="Confirm Delivery Location"
+                            />
+                          ) : null}
+                          <label className={styles.field}>
+                            <span>Delivery notes (optional)</span>
+                            <textarea
+                              maxLength={1000}
+                              placeholder="Preferred receiving hours, packaging instructions…"
+                              value={orderNotes}
+                              onChange={(event) => setOrderNotes(event.target.value)}
+                            />
+                          </label>
+                          <DialogFooter className="mt-2">
+                            <Button
+                              variant="outline"
+                              type="button"
+                              onClick={() => {
+                                setOrderStep('quantity');
+                                setModalError('');
+                              }}
+                            >
+                              Back
+                            </Button>
+                            <Button variant="primary" type="submit" disabled={busy}>
+                              <ShoppingBag className="h-4 w-4" aria-hidden="true" />{' '}
+                              {busy ? 'Creating order…' : 'Confirm Order'}
+                            </Button>
+                          </DialogFooter>
+                        </>
+                      )}
                     </form>
                   ) : null}
                 </>
               ) : null}
 
-              {actionMode === 'overview' ? (
-                <div className={styles.reviewsSection}>
-                  <h3 style={{ fontSize: 16 }}>Verified seller reviews</h3>
-                  {detailLoading ? (
-                    <p className={styles.muted}>Loading seller reviews…</p>
-                  ) : selectedListing.reviews && selectedListing.reviews.length > 0 ? (
-                    selectedListing.reviews.map((review) => (
-                      <div className={styles.reviewCard} key={review.id}>
-                        <div className={styles.reviewTop}>
-                          <strong>
-                            {review.reviewerName} · ★ {review.rating}/5
-                          </strong>
-                          <span className={styles.muted}>
-                            {review.product} · {formatDate(review.createdAt)}
-                          </span>
+              {actionMode === 'overview' ? (() => {
+                const returnMode: Exclude<ActionMode, 'overview' | 'bid-checkout'> | null =
+                  previousActionMode &&
+                  ((previousActionMode === 'bid' && listingSupportsBidding(selectedListing)) ||
+                    ((previousActionMode === 'order' || previousActionMode === 'cart') &&
+                      listingSupportsDirectBuy(selectedListing)))
+                    ? previousActionMode
+                    : listingSupportsDirectBuy(selectedListing)
+                      ? 'order'
+                      : null;
+                const canToggleBack = Boolean(canBuyerActOn(selectedListing) && returnMode);
+                return (
+                  <div className={styles.reviewsSection}>
+                    <h3 style={{ fontSize: 16 }}>
+                      {canToggleBack && returnMode ? (
+                        <button
+                          type="button"
+                          className={styles.reviewsToggleHeading}
+                          onClick={() => {
+                            setActionMode(returnMode);
+                            setModalError('');
+                          }}
+                        >
+                          Verified seller reviews
+                        </button>
+                      ) : (
+                        'Verified seller reviews'
+                      )}
+                    </h3>
+                    {detailLoading ? (
+                      <p className={styles.muted}>Loading seller reviews…</p>
+                    ) : selectedListing.reviews && selectedListing.reviews.length > 0 ? (
+                      selectedListing.reviews.map((review) => (
+                        <div className={styles.reviewCard} key={review.id}>
+                          <div className={styles.reviewTop}>
+                            <strong>
+                              {review.reviewerName} · ★ {review.rating}/5
+                            </strong>
+                            <span className={styles.muted}>
+                              {review.product} · {formatDate(review.createdAt)}
+                            </span>
+                          </div>
+                          {review.comment ? <p className={styles.muted}>{review.comment}</p> : null}
                         </div>
-                        {review.comment ? <p className={styles.muted}>{review.comment}</p> : null}
-                      </div>
-                    ))
-                  ) : (
-                    <p className={styles.muted}>
-                      No delivered-order reviews have been recorded for this seller yet.
-                    </p>
-                  )}
-                </div>
-              ) : null}
+                      ))
+                    ) : (
+                      <p className={styles.muted}>
+                        No delivered-order reviews have been recorded for this seller yet.
+                      </p>
+                    )}
+                  </div>
+                );
+              })() : null}
             </div>
           </DialogContent>
         ) : null}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(checkoutBidId) && !selectedListing && (bidCheckoutLoading || Boolean(bidCheckoutError))}
+        onOpenChange={(open) => {
+          if (!open) closeBidCheckoutToBids();
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Accepted Bid Checkout</DialogTitle>
+            <DialogDescription>
+              {bidCheckoutLoading
+                ? 'Loading accepted bid details from the backend…'
+                : 'Unable to open checkout for this bid.'}
+            </DialogDescription>
+          </DialogHeader>
+          {bidCheckoutError ? (
+            <p className={styles.errorBanner} role="alert">
+              {bidCheckoutError}
+            </p>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={closeBidCheckoutToBids}>
+              Back to Your Bids
+            </Button>
+          </DialogFooter>
+        </DialogContent>
       </Dialog>
 
       <Dialog open={cartOpen} onOpenChange={setCartOpen}>
@@ -1329,6 +1821,28 @@ function SharedMarketplaceContent({
                 ))}
               </div>
 
+              {savedDeliveryAddresses.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-medium text-[#45544a]">Saved addresses:</span>
+                  {savedDeliveryAddresses.map((saved) => (
+                    <button
+                      key={saved.address}
+                      type="button"
+                      className={styles.outlineButton}
+                      onClick={() => {
+                        setCartAddress(saved.address);
+                        setCartNearestTown(saved.nearestTown);
+                        setCartLat(saved.lat);
+                        setCartLng(saved.lng);
+                        setCartError('');
+                      }}
+                    >
+                      Use: {saved.address}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
               <label className={styles.field}>
                 <span>Delivery address</span>
                 <Input
@@ -1339,6 +1853,42 @@ function SharedMarketplaceContent({
                   onChange={(event) => setCartAddress(event.target.value)}
                 />
               </label>
+
+              <div>
+                <button
+                  type="button"
+                  className={styles.outlineButton}
+                  onClick={() => setShowCartMap((prev) => !prev)}
+                >
+                  <MapPin aria-hidden="true" />
+                  {showCartMap
+                    ? 'Hide delivery map'
+                    : cartLat !== null && cartLng !== null
+                      ? 'Edit delivery pin on map'
+                      : 'Pin delivery location on map (optional)'}
+                </button>
+              </div>
+
+              {showCartMap ? (
+                <LocationPicker
+                  value={{
+                    nearestTown: cartNearestTown,
+                    address: cartAddress,
+                    lat: cartLat,
+                    lng: cartLng,
+                  }}
+                  onChange={(next) => {
+                    setCartNearestTown(next.nearestTown);
+                    if (next.address) setCartAddress(next.address);
+                    setCartLat(next.lat);
+                    setCartLng(next.lng);
+                  }}
+                  townLabel="Nearest Town"
+                  exactLabel="Delivery Location"
+                  selectButtonLabel="Select Delivery Location"
+                  confirmLabel="Confirm Delivery Location"
+                />
+              ) : null}
 
               <label className={styles.field}>
                 <span>Delivery notes (optional)</span>

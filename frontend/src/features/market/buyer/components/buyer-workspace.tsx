@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  AlertTriangle,
   ChartNoAxesCombined,
   Check,
   Handshake,
@@ -24,6 +25,7 @@ import { EnsureQueryProvider } from '@/lib/query-client';
 import { errorMessage } from '@/features/dashboard/lib/format';
 import { marketKeys } from '@/features/market/api/queries';
 import { SharedMarketplace } from '@/features/market/shared/components/shared-marketplace';
+import { OrderTimeline } from '@/features/market/shared/components/order-timeline';
 import {
   formatDate,
   formatDateTime,
@@ -134,18 +136,22 @@ function BuyerWorkspaceContent({
   const [marketplaceCount, setMarketplaceCount] = useState(0);
   const [error, setError] = useState('');
   const [facilityQuery, setFacilityQuery] = useState('');
-  const [orderBid, setOrderBid] = useState('');
-  const [orderAddress, setOrderAddress] = useState('');
+  const [checkoutBidId, setCheckoutBidId] = useState('');
   const [storageWarehouse, setStorageWarehouse] = useState('');
   const [storageQuantity, setStorageQuantity] = useState('');
   const [storageFrom, setStorageFrom] = useState('');
   const [storageTo, setStorageTo] = useState('');
-  const [disputeOrder, setDisputeOrder] = useState('');
+  const [disputeModalOrder, setDisputeModalOrder] = useState<BuyerOrder | null>(null);
   const [disputeType, setDisputeType] = useState('quality');
   const [disputeDescription, setDisputeDescription] = useState('');
-  const [reviewOrder, setReviewOrder] = useState('');
-  const [reviewRating, setReviewRating] = useState('5');
+  const [disputeFormError, setDisputeFormError] = useState('');
+  const [reviewModalOrder, setReviewModalOrder] = useState<BuyerOrder | null>(null);
+  const [viewReviewOrder, setViewReviewOrder] = useState<BuyerOrder | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewTitle, setReviewTitle] = useState('');
   const [reviewComment, setReviewComment] = useState('');
+  const [reviewFormError, setReviewFormError] = useState('');
+  const [reviewedOrderIds, setReviewedOrderIds] = useState<string[]>([]);
   const [editingBid, setEditingBid] = useState('');
   const [bidDraft, setBidDraft] = useState({ quantity: '', price: '' });
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialog | null>(null);
@@ -174,7 +180,7 @@ function BuyerWorkspaceContent({
       if (page === 'bids') {
         const response = await api.get<PageResult<BuyerBid>>('/api/market/bids', options);
         result.bids = response.items ?? [];
-      } else if (page === 'orders') {
+      } else if (page === 'orders' || page === 'transport') {
         const [orderRes, deliveryRes, disputeRes] = await Promise.allSettled([
           api.get<PageResult<BuyerOrder>>('/api/market/orders', options),
           api.get<PageResult<Delivery>>('/api/logistics/deliveries', options),
@@ -325,21 +331,10 @@ function BuyerWorkspaceContent({
     );
   }
 
-  function createOrderFromBid(event: FormEvent<HTMLFormElement>, bidId: string) {
-    event.preventDefault();
-    void submit(
-      () =>
-        api
-          .post('/api/market/orders', {
-            bidId,
-            deliveryAddress: orderAddress.trim(),
-          })
-          .then(() => {
-            setOrderBid('');
-            setOrderAddress('');
-          }),
-      'Order request created from your accepted bid.',
-    );
+  function startBidCheckout(bidId: string) {
+    setError('');
+    setCheckoutBidId(bidId);
+    onNavigatePage?.('marketplace');
   }
 
   function createStorageBooking(event: FormEvent<HTMLFormElement>) {
@@ -362,39 +357,82 @@ function BuyerWorkspaceContent({
     );
   }
 
-  function createDispute(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void submit(
-      () =>
-        api
-          .post('/api/governance/disputes', {
-            orderId: disputeOrder,
-            disputeType,
-            description: disputeDescription.trim(),
-          })
-          .then(() => {
-            setDisputeDescription('');
-            setDisputeOrder('');
-          }),
-      'Dispute submitted for review.',
-    );
+  function openDisputeModal(order: BuyerOrder) {
+    setDisputeModalOrder(order);
+    setDisputeType('quality');
+    setDisputeDescription('');
+    setDisputeFormError('');
   }
 
-  function createReview(event: FormEvent<HTMLFormElement>) {
+  function openReviewModal(order: BuyerOrder) {
+    setReviewModalOrder(order);
+    setReviewRating(5);
+    setReviewTitle('');
+    setReviewComment('');
+    setReviewFormError('');
+  }
+
+  async function createDispute(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void submit(
-      () =>
-        api
-          .post(`/api/market/orders/${reviewOrder}/reviews`, {
-            rating: Number(reviewRating),
-            comment: reviewComment.trim(),
-          })
-          .then(() => {
-            setReviewComment('');
-            setReviewOrder('');
-          }),
-      'Seller review recorded. Thank you for your feedback.',
-    );
+    if (!disputeModalOrder) return;
+    const trimmed = disputeDescription.trim();
+    if (trimmed.length < 10) {
+      setDisputeFormError('Please enter at least 10 characters describing the issue.');
+      return;
+    }
+    setDisputeFormError('');
+    try {
+      await busyMutation.mutateAsync(() =>
+        api.post('/api/governance/disputes', {
+          orderId: disputeModalOrder.id,
+          disputeType,
+          description: trimmed,
+        }),
+      );
+      setDisputeModalOrder(null);
+      setDisputeDescription('');
+      setToast('Dispute submitted for review.');
+    } catch (problem) {
+      setDisputeFormError(errorMessage(problem));
+    }
+  }
+
+  async function createReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!reviewModalOrder) return;
+    if (reviewRating < 1 || reviewRating > 5) {
+      setReviewFormError('Select a star rating between 1 and 5.');
+      return;
+    }
+    const combinedComment = [reviewTitle.trim(), reviewComment.trim()].filter(Boolean).join(' — ');
+    if (combinedComment.length > 2000) {
+      setReviewFormError('Review feedback must be 2,000 characters or fewer.');
+      return;
+    }
+    setReviewFormError('');
+    try {
+      await busyMutation.mutateAsync(() =>
+        api.post(`/api/market/orders/${reviewModalOrder.id}/reviews`, {
+          rating: reviewRating,
+          comment: combinedComment,
+        }),
+      );
+      setReviewedOrderIds((prev) =>
+        prev.includes(reviewModalOrder.id) ? prev : [...prev, reviewModalOrder.id],
+      );
+      setReviewModalOrder(null);
+      setReviewTitle('');
+      setReviewComment('');
+      setToast('Seller review recorded. Thank you for your feedback.');
+    } catch (problem) {
+      const msg = errorMessage(problem);
+      setReviewFormError(msg);
+      if (msg.toLowerCase().includes('already') || msg.toLowerCase().includes('conflict')) {
+        setReviewedOrderIds((prev) =>
+          prev.includes(reviewModalOrder.id) ? prev : [...prev, reviewModalOrder.id],
+        );
+      }
+    }
   }
 
   function runConfirmedAction() {
@@ -537,7 +575,7 @@ function BuyerWorkspaceContent({
                           className={styles.primary}
                           type="button"
                           disabled={busy}
-                          onClick={() => setOrderBid(bid.id)}
+                          onClick={() => startBidCheckout(bid.id)}
                         >
                           <ShoppingBag aria-hidden="true" /> Create order
                         </button>
@@ -614,35 +652,11 @@ function BuyerWorkspaceContent({
           </section>
         </div>
       ) : null}
-      {orderBid ? (
-        <form
-          className={styles.actionRow}
-          onSubmit={(event) => createOrderFromBid(event, orderBid)}
-        >
-          <label className={styles.field} style={{ flex: 1 }}>
-            <span>Delivery address for accepted bid</span>
-            <input
-              aria-label="Delivery address for accepted bid"
-              required
-              maxLength={500}
-              placeholder="Warehouse or market address"
-              value={orderAddress}
-              onChange={(event) => setOrderAddress(event.target.value)}
-            />
-          </label>
-          <button className={styles.primary} type="submit" disabled={busy}>
-            <ShoppingBag aria-hidden="true" /> Confirm order request
-          </button>
-          <button className={styles.secondary} type="button" onClick={() => setOrderBid('')}>
-            Cancel
-          </button>
-        </form>
-      ) : null}
       <aside className={styles.notice}>
         <Info aria-hidden="true" />
         <p>
-          Once a seller accepts your bid, create an order request with your delivery address to move
-          into dispatch and transport coordination.
+          Once a seller accepts your bid, click Create order to review the agreed price and quantity
+          on Checkout and confirm your delivery address before placing the order.
         </p>
       </aside>
     </section>
@@ -733,22 +747,82 @@ function BuyerWorkspaceContent({
                       )}
                     </td>
                     <td>
-                      {order.status.toLowerCase() === 'awaiting_payment' ? (
-                        <button
-                          className={styles.danger}
-                          disabled={busy}
-                          type="button"
-                          onClick={() =>
-                            setConfirmDialog({
-                              kind: 'cancel-order',
-                              id: order.id,
-                              label: `${order.quantityKg} kg ${order.product}`,
-                            })
-                          }
-                        >
-                          Cancel
-                        </button>
-                      ) : null}
+                      <div className={styles.rowActions}>
+                        {order.status.toLowerCase() === 'awaiting_payment' ? (
+                          <button
+                            className={styles.danger}
+                            disabled={busy}
+                            type="button"
+                            onClick={() =>
+                              setConfirmDialog({
+                                kind: 'cancel-order',
+                                id: order.id,
+                                label: `${order.quantityKg} kg ${order.product}`,
+                              })
+                            }
+                          >
+                            Cancel
+                          </button>
+                        ) : null}
+                        {(() => {
+                          const normalizedStatus = order.status.toLowerCase();
+                          const existingDispute = disputes.find(
+                            (d) =>
+                              d.subjectRef === `order:${order.id}` ||
+                              d.subjectRef.replace(/^order:/, '') === order.id,
+                          );
+                          const canDispute = !['cancelled', 'rejected'].includes(normalizedStatus);
+                          const canReview = normalizedStatus === 'delivered';
+                          const savedReview = order.review;
+                          const alreadyReviewed = Boolean(
+                            savedReview || reviewedOrderIds.includes(order.id),
+                          );
+                          return (
+                            <>
+                              {existingDispute ? (
+                                <span className={`${styles.badge} ${styles.badgePending}`}>
+                                  Dispute: {formatStatusLabel(existingDispute.status)}
+                                </span>
+                              ) : canDispute ? (
+                                <button
+                                  className={styles.secondary}
+                                  disabled={busy}
+                                  type="button"
+                                  onClick={() => openDisputeModal(order)}
+                                >
+                                  <AlertTriangle aria-hidden="true" /> Raise a Dispute
+                                </button>
+                              ) : null}
+                              {canReview ? (
+                                alreadyReviewed ? (
+                                  savedReview ? (
+                                    <button
+                                      className={styles.secondary}
+                                      type="button"
+                                      onClick={() => setViewReviewOrder(order)}
+                                    >
+                                      <Star aria-hidden="true" /> View Review
+                                    </button>
+                                  ) : (
+                                    <span className={`${styles.badge} ${styles.badgePositive}`}>
+                                      Reviewed
+                                    </span>
+                                  )
+                                ) : (
+                                  <button
+                                    className={styles.primary}
+                                    disabled={busy}
+                                    type="button"
+                                    onClick={() => openReviewModal(order)}
+                                  >
+                                    <Star aria-hidden="true" /> Review Order
+                                  </button>
+                                )
+                              ) : null}
+                            </>
+                          );
+                        })()}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -807,113 +881,274 @@ function BuyerWorkspaceContent({
           </div>
         </>
       ) : null}
-      <div className={styles.formRow}>
-        <form className={styles.subPanel} onSubmit={createDispute}>
-          <h3>Raise an order dispute</h3>
-          <label className={styles.field}>
-            <span>Order</span>
-            <select
-              required
-              value={disputeOrder}
-              onChange={(event) => setDisputeOrder(event.target.value)}
-            >
-              <option value="">Select an order</option>
-              {orders
-                .filter((order) => !['cancelled', 'rejected'].includes(order.status.toLowerCase()))
-                .map((order) => (
-                  <option key={order.id} value={order.id}>
-                    {order.product} · AGR-{order.reference.slice(0, 8).toUpperCase()}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <div className={styles.field}>
-            <span>Issue type</span>
-            <Dropdown
-              fullWidth
-              aria-label="Issue type"
-              value={disputeType}
-              onChange={setDisputeType}
-              options={[
-                { value: 'quality', label: 'Product quality' },
-                { value: 'quantity', label: 'Quantity received' },
-                { value: 'delivery', label: 'Delivery' },
-                { value: 'other', label: 'Other' },
-              ]}
-            />
-          </div>
-          <label className={styles.field}>
-            <span>Details</span>
-            <textarea
-              required
-              minLength={10}
-              maxLength={2000}
-              placeholder="Describe the issue clearly for review…"
-              value={disputeDescription}
-              onChange={(event) => setDisputeDescription(event.target.value)}
-            />
-          </label>
-          <div>
-            <button className={styles.secondary} type="submit" disabled={busy || !orders.length}>
-              Submit dispute
-            </button>
-          </div>
-        </form>
-        <form className={styles.subPanel} onSubmit={createReview}>
-          <h3>Review a delivered order</h3>
-          <label className={styles.field}>
-            <span>Delivered order</span>
-            <select
-              required
-              value={reviewOrder}
-              onChange={(event) => setReviewOrder(event.target.value)}
-            >
-              <option value="">Select an order</option>
-              {orders
-                .filter((order) => order.status.toLowerCase() === 'delivered')
-                .map((order) => (
-                  <option key={order.id} value={order.id}>
-                    {order.product} · AGR-{order.reference.slice(0, 8).toUpperCase()}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <div className={styles.field}>
-            <span>Rating</span>
-            <Dropdown
-              fullWidth
-              aria-label="Rating"
-              value={reviewRating}
-              onChange={setReviewRating}
-              options={[
-                { value: '5', label: '5 — Excellent' },
-                { value: '4', label: '4 — Good' },
-                { value: '3', label: '3 — Fair' },
-                { value: '2', label: '2 — Poor' },
-                { value: '1', label: '1 — Bad' },
-              ]}
-            />
-          </div>
-          <label className={styles.field}>
-            <span>Comment (optional)</span>
-            <textarea
-              maxLength={1000}
-              placeholder="Share produce quality and delivery experience…"
-              value={reviewComment}
-              onChange={(event) => setReviewComment(event.target.value)}
-            />
-          </label>
-          <div>
-            <button
-              className={styles.primary}
-              type="submit"
-              disabled={busy || !orders.some((order) => order.status.toLowerCase() === 'delivered')}
-            >
-              <Star aria-hidden="true" /> Submit review
-            </button>
-          </div>
-        </form>
-      </div>
+      {disputeModalOrder ? (
+        <div
+          className={styles.modalScrim}
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !busy) setDisputeModalOrder(null);
+          }}
+        >
+          <section
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="raise-dispute-title"
+          >
+            <div className={styles.modalHeader}>
+              <div>
+                <h2 id="raise-dispute-title">Raise Dispute</h2>
+                <p className={styles.muted}>Report an issue with this order for review.</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close dispute dialog"
+                className={styles.secondary}
+                disabled={busy}
+                onClick={() => setDisputeModalOrder(null)}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </div>
+            <div className="grid gap-1 rounded-lg border border-[#e6e2d8] bg-[#faf8f2] p-3 text-xs text-[#3b4a3f]">
+              <span>
+                <strong>Order ID:</strong> AGR-{disputeModalOrder.reference.slice(0, 8).toUpperCase()}
+              </span>
+              <span>
+                <strong>Product:</strong> {disputeModalOrder.product}
+              </span>
+              <span>
+                <strong>Seller:</strong> {disputeModalOrder.sellerName}
+              </span>
+            </div>
+            <form onSubmit={(event) => void createDispute(event)}>
+              <div className={styles.field}>
+                <span>Dispute reason</span>
+                <Dropdown
+                  fullWidth
+                  aria-label="Dispute reason"
+                  value={disputeType}
+                  onChange={setDisputeType}
+                  options={[
+                    { value: 'quality', label: 'Product quality issue' },
+                    { value: 'quantity', label: 'Incorrect quantity' },
+                    { value: 'delivery', label: 'Delivery issue' },
+                    { value: 'payment', label: 'Payment issue' },
+                    { value: 'other', label: 'Other' },
+                  ]}
+                />
+              </div>
+              <label className={styles.field} style={{ marginTop: 12 }}>
+                <span>Description / Additional details</span>
+                <textarea
+                  aria-label="Description"
+                  required
+                  minLength={10}
+                  maxLength={2000}
+                  placeholder="Describe the issue clearly for review (at least 10 characters)…"
+                  value={disputeDescription}
+                  onChange={(event) => setDisputeDescription(event.target.value)}
+                />
+              </label>
+              {disputeFormError ? (
+                <p className={styles.errorBanner} role="alert" style={{ marginTop: 10 }}>
+                  {disputeFormError}
+                </p>
+              ) : null}
+              <div className={styles.modalActions}>
+                <button
+                  className={styles.secondary}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setDisputeModalOrder(null)}
+                >
+                  Cancel
+                </button>
+                <button className={styles.primary} type="submit" disabled={busy}>
+                  <AlertTriangle aria-hidden="true" />{' '}
+                  {busy ? 'Submitting…' : 'Submit Dispute'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      ) : null}
+
+      {reviewModalOrder ? (
+        <div
+          className={styles.modalScrim}
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !busy) setReviewModalOrder(null);
+          }}
+        >
+          <section
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="write-review-title"
+          >
+            <div className={styles.modalHeader}>
+              <div>
+                <h2 id="write-review-title">Write Review</h2>
+                <p className={styles.muted}>Share feedback about this delivered order.</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close review dialog"
+                className={styles.secondary}
+                disabled={busy}
+                onClick={() => setReviewModalOrder(null)}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </div>
+            <div className="grid gap-1 rounded-lg border border-[#e6e2d8] bg-[#faf8f2] p-3 text-xs text-[#3b4a3f]">
+              <span>
+                <strong>Order ID:</strong> AGR-{reviewModalOrder.reference.slice(0, 8).toUpperCase()}
+              </span>
+              <span>
+                <strong>Product:</strong> {reviewModalOrder.product}
+              </span>
+              <span>
+                <strong>Seller:</strong> {reviewModalOrder.sellerName}
+              </span>
+            </div>
+            <form onSubmit={(event) => void createReview(event)}>
+              <div className={styles.field}>
+                <span>Star rating</span>
+                <div className="flex items-center gap-1" role="group" aria-label="Star rating">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      aria-label={`Rate ${star} out of 5 stars`}
+                      aria-pressed={reviewRating === star}
+                      onClick={() => setReviewRating(star)}
+                      className={`inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border transition-colors ${
+                        star <= reviewRating
+                          ? 'border-[#d97706] bg-[#fef3c7] text-[#b45309]'
+                          : 'border-[#d7dcd2] bg-white text-[#9ca3af] hover:bg-[#f3f4f6]'
+                      }`}
+                    >
+                      <Star
+                        className="h-5 w-5"
+                        fill={star <= reviewRating ? 'currentColor' : 'none'}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ))}
+                  <span className="ml-2 text-xs font-medium text-[#45544a]">
+                    {reviewRating} / 5
+                  </span>
+                </div>
+              </div>
+              <label className={styles.field} style={{ marginTop: 12 }}>
+                <span>Review title (optional)</span>
+                <input
+                  aria-label="Review title"
+                  maxLength={120}
+                  placeholder="Short summary of your experience"
+                  value={reviewTitle}
+                  onChange={(event) => setReviewTitle(event.target.value)}
+                />
+              </label>
+              <label className={styles.field} style={{ marginTop: 12 }}>
+                <span>Written feedback (optional)</span>
+                <textarea
+                  aria-label="Written feedback"
+                  maxLength={1800}
+                  placeholder="Share produce quality and delivery experience…"
+                  value={reviewComment}
+                  onChange={(event) => setReviewComment(event.target.value)}
+                />
+              </label>
+              {reviewFormError ? (
+                <p className={styles.errorBanner} role="alert" style={{ marginTop: 10 }}>
+                  {reviewFormError}
+                </p>
+              ) : null}
+              <div className={styles.modalActions}>
+                <button
+                  className={styles.secondary}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setReviewModalOrder(null)}
+                >
+                  Cancel
+                </button>
+                <button className={styles.primary} type="submit" disabled={busy}>
+                  <Star aria-hidden="true" /> {busy ? 'Submitting…' : 'Submit Review'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      ) : null}
+      {viewReviewOrder && viewReviewOrder.review ? (
+        <div
+          className={styles.modalScrim}
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setViewReviewOrder(null);
+          }}
+        >
+          <section
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="view-review-title"
+          >
+            <div className={styles.modalHeader}>
+              <div>
+                <h2 id="view-review-title">Submitted Review</h2>
+                <p className={styles.muted}>Your recorded feedback for this delivered order.</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close submitted review dialog"
+                className={styles.secondary}
+                onClick={() => setViewReviewOrder(null)}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </div>
+            <div className="grid gap-1 rounded-lg border border-[#e6e2d8] bg-[#faf8f2] p-3 text-xs text-[#3b4a3f]">
+              <span>
+                <strong>Order ID:</strong> AGR-{viewReviewOrder.reference.slice(0, 8).toUpperCase()}
+              </span>
+              <span>
+                <strong>Product:</strong> {viewReviewOrder.product}
+              </span>
+              <span>
+                <strong>Seller:</strong> {viewReviewOrder.sellerName}
+              </span>
+              <span>
+                <strong>Rating:</strong> ★ {viewReviewOrder.review.rating} / 5
+              </span>
+              <span>
+                <strong>Submitted:</strong> {formatDate(viewReviewOrder.review.createdAt)}
+              </span>
+            </div>
+            {viewReviewOrder.review.comment ? (
+              <p className="rounded-lg border border-[#e6e2d8] bg-white p-3 text-sm text-[#3b4a3f]">
+                {viewReviewOrder.review.comment}
+              </p>
+            ) : (
+              <p className={styles.muted}>No written feedback was included with this rating.</p>
+            )}
+            <div className={styles.modalActions}>
+              <button
+                className={styles.secondary}
+                type="button"
+                onClick={() => setViewReviewOrder(null)}
+              >
+                Close
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 
@@ -1347,8 +1582,8 @@ function BuyerWorkspaceContent({
             Refresh
           </button>
           <div className={styles.count}>
-            <strong>{headerMetric.value}</strong>
-            <span>{headerMetric.label}</span>
+            <strong>{headerMetric?.value ?? 0}</strong>
+            <span>{headerMetric?.label ?? 'Orders'}</span>
           </div>
         </div>
       </div>
@@ -1365,6 +1600,8 @@ function BuyerWorkspaceContent({
           role="buyer"
           currentUserId={currentUserId}
           hideRefresh
+          checkoutBidId={checkoutBidId || undefined}
+          onCheckoutBidClose={() => setCheckoutBidId('')}
           onCountChange={setMarketplaceCount}
           onNavigateToBuyerBids={onNavigatePage ? () => onNavigatePage('bids') : undefined}
           onNavigateToBuyerOrders={onNavigatePage ? () => onNavigatePage('orders') : undefined}
@@ -1372,6 +1609,70 @@ function BuyerWorkspaceContent({
       ) : null}
       {page === 'bids' ? renderBids() : null}
       {page === 'orders' ? renderOrders() : null}
+      {page === 'transport' ? (
+        <section className={styles.subPanel}>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3>Request Transport</h3>
+              <p className="text-sm text-slate-500">
+                Select an eligible order to review pickup and delivery locations and track transport progress.
+              </p>
+            </div>
+            {onNavigatePage ? (
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={() => onNavigatePage('orders')}
+              >
+                <PackageCheck aria-hidden="true" /> Orders &amp; Delivery
+              </button>
+            ) : null}
+          </div>
+          {orders.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              No eligible orders yet. Place an order from the Marketplace to request transport.
+            </p>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {orders.map((order) => {
+                const delivery = deliveries.find((d) => d.orderId === order.id);
+                return (
+                  <article
+                    key={order.id}
+                    className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                  >
+                    <div className="mb-3 flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-slate-500">{order.reference}</p>
+                        <h4 className="text-base font-semibold text-slate-900">{order.product}</h4>
+                        <p className="text-xs text-slate-500">
+                          Seller: {order.sellerName} · {order.quantityKg} kg
+                        </p>
+                      </div>
+                      <Status value={delivery?.status ?? order.status} />
+                    </div>
+                    <div className="mb-3 space-y-1 text-xs text-slate-600">
+                      <p>
+                        <strong>Pickup:</strong>{' '}
+                        {order.pickupAddress || order.pickupNearestTown || 'From seller listing'}
+                      </p>
+                      <p>
+                        <strong>Delivery:</strong>{' '}
+                        {order.deliveryAddress || order.deliveryNearestTown || 'Not specified'}
+                      </p>
+                    </div>
+                    <OrderTimeline
+                      orderStatus={order.status}
+                      transportStatus={delivery?.status}
+                      createdAt={order.createdAt}
+                    />
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : null}
       {page === 'storage' ? renderStorage() : null}
       {page === 'forecast' ? renderForecast() : null}
       {page === 'stored-goods' ? renderStoredGoods() : null}

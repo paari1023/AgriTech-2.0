@@ -102,7 +102,7 @@ export function Dropdown({
       {open ? (
         <ul
           role="listbox"
-          className="absolute left-0 z-50 m-0 mt-1 max-h-60 w-full min-w-full list-none overflow-y-auto rounded-md border border-[#093b18]/15 bg-white p-1 shadow-lg sm:w-max"
+          className="absolute left-0 z-50 m-0 mt-1 max-h-60 w-full min-w-full list-none overflow-y-auto rounded-md border border-[#093b18]/15 bg-white p-1 shadow-lg"
         >
           {options.map((option) => {
             const isSelected = option.value === value;

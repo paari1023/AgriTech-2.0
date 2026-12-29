@@ -78,3 +78,7 @@ func (s *SellerService) UpdateOrderStatus(
 	}
 	return s.repository.UpdateOrderStatus(ctx, sellerID, orderID, normalizedStatus)
 }
+
+func (s *SellerService) ListReviews(ctx context.Context, sellerID string) (domain.SellerReviewsSummary, error) {
+	return s.repository.ListReviews(ctx, sellerID)
+}

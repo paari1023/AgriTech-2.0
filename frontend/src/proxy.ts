@@ -38,6 +38,7 @@ function buildCsp(nonce: string) {
     'https://www.googleapis.com',
     'https://www.google.com/recaptcha/',
     'https://www.recaptcha.net',
+    'https://nominatim.openstreetmap.org',
     ...(firebaseAuthOrigin ? [firebaseAuthOrigin] : []),
     ...(development ? ['ws:', 'wss:'] : []),
   ];

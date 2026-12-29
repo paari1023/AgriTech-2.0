@@ -150,9 +150,15 @@ func (s *inMemoryMarketStore) ListPriceHistory(context.Context, string) ([]domai
 }
 
 func (s *inMemoryMarketStore) ListBids(_ context.Context, buyerID string) ([]domain.Bid, error) {
+	orderedBids := make(map[string]bool)
+	for _, o := range s.orders {
+		if o.BidID != nil && *o.BidID != "" {
+			orderedBids[*o.BidID] = true
+		}
+	}
 	out := make([]domain.Bid, 0)
 	for _, b := range s.bids {
-		if b.BuyerID == buyerID {
+		if b.BuyerID == buyerID && !orderedBids[b.ID] {
 			out = append(out, domain.Bid{
 				ID: b.ID, ListingID: b.ListingID, Product: b.Product, Reference: b.Reference,
 				Quantity: b.Quantity, Price: b.Price, Total: b.Total, Status: b.Status, CreatedAt: b.CreatedAt,
@@ -164,7 +170,7 @@ func (s *inMemoryMarketStore) ListBids(_ context.Context, buyerID string) ([]dom
 
 func (s *inMemoryMarketStore) CreateBid(_ context.Context, buyerID string, input domain.CreateBid) (domain.Bid, error) {
 	l, ok := s.listings[input.ListingID]
-	if !ok || l.Status != "published" {
+	if !ok || l.Status != "published" || s.owners[input.ListingID] == buyerID {
 		return domain.Bid{}, domain.ErrConflict
 	}
 	b := domain.SellerBid{
@@ -223,6 +229,11 @@ func (s *inMemoryMarketStore) CreateOrder(_ context.Context, buyerID string, inp
 		if !ok || b.BuyerID != buyerID || b.Status != "accepted" {
 			return domain.Order{}, domain.ErrConflict
 		}
+		for _, existing := range s.orders {
+			if existing.BidID != nil && *existing.BidID == input.BidID {
+				return domain.Order{}, domain.ErrConflict
+			}
+		}
 		listingID = b.ListingID
 		qty = b.Quantity
 		price = b.Price
@@ -230,7 +241,7 @@ func (s *inMemoryMarketStore) CreateOrder(_ context.Context, buyerID string, inp
 		bidPtr = &bidID
 	}
 	l, ok := s.listings[listingID]
-	if !ok || l.Status != "published" {
+	if !ok || l.Status != "published" || s.owners[listingID] == buyerID {
 		return domain.Order{}, domain.ErrConflict
 	}
 	if price == 0 {
@@ -256,6 +267,19 @@ func (s *inMemoryMarketStore) CreateOrder(_ context.Context, buyerID string, inp
 func (s *inMemoryMarketStore) CancelOrder(context.Context, string, string) error { return nil }
 func (s *inMemoryMarketStore) CreateReview(context.Context, string, string, int, string) error {
 	return nil
+}
+
+type stubGeocoder struct{}
+
+func (stubGeocoder) SearchLocations(_ context.Context, query string, _ int) (json.RawMessage, error) {
+	if strings.Contains(strings.ToLower(query), "moratuwa") {
+		return json.RawMessage(`[{"place_id":1001,"name":"University of Moratuwa","lat":"6.795128","lon":"79.900867","display_name":"University of Moratuwa, Bandaranayake Mawatha, Katubedda, Moratuwa, Colombo District, Sri Lanka"}]`), nil
+	}
+	return json.RawMessage(`[]`), nil
+}
+
+func (stubGeocoder) ReverseGeocode(_ context.Context, _, _ float64) (json.RawMessage, error) {
+	return json.RawMessage(`{"place_id":1001,"name":"Katubedda Pickup Gate","lat":"6.795800","lon":"79.901450","display_name":"Katubedda Pickup Gate, Moratuwa, Colombo District, Sri Lanka"}`), nil
 }
 
 // SellerRepository implementation
@@ -344,6 +368,24 @@ func (s *sellerStoreAdapter) UpdateOrderStatus(_ context.Context, sellerID, orde
 	return o, nil
 }
 
+func (s *sellerStoreAdapter) ListReviews(_ context.Context, _ string) (domain.SellerReviewsSummary, error) {
+	avg := 5.0
+	return domain.SellerReviewsSummary{
+		AverageRating: &avg,
+		TotalReviews:  1,
+		Items: []domain.SellerReviewItem{
+			{
+				ID:           "rev-1",
+				OrderID:      "ord-1",
+				Product:      "Organic Carrots",
+				ReviewerName: "Buyer One",
+				Rating:       5,
+				Comment:      "Fresh produce",
+			},
+		},
+	}, nil
+}
+
 func TestSharedMarketplaceSellerToBuyerWorkflowAndRBAC(t *testing.T) {
 	// Hash helper matching identity application service (sha256).
 	idRepo := &stubIdentityRepo{sessions: make(map[string]string)}
@@ -376,7 +418,7 @@ func TestSharedMarketplaceSellerToBuyerWorkflowAndRBAC(t *testing.T) {
 	idHandler := identityhttp.NewHandler(idSvc, cfg, logger)
 
 	store := newInMemoryMarketStore()
-	buyerHandler := markethttp.NewBuyerHandler(application.NewBuyerService(store))
+	buyerHandler := markethttp.NewBuyerHandler(application.NewBuyerService(store).WithGeocoder(stubGeocoder{}))
 	sellerHandler := markethttp.NewSellerHandler(application.NewSellerService(&sellerStoreAdapter{store}))
 
 	mux := http.NewServeMux()
@@ -397,9 +439,21 @@ func TestSharedMarketplaceSellerToBuyerWorkflowAndRBAC(t *testing.T) {
 		return rec
 	}
 
-	// 1. Unauthenticated browse rejected with 401.
+	// 1. Unauthenticated browse and geocoding rejected with 401.
 	if rec := doReq(http.MethodGet, "/api/market/listings", "", "", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated GET /api/market/listings = %d; want 401", rec.Code)
+	}
+	if rec := doReq(http.MethodGet, "/api/v1/market/locations/search?q=Moratuwa", "", "", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated GET /api/v1/market/locations/search = %d; want 401", rec.Code)
+	}
+	if rec := doReq(http.MethodGet, "/api/v1/market/locations/search?q=University+of+Moratuwa&limit=8", "", sellerToken, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "University of Moratuwa") {
+		t.Fatalf("authenticated seller location search = %d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(http.MethodGet, "/api/v1/market/locations/reverse?lat=6.795800&lon=79.901450", "", sellerToken, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Katubedda Pickup Gate") {
+		t.Fatalf("authenticated seller reverse geocode = %d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(http.MethodGet, "/api/v1/market/locations/reverse?lat=120.0&lon=79.90", "", sellerToken, ""); rec.Code != http.StatusBadRequest {
+		t.Fatalf("out-of-range reverse geocode = %d; want 400", rec.Code)
 	}
 
 	// 2. Buyer cannot create a seller listing (403).
@@ -434,9 +488,13 @@ func TestSharedMarketplaceSellerToBuyerWorkflowAndRBAC(t *testing.T) {
 		}
 	}
 
-	// 6. Seller cannot place a bid (403).
-	if rec := doReq(http.MethodPost, "/api/market/bids", `{"listingId":"listing-1","quantityKg":50,"pricePerKg":210}`, sellerToken, testOrigin); rec.Code != http.StatusForbidden {
-		t.Fatalf("seller placing bid = %d; want 403", rec.Code)
+	// 6. Seller cannot place a bid or order on their own listing (409),
+	// while still allowed to bid/order on another seller's published listing.
+	if rec := doReq(http.MethodPost, "/api/market/bids", `{"listingId":"listing-1","quantityKg":50,"pricePerKg":210}`, sellerToken, testOrigin); rec.Code != http.StatusConflict {
+		t.Fatalf("seller bidding on own listing = %d; want 409", rec.Code)
+	}
+	if rec := doReq(http.MethodPost, "/api/market/orders", `{"listingId":"listing-1","quantityKg":10,"deliveryAddress":"Self Address"}`, sellerToken, testOrigin); rec.Code != http.StatusConflict {
+		t.Fatalf("seller ordering own listing = %d; want 409", rec.Code)
 	}
 
 	// 7. Buyer opens listing detail and places a bid.
@@ -462,10 +520,18 @@ func TestSharedMarketplaceSellerToBuyerWorkflowAndRBAC(t *testing.T) {
 		t.Fatalf("seller accept bid = %d body=%s", rec.Code, rec.Body.String())
 	}
 
-	// 9. Buyer converts accepted bid into order -> Seller sees order and advances dispatch status.
+	// 9. Buyer converts accepted bid into order -> bid disappears from active Your Bids,
+	// duplicate order from same bid is rejected (409), and Seller sees order and advances dispatch status.
 	rec = doReq(http.MethodPost, "/api/market/orders", `{"bidId":"bid-1","deliveryAddress":"Colombo Manning Market"}`, buyerToken, testOrigin)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("buyer create order from bid = %d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = doReq(http.MethodGet, "/api/market/bids", "", buyerToken, "")
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"bid-1"`) {
+		t.Fatalf("converted bid should not appear in active buyer bids: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(http.MethodPost, "/api/market/orders", `{"bidId":"bid-1","deliveryAddress":"Duplicate Attempt"}`, buyerToken, testOrigin); rec.Code != http.StatusConflict {
+		t.Fatalf("duplicate order from already-converted bid = %d; want 409", rec.Code)
 	}
 	rec = doReq(http.MethodGet, "/api/seller/orders", "", sellerToken, "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Colombo Manning Market") {
@@ -481,5 +547,18 @@ func TestSharedMarketplaceSellerToBuyerWorkflowAndRBAC(t *testing.T) {
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &ordersResp); err != nil || len(ordersResp.Items) != 1 || ordersResp.Items[0].Status != "ready_for_dispatch" {
 		t.Fatalf("buyer did not see updated dispatch status: %s", rec.Body.String())
+	}
+	rec = doReq(http.MethodGet, "/api/market/bids", "", buyerToken, "")
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"bid-1"`) {
+		t.Fatalf("converted bid reappeared after order status update: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 10. Seller can read genuine buyer reviews; Buyer cannot access seller reviews endpoint (403).
+	if rec := doReq(http.MethodGet, "/api/seller/reviews", "", buyerToken, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("buyer reading seller reviews = %d; want 403", rec.Code)
+	}
+	rec = doReq(http.MethodGet, "/api/seller/reviews", "", sellerToken, "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Fresh produce") || !strings.Contains(rec.Body.String(), `"totalReviews":1`) {
+		t.Fatalf("seller list reviews = %d body=%s", rec.Code, rec.Body.String())
 	}
 }

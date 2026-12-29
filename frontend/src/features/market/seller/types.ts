@@ -20,9 +20,10 @@ export const sellerPages = [
   },
   {
     id: 'dispatch',
-    label: 'Dispatch & Transport',
-    title: 'Dispatch & Transport',
-    subtitle: 'Manage buyer orders, request transport, and update delivery progress.',
+    label: 'My Orders',
+    title: 'My Orders',
+    subtitle:
+      'View received orders as cards, track visual order progress, and monitor transport updates.',
   },
   {
     id: 'transactions',
@@ -47,6 +48,10 @@ export type SellerListing = {
   quality?: string;
   description?: string;
   location?: string;
+  nearestTown?: string;
+  pickupAddress?: string;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
   quantityKg: number;
   availableQuantityKg: number;
   minimumOrderKg?: number;
@@ -86,11 +91,18 @@ export type SellerOrder = {
   buyerContact?: string;
   product: string;
   location?: string;
+  pickupNearestTown?: string;
+  pickupAddress?: string;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
   quantityKg: number;
   pricePerKg: number;
   total: number;
   status: string;
   deliveryAddress?: string;
+  deliveryNearestTown?: string;
+  deliveryLat?: number | null;
+  deliveryLng?: number | null;
   notes?: string;
   createdAt: string;
   holdExpiresAt?: string;
@@ -140,6 +152,12 @@ export type ProductFormValues = {
   quality: string;
   description: string;
   location: string;
+  nearestTown?: string;
+  pickupLocationName?: string;
+  pickupDistrict?: string;
+  pickupAddress?: string;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
   pricePerKg: string;
   quantityKg: string;
   minimumOrderKg: string;

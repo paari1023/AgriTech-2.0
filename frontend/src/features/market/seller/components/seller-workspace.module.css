@@ -2042,6 +2042,43 @@
   background: #f9e9e5;
 }
 
+.errorState {
+  display: grid;
+  min-height: 210px;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  padding: 28px;
+  border: 1px solid #f1d0c8;
+  border-radius: 18px;
+  background: #fff8f6;
+  text-align: center;
+}
+
+.errorState > svg {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 4px;
+  color: #a84235;
+}
+
+.errorState h2,
+.errorState h3 {
+  color: #7c271c;
+  font-size: 19px;
+}
+
+.errorState p {
+  max-width: 440px;
+  color: #8d3023;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.errorState button {
+  margin-top: 8px;
+}
+
 .errorBanner {
   display: flex;
   flex-wrap: wrap;

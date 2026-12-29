@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SellerWorkspace } from '@/features/market/seller/components/seller-workspace';
+import { ApiError } from '@/lib/api';
 import type { SellerPage } from '@/features/market/seller/types';
 
 const mocks = vi.hoisted(() => ({
@@ -33,7 +34,11 @@ describe('Seller workspace live API integration', () => {
     vi.clearAllMocks();
   });
 
-  it('loads, creates, and publishes a listing through the Go Seller API', async () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('loads, filters, searches, creates, edits, and refreshes listings through the Go Seller API', async () => {
     const user = userEvent.setup();
     const listings: Array<Record<string, unknown>> = [
       {
@@ -41,9 +46,12 @@ describe('Seller workspace live API integration', () => {
         product: 'Tomatoes',
         category: 'Vegetables',
         location: 'Mawathagama Farm',
+        nearestTown: 'Mawathagama',
+        pickupAddress: 'Mawathagama Collection Center',
         quantityKg: 500,
-        availableQuantityKg: 500,
+        availableQuantityKg: 450,
         pricePerKg: 250,
+        saleType: 'direct',
         status: 'draft',
         listedAt: '2026-12-15T10:00:00Z',
         pendingBidCount: 0,
@@ -74,33 +82,50 @@ describe('Seller workspace live API integration', () => {
       return Promise.resolve({ ok: true });
     });
 
+    mocks.apiPatch.mockImplementation((path: string, body: Record<string, unknown>) => {
+      if (path === '/api/seller/listings/list-1') {
+        const idx = listings.findIndex((item) => item.id === 'list-1');
+        if (idx >= 0) {
+          listings[idx] = {
+            ...listings[idx],
+            ...body,
+            availableQuantityKg: body.quantityKg ?? listings[idx]!.availableQuantityKg,
+          };
+        }
+        return Promise.resolve(listings[idx]);
+      }
+      return Promise.resolve({ ok: true });
+    });
+
     render(<SellerWorkspace page="listings" currentUserId="seller-1" />);
+
+    // Avoid false (0) count while initial request is loading
+    expect(screen.getByRole('heading', { name: /^My Products$/ })).not.toHaveTextContent('(0)');
 
     expect(await screen.findByRole('heading', { name: 'Tomatoes' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /My Products/ })).toHaveTextContent('(1)');
+    expect(screen.getByText('Vegetables')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Mawathagama Farm · Mawathagama Collection Center/),
+    ).toBeInTheDocument();
 
+    // Create Product workflow
     await user.click(screen.getByRole('button', { name: 'Add Product' }));
     const dialog = screen.getByRole('dialog', { name: 'Create product listing' });
     await user.type(within(dialog).getByLabelText('Product name'), 'Pumpkin');
+    await user.selectOptions(within(dialog).getByLabelText('Category'), 'Fruits');
     await user.type(within(dialog).getByLabelText('Price per kg (LKR)'), '125');
     await user.type(within(dialog).getByLabelText('Available stock (kg)'), '80');
-    await user.selectOptions(within(dialog).getByLabelText('Sale type'), 'direct');
-
-    const locationSelect = within(dialog).getByLabelText('Farm / pickup location');
-    // Placeholder + all 25 Sri Lankan districts
-    expect(within(locationSelect).getAllByRole('option')).toHaveLength(26);
-    expect(
-      within(locationSelect).getByRole('option', { name: 'Nuwara Eliya' }),
-    ).toBeInTheDocument();
-    expect(within(locationSelect).getByRole('option', { name: 'Jaffna' })).toBeInTheDocument();
-    await user.selectOptions(locationSelect, 'Matale');
+    await user.type(within(dialog).getByLabelText(/Nearest Town/), 'Matale');
     await user.click(within(dialog).getByRole('button', { name: 'Create & Publish' }));
 
     expect(mocks.apiPost).toHaveBeenCalledWith(
       '/api/seller/listings',
       expect.objectContaining({
         product: 'Pumpkin',
+        category: 'Fruits',
         location: 'Matale',
+        nearestTown: 'Matale',
         pricePerKg: 125,
         quantityKg: 80,
         saleType: 'direct',
@@ -110,11 +135,112 @@ describe('Seller workspace live API integration', () => {
     expect(await screen.findByRole('heading', { name: 'Pumpkin' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /My Products/ })).toHaveTextContent('(2)');
 
-    // Verify saved sale type and district display in product view modal
+    // Search by product name, category, or pickup location
+    const searchInput = screen.getByPlaceholderText(
+      /Search your products by name, category or location/i,
+    );
+    await user.type(searchInput, 'Collection Center');
+    expect(screen.getByRole('heading', { name: 'Tomatoes' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Pumpkin' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /My Products/ })).toHaveTextContent('(1)');
+
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.getByRole('heading', { name: /My Products/ })).toHaveTextContent('(2)');
+
+    // Filter by status
+    const statusSelect = screen.getByLabelText(/Filter by listing status/i);
+    await user.selectOptions(statusSelect, 'published');
+    expect(screen.getByRole('heading', { name: 'Pumpkin' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Tomatoes' })).not.toBeInTheDocument();
+    await user.selectOptions(statusSelect, 'all');
+
+    // Edit Product workflow preserves pickup location and updates listing
+    await user.click(screen.getByRole('button', { name: 'Edit Tomatoes' }));
+    const editDialog = screen.getByRole('dialog', { name: 'Edit product listing' });
+    expect(within(editDialog).getByLabelText(/Nearest Town/)).toHaveValue('Mawathagama');
+    const priceInput = within(editDialog).getByLabelText('Price per kg (LKR)');
+    await user.clear(priceInput);
+    await user.type(priceInput, '275');
+    await user.click(within(editDialog).getByRole('button', { name: 'Save changes' }));
+
+    expect(mocks.apiPatch).toHaveBeenCalledWith(
+      '/api/seller/listings/list-1',
+      expect.objectContaining({
+        product: 'Tomatoes',
+        pricePerKg: 275,
+        nearestTown: 'Mawathagama',
+      }),
+    );
+
+    // View Product modal displays sale type and pickup location
     await user.click(screen.getByRole('button', { name: 'View Pumpkin' }));
     const viewDialog = screen.getByRole('dialog', { name: 'Pumpkin' });
     expect(within(viewDialog).getByText('Direct Buy')).toBeInTheDocument();
     expect(within(viewDialog).getByText('Matale')).toBeInTheDocument();
+    await user.click(within(viewDialog).getByRole('button', { name: 'Close dialog' }));
+
+    // Refresh button reloads listings
+    const callsBeforeRefresh = mocks.apiGet.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: 'Refresh workspace' }));
+    expect(mocks.apiGet.mock.calls.length).toBeGreaterThan(callsBeforeRefresh);
+  });
+
+  it('displays an error state with Retry instead of a false empty state when the Seller API fails', async () => {
+    const user = userEvent.setup();
+    let shouldFail = true;
+
+    mocks.apiGet.mockImplementation((path: string) => {
+      if (path === '/api/seller/listings') {
+        if (shouldFail) {
+          return Promise.reject(new ApiError(503, 'The Seller service is not available.'));
+        }
+        return Promise.resolve({
+          items: [
+            {
+              id: 'list-99',
+              product: 'Red Onions',
+              category: 'Vegetables',
+              location: 'Dambulla',
+              quantityKg: 300,
+              availableQuantityKg: 300,
+              pricePerKg: 320,
+              status: 'published',
+              listedAt: '2026-12-20T10:00:00Z',
+              pendingBidCount: 0,
+              orderCount: 0,
+            },
+          ],
+        });
+      }
+      return Promise.resolve({ items: [] });
+    });
+
+    render(<SellerWorkspace page="listings" currentUserId="seller-1" />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The Seller service is not available.');
+    expect(screen.queryByText(/No products listed yet/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^My Products$/ })).not.toHaveTextContent('(0)');
+
+    shouldFail = false;
+    await user.click(within(alert).getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByRole('heading', { name: 'Red Onions' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /My Products/ })).toHaveTextContent('(1)');
+  });
+
+  it('displays "No products listed yet." only after a successful empty API response', async () => {
+    mocks.apiGet.mockResolvedValue({ items: [] });
+
+    render(<SellerWorkspace page="listings" currentUserId="seller-1" />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'No products listed yet.' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /My Products/ })).toHaveTextContent('(0)');
+    expect(screen.getAllByRole('button', { name: /Add Product/i }).length).toBeGreaterThanOrEqual(
+      2,
+    );
   });
 
   it('loads incoming buyer bids and submits accept decision to Go API', async () => {
@@ -166,10 +292,9 @@ describe('Seller workspace live API integration', () => {
     expect(await screen.findByText(/BID-12345678 accepted/)).toBeInTheDocument();
   });
 
-  it('loads real orders and updates dispatch status + transport requests via Go APIs', async () => {
+  it('loads real orders, updates dispatch status, and loads transaction history via Go APIs', async () => {
     const user = userEvent.setup();
     let orderStatus = 'awaiting_payment';
-    let delivery: Record<string, unknown> | null = null;
 
     mocks.apiGet.mockImplementation((path: string) => {
       if (path === '/api/seller/orders') {
@@ -183,6 +308,7 @@ describe('Seller workspace live API integration', () => {
               buyerName: 'Colombo Buyer',
               product: 'Tomatoes',
               location: 'Kandy Farm',
+              pickupNearestTown: 'Kandy',
               quantityKg: 120,
               pricePerKg: 250,
               total: 30000,
@@ -194,7 +320,7 @@ describe('Seller workspace live API integration', () => {
         });
       }
       if (path === '/api/seller/deliveries') {
-        return Promise.resolve({ items: delivery ? [delivery] : [] });
+        return Promise.resolve({ items: [] });
       }
       if (path === '/api/seller/transactions') {
         return Promise.resolve({ items: [] });
@@ -209,24 +335,6 @@ describe('Seller workspace live API integration', () => {
       return Promise.resolve({ ok: true });
     });
 
-    mocks.apiPost.mockImplementation((path: string, body: Record<string, unknown>) => {
-      if (path === '/api/seller/orders/ord-1/delivery') {
-        delivery = {
-          id: 'del-1',
-          orderId: 'ord-1',
-          status: 'requested',
-          vehicleType: body.vehicleType,
-          pickupAddress: body.pickupAddress,
-          dropAddress: body.dropAddress,
-          cargoQuantityKg: 120,
-          requestedAt: '2026-12-16T10:00:00Z',
-          tracking: [{ statusNote: 'Transport requested', recordedAt: '2026-12-16T10:00:00Z' }],
-        };
-        return Promise.resolve(delivery);
-      }
-      return Promise.resolve({ ok: true });
-    });
-
     const { rerender } = render(<SellerWorkspace page="dispatch" currentUserId="seller-1" />);
 
     expect(await screen.findByText('Colombo Buyer')).toBeInTheDocument();
@@ -235,19 +343,198 @@ describe('Seller workspace live API integration', () => {
       status: 'ready_for_dispatch',
     });
 
-    await user.click(screen.getByRole('button', { name: /Request Transport/ }));
-    const transportDialog = screen.getByRole('dialog', { name: /Request transport/ });
-    await user.click(
-      within(transportDialog).getByRole('button', { name: /Submit Transport Request/ }),
-    );
-    expect(mocks.apiPost).toHaveBeenCalledWith(
-      '/api/seller/orders/ord-1/delivery',
-      expect.objectContaining({ vehicleType: 'Refrigerated Van' }),
-    );
-
     openPage(rerender, 'transactions');
     expect(
       await screen.findByText('No verified payment transactions have been recorded yet.'),
     ).toBeInTheDocument();
+  });
+
+  it('persists searched and marker-adjusted pickup location through Create and Edit Product Listing', async () => {
+    const user = userEvent.setup();
+    const listings: Array<Record<string, unknown>> = [];
+
+    const fetchMock = vi.fn((input: string | URL) => {
+      const url = String(input);
+      if (url.includes('/search') && url.includes('University')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                place_id: 901,
+                name: 'University of Moratuwa',
+                display_name:
+                  'University of Moratuwa, Bandaranayake Mawatha, Katubedda, Moratuwa, Colombo District, Western Province, 10400, Sri Lanka',
+                lat: '6.795128',
+                lon: '79.900867',
+                address: {
+                  university: 'University of Moratuwa',
+                  town: 'Moratuwa',
+                  state_district: 'Colombo District',
+                  country_code: 'lk',
+                },
+              },
+            ]),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      if (url.includes('/reverse') && url.includes('lat=6.7956')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              place_id: 902,
+              name: 'University of Moratuwa East Gate',
+              display_name:
+                'University of Moratuwa East Gate, Bandaranayake Mawatha, Katubedda, Moratuwa, Colombo District, Western Province, 10400, Sri Lanka',
+              lat: '6.7956',
+              lon: '79.9014',
+              address: {
+                amenity: 'University of Moratuwa East Gate',
+                town: 'Moratuwa',
+                state_district: 'Colombo District',
+                country_code: 'lk',
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    mocks.apiGet.mockImplementation((path: string) => {
+      if (path === '/api/seller/listings') {
+        return Promise.resolve({ items: [...listings] });
+      }
+      return Promise.resolve({ items: [] });
+    });
+
+    mocks.apiPost.mockImplementation((path: string, body: Record<string, unknown>) => {
+      if (path === '/api/seller/listings') {
+        const created = {
+          id: 'list-uom',
+          ...body,
+          availableQuantityKg: body.quantityKg,
+          listedAt: '2026-12-28T08:00:00Z',
+          pendingBidCount: 0,
+          orderCount: 0,
+        };
+        listings.unshift(created);
+        return Promise.resolve(created);
+      }
+      return Promise.resolve({ ok: true });
+    });
+
+    mocks.apiPatch.mockImplementation((path: string, body: Record<string, unknown>) => {
+      if (path === '/api/seller/listings/list-uom') {
+        listings[0] = { ...listings[0], ...body };
+        return Promise.resolve(listings[0]);
+      }
+      return Promise.resolve({ ok: true });
+    });
+
+    render(<SellerWorkspace page="listings" currentUserId="seller-1" />);
+    expect(
+      await screen.findByRole('heading', { name: 'No products listed yet.' }),
+    ).toBeInTheDocument();
+
+    // Open Create Product Listing modal
+    await user.click(screen.getAllByRole('button', { name: /Add Product/i })[0]!);
+    const createDialog = screen.getByRole('dialog', { name: 'Create product listing' });
+
+    await user.type(within(createDialog).getByLabelText('Product name'), 'King Coconuts');
+    await user.type(within(createDialog).getByLabelText('Price per kg (LKR)'), '180');
+    await user.type(within(createDialog).getByLabelText('Available stock (kg)'), '250');
+
+    // Open Pickup Location Map
+    await user.click(within(createDialog).getByRole('button', { name: 'Select Pickup Location' }));
+    const mapDialog = await screen.findByRole('dialog', { name: 'Select Pickup Location' });
+    const mapEl = within(mapDialog).getByTestId('pickup-leaflet-map');
+    await waitFor(() => expect(mapEl.__agritechPickupMap).toBeDefined());
+
+    // Search and select "University of Moratuwa"
+    await user.type(
+      within(mapDialog).getByRole('combobox', { name: 'Search pickup location' }),
+      'University of Moratuwa',
+    );
+    const listbox = await within(mapDialog).findByRole('listbox', { name: 'Location suggestions' });
+    await user.click(within(listbox).getByRole('button'));
+
+    expect(mapEl.__agritechPickupMap!.getMarkerLatLng()).toEqual({
+      lat: 6.795128,
+      lng: 79.900867,
+    });
+
+    // Drag green marker to adjust exact pickup point
+    act(() => {
+      mapEl.__agritechPickupMap!.simulateMarkerDrag(6.7956, 79.9014);
+    });
+    await waitFor(() => {
+      expect(within(mapDialog).getByTestId('selected-location-name')).toHaveTextContent(
+        'University of Moratuwa East Gate',
+      );
+    });
+
+    // Confirm Pickup Location
+    await user.click(within(mapDialog).getByRole('button', { name: 'Confirm Pickup Location' }));
+
+    // Nearest Town and Pickup Summary on Create Product Listing form reflect confirmed location
+    expect(within(createDialog).getByLabelText(/Nearest Town/)).toHaveValue('Moratuwa');
+    expect(within(createDialog).getByTestId('confirmed-pickup-summary')).toHaveTextContent(
+      'University of Moratuwa East Gate',
+    );
+
+    // Submit Create Product Listing
+    await user.click(within(createDialog).getByRole('button', { name: 'Create & Publish' }));
+
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      '/api/seller/listings',
+      expect.objectContaining({
+        product: 'King Coconuts',
+        location: 'Moratuwa, Colombo',
+        nearestTown: 'Moratuwa',
+        pickupAddress:
+          'University of Moratuwa East Gate, Bandaranayake Mawatha, Katubedda, Moratuwa, Colombo District, Western Province, 10400, Sri Lanka',
+        pickupLat: 6.7956,
+        pickupLng: 79.9014,
+      }),
+    );
+
+    expect(await screen.findByRole('heading', { name: 'King Coconuts' })).toBeInTheDocument();
+
+    // Edit listing and verify Edit Location reopens map with saved marker coordinates
+    await user.click(screen.getByRole('button', { name: 'Edit King Coconuts' }));
+    const editDialog = screen.getByRole('dialog', { name: 'Edit product listing' });
+    expect(within(editDialog).getByTestId('confirmed-pickup-summary')).toHaveTextContent(
+      '6.795600, 79.901400',
+    );
+
+    await user.click(within(editDialog).getByRole('button', { name: 'Edit Location' }));
+    const reopenedMapDialog = await screen.findByRole('dialog', { name: 'Select Pickup Location' });
+    const reopenedMapEl = within(reopenedMapDialog).getByTestId('pickup-leaflet-map');
+    await waitFor(() => expect(reopenedMapEl.__agritechPickupMap).toBeDefined());
+    expect(reopenedMapEl.__agritechPickupMap!.getMarkerLatLng()).toEqual({
+      lat: 6.7956,
+      lng: 79.9014,
+    });
+    expect(within(reopenedMapDialog).getByTestId('selected-location-district')).toHaveTextContent(
+      'Colombo',
+    );
+
+    await user.click(
+      within(reopenedMapDialog).getByRole('button', { name: 'Confirm Pickup Location' }),
+    );
+    await user.click(within(editDialog).getByRole('button', { name: 'Save changes' }));
+
+    expect(mocks.apiPatch).toHaveBeenCalledWith(
+      '/api/seller/listings/list-uom',
+      expect.objectContaining({
+        location: 'Moratuwa, Colombo',
+        nearestTown: 'Moratuwa',
+        pickupLat: 6.7956,
+        pickupLng: 79.9014,
+      }),
+    );
   });
 });

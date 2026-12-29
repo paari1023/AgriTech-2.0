@@ -21,6 +21,14 @@ func NewSellerRepository(pool *database.Pool) *SellerRepository {
 
 func (r *SellerRepository) ListListings(ctx context.Context, sellerID string) (result []domain.SellerListing, err error) {
 	err = r.withReadPrincipal(ctx, sellerID, func(tx pgx.Tx) error {
+		caps, err := resolveLocationCapabilities(ctx, r.pool, tx)
+		if err != nil {
+			return mapBuyerDBError(err)
+		}
+		pickupCols := `''::text, ''::text, NULL::float8, NULL::float8`
+		if caps.listingLocationRead {
+			pickupCols = `coalesce(listing.nearest_town, ''), coalesce(listing.pickup_address, ''), listing.pickup_lat, listing.pickup_lng`
+		}
 		rows, err := tx.Query(ctx, `
 			SELECT listing.id::text,
 			  listing.harvest_id::text,
@@ -30,6 +38,7 @@ func (r *SellerRepository) ListListings(ctx context.Context, sellerID string) (r
 			  coalesce(nullif(btrim(listing.quality_grade), ''), ''),
 			  coalesce(listing.description, ''),
 			  coalesce(nullif(btrim(listing.location), ''), ''),
+			  `+pickupCols+`,
 			  coalesce(listing.quantity, 0)::float8,
 			  coalesce(market.buyer_available_listing_quantity(listing.id), listing.quantity, 0)::float8,
 			  listing.minimum_order_qty::float8,
@@ -59,6 +68,7 @@ func (r *SellerRepository) ListListings(ctx context.Context, sellerID string) (r
 			WHERE listing.seller_id = $1::uuid
 			ORDER BY listing.listed_date DESC NULLS LAST, listing.id DESC`, sellerID)
 		if err != nil {
+			invalidateLocationCapabilitiesIfSchemaError(r.pool, err)
 			return mapBuyerDBError(err)
 		}
 		defer rows.Close()
@@ -70,13 +80,22 @@ func (r *SellerRepository) ListListings(ctx context.Context, sellerID string) (r
 			var harvestID *string
 			if err := rows.Scan(
 				&item.ID, &harvestID, &item.Product, &item.Category, &item.Variety, &item.Quality,
-				&item.Description, &item.Location, &item.Quantity, &item.Available,
+				&item.Description, &item.Location, &item.NearestTown, &item.PickupAddress,
+				&item.PickupLat, &item.PickupLng, &item.Quantity, &item.Available,
 				&item.MinimumOrder, &item.PricePerKg, &item.SaleType, &item.Status, &item.HarvestDate,
 				&item.ImageURL, &item.ListedAt, &item.ExpiresAt, &item.UpdatedAt,
 				&item.PendingBidCount, &item.OrderCount,
 			); err != nil {
 				return mapBuyerDBError(err)
 			}
+			item.Description, item.NearestTown, item.PickupAddress, item.PickupLat, item.PickupLng =
+				unpackListingDescriptionAndPickup(
+					item.Description,
+					item.NearestTown,
+					item.PickupAddress,
+					item.PickupLat,
+					item.PickupLng,
+				)
 			if harvestID != nil && *harvestID != "" &&
 				(item.Product == "" || item.Variety == "" || item.Quality == "" || item.HarvestDate == nil) {
 				harvestRefs[len(result)] = *harvestID
@@ -133,32 +152,89 @@ func (r *SellerRepository) CreateListing(
 			}
 			expiresAt = parsed.Add(23*time.Hour + 59*time.Minute + 59*time.Second)
 		}
-		err := tx.QueryRow(ctx, `
-			INSERT INTO market.market_listings (
-			  seller_id, product_name, category, variety, quality_grade, description,
-			  location, quantity, minimum_order_qty, asking_price, sale_type, listing_status,
-			  harvest_date, expiry_date, image_url
+		caps, err := resolveLocationCapabilities(ctx, r.pool, tx)
+		if err != nil {
+			return mapBuyerDBError(err)
+		}
+		cleanDescription, _, _ := stripEmbeddedPickupMetadata(input.Description)
+		if caps.listingLocationWrite {
+			err = tx.QueryRow(ctx, `
+				INSERT INTO market.market_listings (
+				  seller_id, product_name, category, variety, quality_grade, description,
+				  location, nearest_town, pickup_address, pickup_lat, pickup_lng,
+				  quantity, minimum_order_qty, asking_price, sale_type, listing_status,
+				  harvest_date, expiry_date, image_url
+				)
+				VALUES (
+				  $1::uuid, $2, nullif($3, ''), nullif($4, ''), nullif($5, ''), nullif($6, ''),
+				  $7, nullif($8, ''), nullif($9, ''), $10, $11,
+				  $12, $13, $14, $15, $16, $17::date, $18, nullif($19, '')
+				)
+				RETURNING id::text, product_name, coalesce(category, ''), coalesce(variety, ''),
+				  coalesce(quality_grade, ''), coalesce(description, ''), coalesce(location, ''),
+				  coalesce(nearest_town, ''), coalesce(pickup_address, ''), pickup_lat, pickup_lng,
+				  quantity::float8, quantity::float8, minimum_order_qty::float8,
+				  asking_price::float8, coalesce(nullif(lower(btrim(sale_type)), ''), 'direct'), lower(listing_status),
+				  to_char(harvest_date, 'YYYY-MM-DD'), coalesce(image_url, ''),
+				  listed_date, expiry_date, updated_at`,
+				sellerID, input.Product, input.Category, input.Variety, input.Quality,
+				cleanDescription, input.Location, strings.TrimSpace(input.NearestTown), strings.TrimSpace(input.PickupAddress),
+				input.PickupLat, input.PickupLng, input.Quantity, input.MinimumOrder,
+				input.PricePerKg, input.SaleType, input.Status, harvestDate, expiresAt, input.ImageURL,
+			).Scan(
+				&result.ID, &result.Product, &result.Category, &result.Variety,
+				&result.Quality, &result.Description, &result.Location,
+				&result.NearestTown, &result.PickupAddress, &result.PickupLat, &result.PickupLng,
+				&result.Quantity, &result.Available, &result.MinimumOrder,
+				&result.PricePerKg, &result.SaleType, &result.Status, &result.HarvestDate,
+				&result.ImageURL, &result.ListedAt, &result.ExpiresAt, &result.UpdatedAt,
 			)
-			VALUES (
-			  $1::uuid, $2, nullif($3, ''), nullif($4, ''), nullif($5, ''), nullif($6, ''),
-			  $7, $8, $9, $10, $11, $12, $13::date, $14, nullif($15, '')
+		} else {
+			packedDescription := packListingDescriptionWithPickup(
+				cleanDescription,
+				input.NearestTown,
+				input.PickupAddress,
+				input.PickupLat,
+				input.PickupLng,
 			)
-			RETURNING id::text, product_name, coalesce(category, ''), coalesce(variety, ''),
-			  coalesce(quality_grade, ''), coalesce(description, ''), coalesce(location, ''),
-			  quantity::float8, quantity::float8, minimum_order_qty::float8,
-			  asking_price::float8, coalesce(nullif(lower(btrim(sale_type)), ''), 'direct'), lower(listing_status),
-			  to_char(harvest_date, 'YYYY-MM-DD'), coalesce(image_url, ''),
-			  listed_date, expiry_date, updated_at`,
-			sellerID, input.Product, input.Category, input.Variety, input.Quality,
-			input.Description, input.Location, input.Quantity, input.MinimumOrder,
-			input.PricePerKg, input.SaleType, input.Status, harvestDate, expiresAt, input.ImageURL,
-		).Scan(
-			&result.ID, &result.Product, &result.Category, &result.Variety,
-			&result.Quality, &result.Description, &result.Location,
-			&result.Quantity, &result.Available, &result.MinimumOrder,
-			&result.PricePerKg, &result.SaleType, &result.Status, &result.HarvestDate,
-			&result.ImageURL, &result.ListedAt, &result.ExpiresAt, &result.UpdatedAt,
-		)
+			err = tx.QueryRow(ctx, `
+				INSERT INTO market.market_listings (
+				  seller_id, product_name, category, variety, quality_grade, description,
+				  location, quantity, minimum_order_qty, asking_price, sale_type, listing_status,
+				  harvest_date, expiry_date, image_url
+				)
+				VALUES (
+				  $1::uuid, $2, nullif($3, ''), nullif($4, ''), nullif($5, ''), nullif($6, ''),
+				  $7, $8, $9, $10, $11, $12, $13::date, $14, nullif($15, '')
+				)
+				RETURNING id::text, product_name, coalesce(category, ''), coalesce(variety, ''),
+				  coalesce(quality_grade, ''), coalesce(description, ''), coalesce(location, ''),
+				  quantity::float8, quantity::float8, minimum_order_qty::float8,
+				  asking_price::float8, coalesce(nullif(lower(btrim(sale_type)), ''), 'direct'), lower(listing_status),
+				  to_char(harvest_date, 'YYYY-MM-DD'), coalesce(image_url, ''),
+				  listed_date, expiry_date, updated_at`,
+				sellerID, input.Product, input.Category, input.Variety, input.Quality,
+				packedDescription, input.Location, input.Quantity, input.MinimumOrder,
+				input.PricePerKg, input.SaleType, input.Status, harvestDate, expiresAt, input.ImageURL,
+			).Scan(
+				&result.ID, &result.Product, &result.Category, &result.Variety,
+				&result.Quality, &result.Description, &result.Location,
+				&result.Quantity, &result.Available, &result.MinimumOrder,
+				&result.PricePerKg, &result.SaleType, &result.Status, &result.HarvestDate,
+				&result.ImageURL, &result.ListedAt, &result.ExpiresAt, &result.UpdatedAt,
+			)
+		}
+		if err == nil {
+			result.Description, result.NearestTown, result.PickupAddress, result.PickupLat, result.PickupLng =
+				unpackListingDescriptionAndPickup(
+					result.Description,
+					result.NearestTown,
+					result.PickupAddress,
+					result.PickupLat,
+					result.PickupLng,
+				)
+		}
+		invalidateLocationCapabilitiesIfSchemaError(r.pool, err)
 		return mapBuyerDBError(err)
 	})
 	return result, err
@@ -171,12 +247,20 @@ func (r *SellerRepository) UpdateListing(
 	input domain.UpdateSellerListing,
 ) (result domain.SellerListing, err error) {
 	err = r.withPrincipal(ctx, sellerID, func(tx pgx.Tx) error {
+		caps, err := resolveLocationCapabilities(ctx, r.pool, tx)
+		if err != nil {
+			return mapBuyerDBError(err)
+		}
 		if err := lockResource(ctx, tx, "market-listing:"+listingID); err != nil {
 			return mapBuyerDBError(err)
 		}
 		var current domain.SellerListing
 		var harvestID *string
-		err := tx.QueryRow(ctx, `
+		pickupCols := `''::text, ''::text, NULL::float8, NULL::float8`
+		if caps.listingLocationRead {
+			pickupCols = `coalesce(listing.nearest_town, ''), coalesce(listing.pickup_address, ''), listing.pickup_lat, listing.pickup_lng`
+		}
+		err = tx.QueryRow(ctx, `
 			SELECT listing.id::text,
 			  listing.harvest_id::text,
 			  coalesce(nullif(btrim(listing.product_name), ''), ''),
@@ -185,6 +269,7 @@ func (r *SellerRepository) UpdateListing(
 			  coalesce(nullif(btrim(listing.quality_grade), ''), ''),
 			  coalesce(listing.description, ''),
 			  coalesce(nullif(btrim(listing.location), ''), ''),
+			  `+pickupCols+`,
 			  listing.quantity::float8,
 			  listing.minimum_order_qty::float8,
 			  coalesce(listing.asking_price, 0)::float8,
@@ -199,12 +284,22 @@ func (r *SellerRepository) UpdateListing(
 		).Scan(
 			&current.ID, &harvestID, &current.Product, &current.Category, &current.Variety,
 			&current.Quality, &current.Description, &current.Location,
+			&current.NearestTown, &current.PickupAddress, &current.PickupLat, &current.PickupLng,
 			&current.Quantity, &current.MinimumOrder, &current.PricePerKg, &current.SaleType,
 			&current.Status, &current.HarvestDate, &current.ImageURL, &current.ExpiresAt,
 		)
 		if err != nil {
+			invalidateLocationCapabilitiesIfSchemaError(r.pool, err)
 			return mapBuyerDBError(err)
 		}
+		current.Description, current.NearestTown, current.PickupAddress, current.PickupLat, current.PickupLng =
+			unpackListingDescriptionAndPickup(
+				current.Description,
+				current.NearestTown,
+				current.PickupAddress,
+				current.PickupLat,
+				current.PickupLng,
+			)
 		if harvestID != nil && *harvestID != "" &&
 			(current.Product == "" || current.Variety == "" || current.Quality == "" || current.HarvestDate == nil) {
 			if meta, err := loadHarvestMeta(ctx, tx, []string{*harvestID}); err == nil {
@@ -242,6 +337,18 @@ func (r *SellerRepository) UpdateListing(
 		}
 		if input.Location != nil {
 			current.Location = *input.Location
+		}
+		if input.NearestTown != nil {
+			current.NearestTown = *input.NearestTown
+		}
+		if input.PickupAddress != nil {
+			current.PickupAddress = *input.PickupAddress
+		}
+		if input.PickupLat != nil {
+			current.PickupLat = input.PickupLat
+		}
+		if input.PickupLng != nil {
+			current.PickupLng = input.PickupLng
 		}
 		if input.Quantity != nil {
 			current.Quantity = *input.Quantity
@@ -319,42 +426,107 @@ func (r *SellerRepository) UpdateListing(
 			}
 		}
 
-		err = tx.QueryRow(ctx, `
-			UPDATE market.market_listings
-			SET product_name = $3,
-			    category = nullif($4, ''),
-			    variety = nullif($5, ''),
-			    quality_grade = nullif($6, ''),
-			    description = nullif($7, ''),
-			    location = $8,
-			    quantity = $9,
-			    minimum_order_qty = $10,
-			    asking_price = $11,
-			    sale_type = $12,
-			    listing_status = $13,
-			    harvest_date = $14::date,
-			    expiry_date = $15,
-			    image_url = nullif($16, ''),
-			    updated_at = now()
-			WHERE id = $1::uuid AND seller_id = $2::uuid
-			RETURNING id::text, product_name, coalesce(category, ''), coalesce(variety, ''),
-			  coalesce(quality_grade, ''), coalesce(description, ''), coalesce(location, ''),
-			  quantity::float8,
-			  coalesce(market.buyer_available_listing_quantity(id), quantity)::float8,
-			  minimum_order_qty::float8, asking_price::float8, coalesce(nullif(lower(btrim(sale_type)), ''), 'direct'), lower(listing_status),
-			  to_char(harvest_date, 'YYYY-MM-DD'), coalesce(image_url, ''),
-			  listed_date, expiry_date, updated_at`,
-			listingID, sellerID, current.Product, current.Category, current.Variety,
-			current.Quality, current.Description, current.Location, current.Quantity,
-			current.MinimumOrder, current.PricePerKg, current.SaleType, current.Status, harvestDate,
-			expiresAt, current.ImageURL,
-		).Scan(
-			&result.ID, &result.Product, &result.Category, &result.Variety,
-			&result.Quality, &result.Description, &result.Location,
-			&result.Quantity, &result.Available, &result.MinimumOrder,
-			&result.PricePerKg, &result.SaleType, &result.Status, &result.HarvestDate,
-			&result.ImageURL, &result.ListedAt, &result.ExpiresAt, &result.UpdatedAt,
-		)
+		cleanCurrentDesc, _, _ := stripEmbeddedPickupMetadata(current.Description)
+		if caps.listingLocationWrite {
+			err = tx.QueryRow(ctx, `
+				UPDATE market.market_listings
+				SET product_name = $3,
+				    category = nullif($4, ''),
+				    variety = nullif($5, ''),
+				    quality_grade = nullif($6, ''),
+				    description = nullif($7, ''),
+				    location = $8,
+				    nearest_town = nullif($9, ''),
+				    pickup_address = nullif($10, ''),
+				    pickup_lat = $11,
+				    pickup_lng = $12,
+				    quantity = $13,
+				    minimum_order_qty = $14,
+				    asking_price = $15,
+				    sale_type = $16,
+				    listing_status = $17,
+				    harvest_date = $18::date,
+				    expiry_date = $19,
+				    image_url = nullif($20, ''),
+				    updated_at = now()
+				WHERE id = $1::uuid AND seller_id = $2::uuid
+				RETURNING id::text, product_name, coalesce(category, ''), coalesce(variety, ''),
+				  coalesce(quality_grade, ''), coalesce(description, ''), coalesce(location, ''),
+				  coalesce(nearest_town, ''), coalesce(pickup_address, ''), pickup_lat, pickup_lng,
+				  quantity::float8,
+				  coalesce(market.buyer_available_listing_quantity(id), quantity)::float8,
+				  minimum_order_qty::float8, asking_price::float8, coalesce(nullif(lower(btrim(sale_type)), ''), 'direct'), lower(listing_status),
+				  to_char(harvest_date, 'YYYY-MM-DD'), coalesce(image_url, ''),
+				  listed_date, expiry_date, updated_at`,
+				listingID, sellerID, current.Product, current.Category, current.Variety,
+				current.Quality, cleanCurrentDesc, current.Location,
+				current.NearestTown, current.PickupAddress, current.PickupLat, current.PickupLng,
+				current.Quantity, current.MinimumOrder, current.PricePerKg, current.SaleType,
+				current.Status, harvestDate, expiresAt, current.ImageURL,
+			).Scan(
+				&result.ID, &result.Product, &result.Category, &result.Variety,
+				&result.Quality, &result.Description, &result.Location,
+				&result.NearestTown, &result.PickupAddress, &result.PickupLat, &result.PickupLng,
+				&result.Quantity, &result.Available, &result.MinimumOrder,
+				&result.PricePerKg, &result.SaleType, &result.Status, &result.HarvestDate,
+				&result.ImageURL, &result.ListedAt, &result.ExpiresAt, &result.UpdatedAt,
+			)
+		} else {
+			packedCurrentDesc := packListingDescriptionWithPickup(
+				cleanCurrentDesc,
+				current.NearestTown,
+				current.PickupAddress,
+				current.PickupLat,
+				current.PickupLng,
+			)
+			err = tx.QueryRow(ctx, `
+				UPDATE market.market_listings
+				SET product_name = $3,
+				    category = nullif($4, ''),
+				    variety = nullif($5, ''),
+				    quality_grade = nullif($6, ''),
+				    description = nullif($7, ''),
+				    location = $8,
+				    quantity = $9,
+				    minimum_order_qty = $10,
+				    asking_price = $11,
+				    sale_type = $12,
+				    listing_status = $13,
+				    harvest_date = $14::date,
+				    expiry_date = $15,
+				    image_url = nullif($16, ''),
+				    updated_at = now()
+				WHERE id = $1::uuid AND seller_id = $2::uuid
+				RETURNING id::text, product_name, coalesce(category, ''), coalesce(variety, ''),
+				  coalesce(quality_grade, ''), coalesce(description, ''), coalesce(location, ''),
+				  quantity::float8,
+				  coalesce(market.buyer_available_listing_quantity(id), quantity)::float8,
+				  minimum_order_qty::float8, asking_price::float8, coalesce(nullif(lower(btrim(sale_type)), ''), 'direct'), lower(listing_status),
+				  to_char(harvest_date, 'YYYY-MM-DD'), coalesce(image_url, ''),
+				  listed_date, expiry_date, updated_at`,
+				listingID, sellerID, current.Product, current.Category, current.Variety,
+				current.Quality, packedCurrentDesc, current.Location, current.Quantity,
+				current.MinimumOrder, current.PricePerKg, current.SaleType, current.Status, harvestDate,
+				expiresAt, current.ImageURL,
+			).Scan(
+				&result.ID, &result.Product, &result.Category, &result.Variety,
+				&result.Quality, &result.Description, &result.Location,
+				&result.Quantity, &result.Available, &result.MinimumOrder,
+				&result.PricePerKg, &result.SaleType, &result.Status, &result.HarvestDate,
+				&result.ImageURL, &result.ListedAt, &result.ExpiresAt, &result.UpdatedAt,
+			)
+		}
+		if err == nil {
+			result.Description, result.NearestTown, result.PickupAddress, result.PickupLat, result.PickupLng =
+				unpackListingDescriptionAndPickup(
+					result.Description,
+					result.NearestTown,
+					result.PickupAddress,
+					result.PickupLat,
+					result.PickupLng,
+				)
+		}
+		invalidateLocationCapabilitiesIfSchemaError(r.pool, err)
 		return mapBuyerDBError(err)
 	})
 	return result, err
@@ -449,11 +621,25 @@ func (r *SellerRepository) ListBids(ctx context.Context, sellerID string) (resul
 
 func (r *SellerRepository) ListOrders(ctx context.Context, sellerID string) (result []domain.SellerOrder, err error) {
 	err = r.withReadPrincipal(ctx, sellerID, func(tx pgx.Tx) error {
+		caps, err := resolveLocationCapabilities(ctx, r.pool, tx)
+		if err != nil {
+			return mapBuyerDBError(err)
+		}
+		pickupCols := `''::text, ''::text, NULL::float8, NULL::float8`
+		if caps.listingLocationRead {
+			pickupCols = `coalesce(listing.nearest_town, ''), coalesce(listing.pickup_address, ''), listing.pickup_lat, listing.pickup_lng`
+		}
+		deliveryCols := `''::text, NULL::float8, NULL::float8`
+		if caps.orderLocationRead {
+			deliveryCols = `coalesce(ord.delivery_nearest_town, ''), ord.delivery_lat, ord.delivery_lng`
+		}
 		rows, err := tx.Query(ctx, `
 			SELECT ord.id::text, ord.listing_id::text, listing.harvest_id::text, ord.bid_id::text,
 			  ord.buyer_id::text, coalesce(buyer.display_name, ''), coalesce(buyer.contact_no, ''),
 			  coalesce(nullif(btrim(listing.product_name), ''), ''),
 			  coalesce(nullif(btrim(listing.location), ''), ''),
+			  coalesce(listing.description, ''),
+			  `+pickupCols+`,
 			  coalesce(ord.quantity, 0)::float8,
 			  coalesce((ord.total_amount / nullif(ord.quantity, 0))::float8, 0),
 			  coalesce(ord.total_amount, 0)::float8,
@@ -463,6 +649,7 @@ func (r *SellerRepository) ListOrders(ctx context.Context, sellerID string) (res
 			    ELSE lower(coalesce(ord.status, 'pending'))
 			  END,
 			  coalesce(ord.buyer_delivery_address, ''),
+			  `+deliveryCols+`,
 			  coalesce(ord.buyer_notes, ''),
 			  coalesce(ord.order_date, now()),
 			  ord.hold_expires_at,
@@ -484,6 +671,7 @@ func (r *SellerRepository) ListOrders(ctx context.Context, sellerID string) (res
 			WHERE listing.seller_id = $1::uuid
 			ORDER BY ord.order_date DESC NULLS LAST, ord.id DESC`, sellerID)
 		if err != nil {
+			invalidateLocationCapabilitiesIfSchemaError(r.pool, err)
 			return mapBuyerDBError(err)
 		}
 		defer rows.Close()
@@ -493,15 +681,27 @@ func (r *SellerRepository) ListOrders(ctx context.Context, sellerID string) (res
 		for rows.Next() {
 			var ord domain.SellerOrder
 			var harvestID *string
+			var rawListingDescription string
 			if err := rows.Scan(
 				&ord.ID, &ord.ListingID, &harvestID, &ord.BidID, &ord.BuyerID, &ord.BuyerName,
-				&ord.BuyerContact, &ord.Product, &ord.Location, &ord.Quantity,
-				&ord.Price, &ord.Total, &ord.Status, &ord.DeliveryAddress, &ord.Notes,
+				&ord.BuyerContact, &ord.Product, &ord.Location, &rawListingDescription,
+				&ord.PickupNearestTown, &ord.PickupAddress, &ord.PickupLat, &ord.PickupLng,
+				&ord.Quantity, &ord.Price, &ord.Total, &ord.Status,
+				&ord.DeliveryAddress, &ord.DeliveryNearestTown, &ord.DeliveryLat, &ord.DeliveryLng,
+				&ord.Notes,
 				&ord.CreatedAt, &ord.HoldExpiresAt, &ord.DeliveryID,
 				&ord.DeliveryStatus, &ord.VehicleType, &ord.PickupTime, &ord.EstimatedArrival,
 			); err != nil {
 				return mapBuyerDBError(err)
 			}
+			_, ord.PickupNearestTown, ord.PickupAddress, ord.PickupLat, ord.PickupLng =
+				unpackListingDescriptionAndPickup(
+					rawListingDescription,
+					ord.PickupNearestTown,
+					ord.PickupAddress,
+					ord.PickupLat,
+					ord.PickupLng,
+				)
 			ord.Reference = "AGR-" + strings.ToUpper(ord.ID[:min(8, len(ord.ID))])
 			if ord.Product == "" && harvestID != nil && *harvestID != "" {
 				harvestRefs[len(result)] = *harvestID
@@ -664,6 +864,54 @@ func (r *SellerRepository) runTx(
 		return mapBuyerDBError(err)
 	}
 	return nil
+}
+
+func (r *SellerRepository) ListReviews(ctx context.Context, sellerID string) (result domain.SellerReviewsSummary, err error) {
+	result.Items = make([]domain.SellerReviewItem, 0)
+	err = r.withReadPrincipal(ctx, sellerID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT rev.id::text,
+			  rev.order_id::text,
+			  coalesce(nullif(btrim(listing.product_name), ''), ''),
+			  coalesce(reviewer.display_name, 'Buyer'),
+			  coalesce(rev.rating, 0),
+			  coalesce(rev.comment, ''),
+			  coalesce(rev.created_at, ord.order_date, now())
+			FROM market.seller_reviews rev
+			JOIN market.harvest_orders ord ON ord.id = rev.order_id
+			JOIN market.market_listings listing ON listing.id = ord.listing_id
+			LEFT JOIN identity.profiles reviewer ON reviewer.id = rev.reviewer_id
+			WHERE listing.seller_id = $1::uuid
+			ORDER BY coalesce(rev.created_at, ord.order_date, now()) DESC, rev.id DESC`,
+			sellerID,
+		)
+		if err != nil {
+			return mapBuyerDBError(err)
+		}
+		defer rows.Close()
+		var totalRating int64
+		for rows.Next() {
+			var item domain.SellerReviewItem
+			if err := rows.Scan(
+				&item.ID, &item.OrderID, &item.Product, &item.ReviewerName,
+				&item.Rating, &item.Comment, &item.CreatedAt,
+			); err != nil {
+				return mapBuyerDBError(err)
+			}
+			totalRating += int64(item.Rating)
+			result.Items = append(result.Items, item)
+		}
+		if err := rows.Err(); err != nil {
+			return mapBuyerDBError(err)
+		}
+		result.TotalReviews = int64(len(result.Items))
+		if result.TotalReviews > 0 {
+			avg := float64(totalRating) / float64(result.TotalReviews)
+			result.AverageRating = &avg
+		}
+		return nil
+	})
+	return result, err
 }
 
 var _ ports.SellerRepository = (*SellerRepository)(nil)

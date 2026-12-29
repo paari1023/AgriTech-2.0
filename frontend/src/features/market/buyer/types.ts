@@ -2,6 +2,7 @@ export const buyerPages = [
   { id: 'marketplace', label: 'Marketplace', title: 'Find fresh produce' },
   { id: 'bids', label: 'Bids & Offers', title: 'Your bids and offers' },
   { id: 'orders', label: 'Orders & Delivery', title: 'Orders and delivery' },
+  { id: 'transport', label: 'Request Transport', title: 'Request transport' },
   { id: 'storage', label: 'Storage Finder', title: 'Find trusted storage' },
   { id: 'forecast', label: 'Demand Insights', title: 'Demand insights' },
   { id: 'stored-goods', label: 'Stored Goods', title: 'Your stored goods' },
@@ -54,7 +55,20 @@ export type BuyerOrder = {
   total: number;
   status: string;
   deliveryAddress?: string;
+  deliveryNearestTown?: string;
+  deliveryLat?: number | null;
+  deliveryLng?: number | null;
+  pickupNearestTown?: string;
+  pickupAddress?: string;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
   notes?: string;
+  review?: {
+    id: string;
+    rating: number;
+    comment?: string;
+    createdAt: string;
+  };
   createdAt: string;
   holdExpiresAt?: string;
   paymentAvailable: boolean;
