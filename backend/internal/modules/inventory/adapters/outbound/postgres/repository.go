@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"path"
 	"strings"
@@ -48,10 +49,10 @@ func mapInventoryPGError(err error) error {
 	if errors.As(err, &pgErr) {
 		switch pgErr.Code {
 		case "42P01", "42703", "42883":
-			return domain.ErrInventoryNotReady
+			return fmt.Errorf("%w: pg %s: %s", domain.ErrInventoryNotReady, pgErr.Code, pgErr.Message)
 		case "42501":
 			if strings.Contains(strings.ToLower(pgErr.Message), "permission denied") {
-				return domain.ErrInventoryNotReady
+				return fmt.Errorf("%w: pg %s: %s", domain.ErrInventoryNotReady, pgErr.Code, pgErr.Message)
 			}
 			return domain.ErrForbidden
 		case "P0002":
@@ -60,6 +61,10 @@ func mapInventoryPGError(err error) error {
 			return domain.ErrInsufficientStock
 		case "AG302":
 			return domain.ErrCapacityExceeded
+		case "AG303":
+			return domain.ErrHandoverNotReady
+		case "AG304":
+			return domain.ErrDeallocationNotPending
 		case "22P02", "22023", "23514":
 			return domain.ErrInvalidInput
 		}
@@ -67,20 +72,22 @@ func mapInventoryPGError(err error) error {
 	return err
 }
 
-func (r *WarehouseRepository) GetSettingsOverview(ctx context.Context, operatorID string) (domain.WarehouseSettingsOverview, error) {
+func (r *WarehouseRepository) GetSettingsOverview(ctx context.Context, operatorID, warehouseID string) (domain.WarehouseSettingsOverview, error) {
 	var out domain.WarehouseSettingsOverview
 	out.Bays = []domain.WarehouseBay{}
+	out.Warehouses = []domain.WarehouseRecord{}
 	err := r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
 		var err error
-		out, err = r.loadSettingsOverviewTx(ctx, tx, operatorID)
+		out, err = r.loadSettingsOverviewTx(ctx, tx, operatorID, warehouseID)
 		return err
 	})
 	return out, err
 }
 
-func (r *WarehouseRepository) loadSettingsOverviewTx(ctx context.Context, tx pgx.Tx, operatorID string) (domain.WarehouseSettingsOverview, error) {
+func (r *WarehouseRepository) loadSettingsOverviewTx(ctx context.Context, tx pgx.Tx, operatorID, warehouseID string) (domain.WarehouseSettingsOverview, error) {
 	out := domain.WarehouseSettingsOverview{
-		Bays: []domain.WarehouseBay{},
+		Bays:       []domain.WarehouseBay{},
+		Warehouses: []domain.WarehouseRecord{},
 	}
 
 	profile, err := r.loadProfileTx(ctx, tx, operatorID)
@@ -88,11 +95,14 @@ func (r *WarehouseRepository) loadSettingsOverviewTx(ctx context.Context, tx pgx
 		return out, err
 	}
 
-	wh, err := r.loadWarehouseTx(ctx, tx, operatorID)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	warehouses, err := r.loadWarehousesTx(ctx, tx, operatorID)
+	if err != nil {
 		return out, err
 	}
-	if err == nil {
+	out.Warehouses = warehouses
+
+	wh, found := selectWarehouse(warehouses, warehouseID)
+	if found {
 		out.Warehouse = &wh
 		profile.VerificationStatus = wh.VerificationStatus
 		bays, bayErr := r.loadBaysTx(ctx, tx, wh.ID)
@@ -107,8 +117,10 @@ func (r *WarehouseRepository) loadSettingsOverviewTx(ctx context.Context, tx pgx
 		out.Capacity = capSnap
 	} else {
 		out.Capacity = domain.CapacitySnapshot{
-			TempStatus: "normal",
-			SnapshotAt: time.Now().UTC(),
+			TempStatus:     "normal",
+			SnapshotAt:     time.Now().UTC(),
+			Bays:           []domain.WarehouseBay{},
+			AllocatedUnits: []domain.AllocatedStorageUnit{},
 		}
 	}
 	out.Operator = profile
@@ -127,8 +139,60 @@ func (r *WarehouseRepository) SaveSettings(ctx context.Context, operatorID strin
 	var out domain.WarehouseSettingsOverview
 	err := r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
 		var whID string
+		if input.WarehouseID != "" {
+			if _, err := tx.Exec(ctx, `SAVEPOINT update_warehouse_rpc`); err != nil {
+				return err
+			}
+			err := tx.QueryRow(ctx, `
+				SELECT inventory.update_warehouse(
+					$1::uuid, $2::text, $3::text, $4::text, $5::text,
+					$6::numeric, $7::numeric, $8::text
+				)::text
+			`,
+				input.WarehouseID, input.WarehouseName, input.OperatorOrganization, input.Address,
+				input.RegistrationNumber, input.ColdCapacityTonnes, input.DryCapacityTonnes,
+				input.ColdTempRange,
+			).Scan(&whID)
+			if err != nil {
+				var pgErr *pgconn.PgError
+				if errors.As(err, &pgErr) && pgErr.Code == "42883" {
+					_, _ = tx.Exec(ctx, `ROLLBACK TO SAVEPOINT update_warehouse_rpc`)
+				} else {
+					return err
+				}
+			} else {
+				_, _ = tx.Exec(ctx, `RELEASE SAVEPOINT update_warehouse_rpc`)
+			}
+		}
+
+		if whID == "" {
+			if err := tx.QueryRow(ctx, `
+				SELECT inventory.save_warehouse_settings(
+					$1::text, $2::text, $3::text, $4::text,
+					$5::numeric, $6::numeric, $7::text
+				)::text
+			`,
+				input.WarehouseName, input.OperatorOrganization, input.Address,
+				input.RegistrationNumber, input.ColdCapacityTonnes, input.DryCapacityTonnes,
+				input.ColdTempRange,
+			).Scan(&whID); err != nil {
+				return err
+			}
+		}
+
+		var err error
+		out, err = r.loadSettingsOverviewTx(ctx, tx, operatorID, whID)
+		return err
+	})
+	return out, err
+}
+
+func (r *WarehouseRepository) CreateWarehouse(ctx context.Context, operatorID string, input domain.SaveWarehouseSettingsInput) (domain.WarehouseSettingsOverview, error) {
+	var out domain.WarehouseSettingsOverview
+	err := r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
+		var whID string
 		if err := tx.QueryRow(ctx, `
-			SELECT inventory.save_warehouse_settings(
+			SELECT inventory.create_warehouse(
 				$1::text, $2::text, $3::text, $4::text,
 				$5::numeric, $6::numeric, $7::text
 			)::text
@@ -140,19 +204,34 @@ func (r *WarehouseRepository) SaveSettings(ctx context.Context, operatorID strin
 			return err
 		}
 		var err error
-		out, err = r.loadSettingsOverviewTx(ctx, tx, operatorID)
+		out, err = r.loadSettingsOverviewTx(ctx, tx, operatorID, whID)
 		return err
 	})
 	return out, err
 }
 
-func (r *WarehouseRepository) GetReceivingOverview(ctx context.Context, operatorID string) (domain.ReceivingOverview, error) {
+func (r *WarehouseRepository) ConfirmHandover(ctx context.Context, operatorID, deliveryID string) error {
+	return r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
+		var ok bool
+		return tx.QueryRow(ctx, `SELECT inventory.confirm_warehouse_handover($1::uuid)`, deliveryID).Scan(&ok)
+	})
+}
+
+func (r *WarehouseRepository) ApproveDeallocation(ctx context.Context, operatorID, bookingID string) error {
+	return r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
+		var ok bool
+		return tx.QueryRow(ctx, `SELECT inventory.approve_storage_deallocation($1::uuid)`, bookingID).Scan(&ok)
+	})
+}
+
+func (r *WarehouseRepository) GetReceivingOverview(ctx context.Context, operatorID, warehouseID string) (domain.ReceivingOverview, error) {
 	out := domain.ReceivingOverview{
-		Bays:          []domain.WarehouseBay{},
-		DraftReceipts: []domain.StockMovement{},
+		Bays:               []domain.WarehouseBay{},
+		DraftReceipts:      []domain.StockMovement{},
+		IncomingDeliveries: []domain.IncomingDelivery{},
 	}
 	err := r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
-		wh, err := r.loadWarehouseTx(ctx, tx, operatorID)
+		wh, err := r.loadWarehouseTx(ctx, tx, operatorID, warehouseID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
@@ -172,6 +251,12 @@ func (r *WarehouseRepository) GetReceivingOverview(ctx context.Context, operator
 		}
 		out.DraftReceipts = drafts
 
+		incoming, err := r.loadIncomingDeliveriesTx(ctx, tx, wh.ID)
+		if err != nil {
+			return err
+		}
+		out.IncomingDeliveries = incoming
+
 		bookings, err := r.loadUnconfirmedBookingsTx(ctx, tx, wh.ID, wh.WarehouseCode)
 		if err != nil {
 			return err
@@ -183,6 +268,58 @@ func (r *WarehouseRepository) GetReceivingOverview(ctx context.Context, operator
 		return nil
 	})
 	return out, err
+}
+
+func (r *WarehouseRepository) loadIncomingDeliveriesTx(ctx context.Context, tx pgx.Tx, warehouseID string) ([]domain.IncomingDelivery, error) {
+	// Use a savepoint so pre-migration-015 databases degrade gracefully to an empty slice.
+	if _, err := tx.Exec(ctx, `SAVEPOINT load_incoming_deliveries`); err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT
+			d.id::text,
+			'DEL-' || UPPER(LEFT(d.id::text, 5)),
+			COALESCE(p.display_name, 'Assigned driver'),
+			COALESCE(d.notes, ''),
+			COALESCE(d.cargo_qty, 0)::double precision,
+			LOWER(COALESCE(d.delivery_status, 'assigned')),
+			d.warehouse_handover_confirmed_at IS NOT NULL,
+			d.assigned_date,
+			d.handover_time
+		FROM logistics.deliveries d
+		LEFT JOIN identity.profiles p ON p.id = d.driver_id
+		WHERE d.destination_warehouse_id = $1::uuid
+		  AND LOWER(COALESCE(d.delivery_status, '')) IN ('assigned', 'in_transit', 'arrived', 'completed')
+		ORDER BY d.requested_date DESC NULLS LAST, d.id DESC
+		LIMIT 50
+	`, warehouseID)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && (pgErr.Code == "42703" || pgErr.Code == "42501" || pgErr.Code == "42P01") {
+			_, _ = tx.Exec(ctx, `ROLLBACK TO SAVEPOINT load_incoming_deliveries`)
+			return []domain.IncomingDelivery{}, nil
+		}
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := []domain.IncomingDelivery{}
+	for rows.Next() {
+		var item domain.IncomingDelivery
+		if err := rows.Scan(
+			&item.ID, &item.DeliveryCode, &item.DriverName, &item.Commodity,
+			&item.QuantityKg, &item.DeliveryStatus, &item.HandoverConfirmed,
+			&item.AssignedAt, &item.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_, _ = tx.Exec(ctx, `RELEASE SAVEPOINT load_incoming_deliveries`)
+	return items, nil
 }
 
 func (r *WarehouseRepository) RecordMovement(ctx context.Context, operatorID string, input domain.RecordMovementInput) (domain.StockMovement, error) {
@@ -231,13 +368,15 @@ func (r *WarehouseRepository) RecordMovement(ctx context.Context, operatorID str
 	return created, err
 }
 
-func (r *WarehouseRepository) GetCapacity(ctx context.Context, operatorID string) (domain.CapacitySnapshot, error) {
+func (r *WarehouseRepository) GetCapacity(ctx context.Context, operatorID, warehouseID string) (domain.CapacitySnapshot, error) {
 	out := domain.CapacitySnapshot{
-		TempStatus: "normal",
-		SnapshotAt: time.Now().UTC(),
+		TempStatus:     "normal",
+		SnapshotAt:     time.Now().UTC(),
+		Bays:           []domain.WarehouseBay{},
+		AllocatedUnits: []domain.AllocatedStorageUnit{},
 	}
 	err := r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
-		wh, err := r.loadWarehouseTx(ctx, tx, operatorID)
+		wh, err := r.loadWarehouseTx(ctx, tx, operatorID, warehouseID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
@@ -250,10 +389,10 @@ func (r *WarehouseRepository) GetCapacity(ctx context.Context, operatorID string
 	return out, err
 }
 
-func (r *WarehouseRepository) ListPostedMovements(ctx context.Context, operatorID, query, movementType string) ([]domain.StockMovement, error) {
+func (r *WarehouseRepository) ListPostedMovements(ctx context.Context, operatorID, warehouseID, query, movementType string) ([]domain.StockMovement, error) {
 	items := []domain.StockMovement{}
 	err := r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
-		wh, err := r.loadWarehouseTx(ctx, tx, operatorID)
+		wh, err := r.loadWarehouseTx(ctx, tx, operatorID, warehouseID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
@@ -266,7 +405,7 @@ func (r *WarehouseRepository) ListPostedMovements(ctx context.Context, operatorI
 	return items, err
 }
 
-func (r *WarehouseRepository) ListTransactions(ctx context.Context, operatorID, query, dateRange, feeType, status string) (domain.TransactionHistoryOverview, error) {
+func (r *WarehouseRepository) ListTransactions(ctx context.Context, operatorID, warehouseID, query, dateRange, feeType, status string) (domain.TransactionHistoryOverview, error) {
 	out := domain.TransactionHistoryOverview{
 		Currency:       "LKR",
 		Entries:        []domain.StorageFeeTransaction{},
@@ -274,7 +413,7 @@ func (r *WarehouseRepository) ListTransactions(ctx context.Context, operatorID, 
 	}
 
 	err := r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
-		wh, whErr := r.loadWarehouseTx(ctx, tx, operatorID)
+		wh, whErr := r.loadWarehouseTx(ctx, tx, operatorID, warehouseID)
 		if whErr != nil && !errors.Is(whErr, pgx.ErrNoRows) {
 			return whErr
 		}
@@ -365,7 +504,7 @@ func (r *WarehouseRepository) GetProfile(ctx context.Context, operatorID string)
 		if err != nil {
 			return err
 		}
-		wh, whErr := r.loadWarehouseTx(ctx, tx, operatorID)
+		wh, whErr := r.loadWarehouseTx(ctx, tx, operatorID, "")
 		if whErr == nil {
 			profile.VerificationStatus = wh.VerificationStatus
 		}
@@ -390,6 +529,26 @@ func (r *WarehouseRepository) UpdateProfile(ctx context.Context, operatorID stri
 		return err
 	})
 	return profile, err
+}
+
+func (r *WarehouseRepository) UploadDocument(ctx context.Context, operatorID string, input domain.UploadDocumentInput) (domain.OperatorDocument, error) {
+	var doc domain.OperatorDocument
+	err := r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
+		var docID string
+		if err := tx.QueryRow(ctx, `
+			SELECT inventory.upload_warehouse_document($1::text, $2::text)::text
+		`, input.DocumentType, input.FileName).Scan(&docID); err != nil {
+			return err
+		}
+		doc = domain.OperatorDocument{
+			ID:           docID,
+			DocumentType: input.DocumentType,
+			FileName:     input.FileName,
+			Status:       "pending",
+		}
+		return nil
+	})
+	return doc, err
 }
 
 func (r *WarehouseRepository) ListNotifications(ctx context.Context, operatorID string) ([]domain.OperatorNotification, error) {
@@ -435,9 +594,22 @@ func (r *WarehouseRepository) MarkNotificationRead(ctx context.Context, operator
 	})
 }
 
-func (r *WarehouseRepository) loadWarehouseTx(ctx context.Context, tx pgx.Tx, operatorID string) (domain.WarehouseRecord, error) {
-	var wh domain.WarehouseRecord
-	err := tx.QueryRow(ctx, `
+func selectWarehouse(warehouses []domain.WarehouseRecord, warehouseID string) (domain.WarehouseRecord, bool) {
+	if len(warehouses) == 0 {
+		return domain.WarehouseRecord{}, false
+	}
+	if warehouseID != "" {
+		for _, w := range warehouses {
+			if w.ID == warehouseID {
+				return w, true
+			}
+		}
+	}
+	return warehouses[0], true
+}
+
+func (r *WarehouseRepository) loadWarehousesTx(ctx context.Context, tx pgx.Tx, operatorID string) ([]domain.WarehouseRecord, error) {
+	rows, err := tx.Query(ctx, `
 		SELECT
 			id::text,
 			COALESCE(NULLIF(warehouse_code, ''), 'WH-' || UPPER(LEFT(id::text, 4))),
@@ -459,15 +631,39 @@ func (r *WarehouseRepository) loadWarehouseTx(ctx context.Context, tx pgx.Tx, op
 		FROM inventory.warehouses
 		WHERE operator_id = $1::uuid
 		ORDER BY created_at ASC, id ASC
-		LIMIT 1
-	`, operatorID).Scan(
-		&wh.ID, &wh.WarehouseCode, &wh.WarehouseName, &wh.OperatorOrganization,
-		&wh.Address, &wh.RegistrationNumber, &wh.ColdCapacityTonnes, &wh.DryCapacityTonnes,
-		&wh.ColdTempRange, &wh.TotalCapacityTonnes, &wh.VerificationStatus, &wh.VerifiedAt,
-		&wh.VerifiedAuthority, &wh.CurrentTempCelsius, &wh.TempStatus, &wh.TempRecordedAt,
-		&wh.Availability,
-	)
-	return wh, err
+	`, operatorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	list := []domain.WarehouseRecord{}
+	for rows.Next() {
+		var wh domain.WarehouseRecord
+		if err := rows.Scan(
+			&wh.ID, &wh.WarehouseCode, &wh.WarehouseName, &wh.OperatorOrganization,
+			&wh.Address, &wh.RegistrationNumber, &wh.ColdCapacityTonnes, &wh.DryCapacityTonnes,
+			&wh.ColdTempRange, &wh.TotalCapacityTonnes, &wh.VerificationStatus, &wh.VerifiedAt,
+			&wh.VerifiedAuthority, &wh.CurrentTempCelsius, &wh.TempStatus, &wh.TempRecordedAt,
+			&wh.Availability,
+		); err != nil {
+			return nil, err
+		}
+		list = append(list, wh)
+	}
+	return list, rows.Err()
+}
+
+func (r *WarehouseRepository) loadWarehouseTx(ctx context.Context, tx pgx.Tx, operatorID, warehouseID string) (domain.WarehouseRecord, error) {
+	list, err := r.loadWarehousesTx(ctx, tx, operatorID)
+	if err != nil {
+		return domain.WarehouseRecord{}, err
+	}
+	wh, ok := selectWarehouse(list, warehouseID)
+	if !ok {
+		return domain.WarehouseRecord{}, pgx.ErrNoRows
+	}
+	return wh, nil
 }
 
 func (r *WarehouseRepository) loadBaysTx(ctx context.Context, tx pgx.Tx, warehouseID string) ([]domain.WarehouseBay, error) {
@@ -549,6 +745,15 @@ func (r *WarehouseRepository) loadCapacityTx(ctx context.Context, tx pgx.Tx, wh 
 		snapTime = *wh.TempRecordedAt
 	}
 
+	bays, err := r.loadBaysTx(ctx, tx, wh.ID)
+	if err != nil {
+		return domain.CapacitySnapshot{}, err
+	}
+	allocatedUnits, err := r.loadAllocatedUnitsTx(ctx, tx, wh.ID)
+	if err != nil {
+		return domain.CapacitySnapshot{}, err
+	}
+
 	return domain.CapacitySnapshot{
 		WarehouseCode:        wh.WarehouseCode,
 		ColdTotalTonnes:      coldTotalT,
@@ -565,7 +770,52 @@ func (r *WarehouseRepository) loadCapacityTx(ctx context.Context, tx pgx.Tx, wh 
 		CurrentTempCelsius:   wh.CurrentTempCelsius,
 		TempStatus:           wh.TempStatus,
 		SnapshotAt:           snapTime,
+		Bays:                 bays,
+		AllocatedUnits:       allocatedUnits,
 	}, nil
+}
+
+func (r *WarehouseRepository) loadAllocatedUnitsTx(ctx context.Context, tx pgx.Tx, warehouseID string) ([]domain.AllocatedStorageUnit, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT
+			sb.id::text,
+			COALESCE(NULLIF(sb.booking_code, ''), 'BKG-' || UPPER(LEFT(sb.id::text, 5))),
+			COALESCE(sb.bay_id::text, ''),
+			COALESCE(NULLIF(bp.bay_code, ''), NULLIF(bp.type, ''), 'General Area'),
+			COALESCE(bp.storage_kind, 'dry'),
+			COALESCE(sb.requested_qty, 0)::double precision,
+			COALESCE(sb.allocated_qty, 0)::double precision,
+			sb.from_date,
+			sb.to_date,
+			LOWER(COALESCE(sb.status, 'allocated')),
+			COALESCE(sb.notes, '')
+		FROM inventory.storage_bookings sb
+		LEFT JOIN inventory.bay_profiles bp ON bp.id = sb.bay_id
+		WHERE sb.warehouse_id = $1::uuid
+		  AND LOWER(COALESCE(sb.status, '')) NOT IN ('cancelled', 'deallocated', 'rejected')
+		  AND (COALESCE(sb.allocated_qty, 0) > 0 OR LOWER(COALESCE(sb.status, '')) IN ('allocated', 'confirmed', 'active', 'deallocation_requested'))
+		ORDER BY sb.created_at DESC, sb.id DESC
+		LIMIT 50
+	`, warehouseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	units := []domain.AllocatedStorageUnit{}
+	for rows.Next() {
+		var u domain.AllocatedStorageUnit
+		if err := rows.Scan(
+			&u.ID, &u.BookingCode, &u.BayID, &u.BayCode, &u.StorageKind,
+			&u.RequestedQtyKg, &u.AllocatedQtyKg, &u.FromDate, &u.ToDate,
+			&u.Status, &u.Notes,
+		); err != nil {
+			return nil, err
+		}
+		u.DeallocationRequested = u.Status == "deallocation_requested"
+		units = append(units, u)
+	}
+	return units, rows.Err()
 }
 
 func escapeLikePattern(raw string) string {

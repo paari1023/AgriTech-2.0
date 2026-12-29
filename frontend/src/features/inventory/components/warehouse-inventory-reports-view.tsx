@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { FileSpreadsheet, MapPin, Search } from 'lucide-react';
+import { FileSpreadsheet, Search } from 'lucide-react';
 import { DataTable, type DataTableColumnDef } from '@/components/data-table/data-table';
 import { Alert, Badge, Dropdown } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
@@ -11,13 +11,15 @@ import { warehouseApi } from '../services/warehouse-api';
 import { usePostedMovements } from '../api/hooks';
 
 type WarehouseInventoryReportsViewProps = {
-  regionLabel: string;
+  warehouseId?: string;
 };
 
-export function WarehouseInventoryReportsView({ regionLabel }: WarehouseInventoryReportsViewProps) {
+export function WarehouseInventoryReportsView({
+  warehouseId,
+}: WarehouseInventoryReportsViewProps) {
   const [query, setQuery] = useState('');
   const [movementType, setMovementType] = useState('all');
-  const movementsQuery = usePostedMovements({ q: query, type: movementType });
+  const movementsQuery = usePostedMovements({ warehouseId, q: query, type: movementType });
   const movements = movementsQuery.data?.movements ?? [];
   const loading = movementsQuery.isPending;
   const error = movementsQuery.error
@@ -69,10 +71,6 @@ export function WarehouseInventoryReportsView({ regionLabel }: WarehouseInventor
           <p className="drv-page-sub">
             Review posted inventory movements, lot tracking, and generate stock reports.
           </p>
-        </div>
-        <div className="drv-region-pill">
-          <MapPin size={14} aria-hidden="true" />
-          <span>{regionLabel || 'Sri Lanka Storage Network'}</span>
         </div>
       </div>
 
@@ -134,7 +132,7 @@ export function WarehouseInventoryReportsView({ regionLabel }: WarehouseInventor
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 18 }}>
           <a
-            href={warehouseApi.reportUrl({ q: query, type: movementType })}
+            href={warehouseApi.reportUrl({ warehouseId, q: query, type: movementType })}
             download="agritech-inventory-movements.csv"
             className="drv-btn-primary"
           >

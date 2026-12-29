@@ -12,24 +12,24 @@ import {
 /* Queries                                                             */
 /* ------------------------------------------------------------------ */
 
-export function useWarehouseSettings() {
+export function useWarehouseSettings(warehouseId?: string) {
   return useQuery({
-    queryKey: warehouseKeys.settings(),
-    queryFn: ({ signal }) => warehouseApi.getSettings(signal),
+    queryKey: warehouseKeys.settings(warehouseId),
+    queryFn: ({ signal }) => warehouseApi.getSettings(warehouseId, signal),
   });
 }
 
-export function useWarehouseReceiving() {
+export function useWarehouseReceiving(warehouseId?: string) {
   return useQuery({
-    queryKey: warehouseKeys.receiving(),
-    queryFn: ({ signal }) => warehouseApi.getReceiving(signal),
+    queryKey: warehouseKeys.receiving(warehouseId),
+    queryFn: ({ signal }) => warehouseApi.getReceiving(warehouseId, signal),
   });
 }
 
-export function useWarehouseCapacity() {
+export function useWarehouseCapacity(warehouseId?: string) {
   return useQuery({
-    queryKey: warehouseKeys.capacity(),
-    queryFn: ({ signal }) => warehouseApi.getCapacity(signal),
+    queryKey: warehouseKeys.capacity(warehouseId),
+    queryFn: ({ signal }) => warehouseApi.getCapacity(warehouseId, signal),
   });
 }
 
@@ -92,6 +92,16 @@ export function useSaveWarehouseSettings() {
   });
 }
 
+export function useCreateWarehouse() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: warehouseApi.createWarehouse,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: warehouseKeys.settings() });
+    },
+  });
+}
+
 export function useRecordGoodsReceived() {
   const invalidate = useInvalidateMovementData();
   return useMutation({
@@ -108,6 +118,25 @@ export function useRecordStockMovement() {
   });
 }
 
+export function useConfirmWarehouseHandover() {
+  const invalidate = useInvalidateMovementData();
+  return useMutation({
+    mutationFn: warehouseApi.confirmHandover,
+    onSuccess: invalidate,
+  });
+}
+
+export function useApproveDeallocation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: warehouseApi.approveDeallocation,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: warehouseKeys.capacity() });
+      void queryClient.invalidateQueries({ queryKey: warehouseKeys.settings() });
+    },
+  });
+}
+
 export function useUpdateWarehouseProfile() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -115,6 +144,17 @@ export function useUpdateWarehouseProfile() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: warehouseKeys.profile() });
       // The workspace header shows operator identity from the settings overview.
+      void queryClient.invalidateQueries({ queryKey: warehouseKeys.settings() });
+    },
+  });
+}
+
+export function useUploadWarehouseDocument() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: warehouseApi.uploadDocument,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: warehouseKeys.profile() });
       void queryClient.invalidateQueries({ queryKey: warehouseKeys.settings() });
     },
   });

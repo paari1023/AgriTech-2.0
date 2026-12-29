@@ -8,11 +8,13 @@
  */
 
 export type PostedMovementListParams = {
+  warehouseId?: string;
   q?: string;
   type?: string;
 };
 
 export type TransactionListParams = {
+  warehouseId?: string;
   q?: string;
   range?: string;
   type?: string;
@@ -22,11 +24,20 @@ export type TransactionListParams = {
 export const warehouseKeys = {
   all: ['warehouse'] as const,
 
-  settings: () => [...warehouseKeys.all, 'settings'] as const,
+  settings: (warehouseId?: string) =>
+    warehouseId
+      ? ([...warehouseKeys.all, 'settings', warehouseId] as const)
+      : ([...warehouseKeys.all, 'settings'] as const),
 
-  receiving: () => [...warehouseKeys.all, 'receiving'] as const,
+  receiving: (warehouseId?: string) =>
+    warehouseId
+      ? ([...warehouseKeys.all, 'receiving', warehouseId] as const)
+      : ([...warehouseKeys.all, 'receiving'] as const),
 
-  capacity: () => [...warehouseKeys.all, 'capacity'] as const,
+  capacity: (warehouseId?: string) =>
+    warehouseId
+      ? ([...warehouseKeys.all, 'capacity', warehouseId] as const)
+      : ([...warehouseKeys.all, 'capacity'] as const),
 
   movements: (params: PostedMovementListParams = {}) =>
     [...warehouseKeys.all, 'movements', params] as const,
