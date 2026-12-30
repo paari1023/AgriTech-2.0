@@ -12,12 +12,12 @@ import (
 )
 
 type fakeNotificationRepo struct {
-	page          domain.NotificationPage
-	unreadCount   int
-	markedID      string
-	markedAll     bool
-	lastUserID    string
-	err           error
+	page        domain.NotificationPage
+	unreadCount int
+	markedID    string
+	markedAll   bool
+	lastUserID  string
+	err         error
 }
 
 func (f *fakeNotificationRepo) ListNotifications(_ context.Context, userID string, _ domain.NotificationFilter) (domain.NotificationPage, error) {

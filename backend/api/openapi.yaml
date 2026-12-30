@@ -213,7 +213,7 @@ paths:
                 city: { type: string, maxLength: 100 }
       responses:
         '200': { description: Updated authenticated user profile. }
-        '400': { description: Validation failed (name, email, NIC, or address length). }
+        '400': { description: "Validation failed (name, email, NIC, or address length)." }
         '401': { description: Authentication required. }
         '403': { description: Origin denied or unauthorized role change attempted. }
         '409': { description: NIC number is already associated with another account. }
