@@ -19,9 +19,9 @@ const (
 )
 
 var (
-	ErrMapsUnavailable   = errors.New("maps unavailable")
-	ErrMapsInvalidInput  = errors.New("invalid maps input")
-	ErrMapsRateLimited   = errors.New("too many maps requests")
+	ErrMapsUnavailable    = errors.New("maps unavailable")
+	ErrMapsInvalidInput   = errors.New("invalid maps input")
+	ErrMapsRateLimited    = errors.New("too many maps requests")
 	ErrMapsRouteForbidden = errors.New("driver is not assigned to this delivery")
 )
 

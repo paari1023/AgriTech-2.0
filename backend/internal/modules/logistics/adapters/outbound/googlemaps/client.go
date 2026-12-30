@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	placesBaseURL   = "https://places.googleapis.com/v1"
-	geocodeBaseURL  = "https://maps.googleapis.com/maps/api/geocode/json"
+	placesBaseURL    = "https://places.googleapis.com/v1"
+	geocodeBaseURL   = "https://maps.googleapis.com/maps/api/geocode/json"
 	routesComputeURL = "https://routes.googleapis.com/directions/v2:computeRoutes"
 )
 

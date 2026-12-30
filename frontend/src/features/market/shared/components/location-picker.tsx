@@ -321,69 +321,6 @@ export function normalizeAndDeduplicateResults(
   return output;
 }
 
-function getLocationApiBaseUrl(): string {
-  if (
-    typeof window !== 'undefined' &&
-    window.location?.origin &&
-    window.location.origin !== 'null'
-  ) {
-    return `${window.location.origin}/api/v1/market/locations`;
-  }
-  return NOMINATIM_BASE_URL;
-}
-
-function buildSearchUrl(query: string, limit = 10): string {
-  const baseUrl = getLocationApiBaseUrl();
-  if (baseUrl !== NOMINATIM_BASE_URL) {
-    const params = new URLSearchParams({
-      limit: String(limit),
-      q: query,
-    });
-    return `${baseUrl}/search?${params.toString()}`;
-  }
-  const params = new URLSearchParams({
-    format: 'jsonv2',
-    addressdetails: '1',
-    namedetails: '1',
-    dedupe: '1',
-    countrycodes: 'lk',
-    'accept-language': 'en',
-    limit: String(limit),
-    q: query,
-  });
-  return `${NOMINATIM_BASE_URL}/search?${params.toString()}`;
-}
-
-function buildReverseUrl(lat: number, lng: number): string {
-  const baseUrl = getLocationApiBaseUrl();
-  if (baseUrl !== NOMINATIM_BASE_URL) {
-    const params = new URLSearchParams({
-      lat: String(lat),
-      lon: String(lng),
-    });
-    return `${baseUrl}/reverse?${params.toString()}`;
-  }
-  const params = new URLSearchParams({
-    format: 'jsonv2',
-    addressdetails: '1',
-    namedetails: '1',
-    'accept-language': 'en',
-    lat: String(lat),
-    lon: String(lng),
-  });
-  return `${NOMINATIM_BASE_URL}/reverse?${params.toString()}`;
-}
-
-function derivePrimaryNameFromValue(value: LocationValue): string {
-  if (value.locationName?.trim()) return value.locationName.trim();
-  if (value.address?.trim()) {
-    const first = value.address.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  return value.nearestTown?.trim() || '';
-}
-
-
 import { GoogleAddressPicker, type SharedLocationValue } from '@/components/maps/google-address-picker';
 
 export type MapTestHandle = {
