@@ -59,9 +59,11 @@ export function GoogleAddressPicker({
   const listboxId = useId();
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [open, setOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [unavailable, setUnavailable] = useState(false);
   const [selectedCoords, setSelectedCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [showMap, setShowMap] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
 
   const sessionTokenRef = useRef<string>(makeSessionToken());
@@ -77,8 +79,10 @@ export function GoogleAddressPicker({
   }, []);
 
   useEffect(() => {
-    if (!showMapPin || !selectedCoords || !mapContainerRef.current) return;
+    if (!showMapPin || !showMap || !mapContainerRef.current) return;
     let cancelled = false;
+    const center = selectedCoords ?? { lat: 7.8731, lng: 80.7718 };
+    const zoom = selectedCoords ? 15 : 8;
 
     void loadGoogleMapsScript()
       .then((maps) => {
@@ -89,8 +93,8 @@ export function GoogleAddressPicker({
         }
         setMapFailed(false);
         const map = new maps.Map(mapContainerRef.current, {
-          center: selectedCoords,
-          zoom: 15,
+          center,
+          zoom,
           mapId: GOOGLE_MAP_ID,
           restriction: {
             latLngBounds: SRI_LANKA_BOUNDS,
@@ -101,7 +105,7 @@ export function GoogleAddressPicker({
         });
         const marker = new maps.Marker({
           map,
-          position: selectedCoords,
+          position: center,
           draggable: true,
           title: label,
         });
@@ -110,12 +114,42 @@ export function GoogleAddressPicker({
           if (!pos) return;
           const next = { lat: pos.lat(), lng: pos.lng() };
           setSelectedCoords(next);
-          onChange({
-            address: value,
-            lat: next.lat,
-            lng: next.lng,
-            fetchedAt: new Date().toISOString(),
-          });
+          void fetch('/api/maps/geocode', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lat: next.lat, lng: next.lng }),
+          })
+            .then(async (res) => {
+              if (!res.ok) {
+                onChange({
+                  address: value,
+                  lat: next.lat,
+                  lng: next.lng,
+                  fetchedAt: new Date().toISOString(),
+                });
+                return;
+              }
+              const data = (await res.json()) as {
+                formattedAddress?: string;
+                placeId?: string;
+                fetchedAt?: string;
+              };
+              onChange({
+                address: data.formattedAddress || value,
+                placeId: data.placeId,
+                lat: next.lat,
+                lng: next.lng,
+                fetchedAt: data.fetchedAt || new Date().toISOString(),
+              });
+            })
+            .catch(() => {
+              onChange({
+                address: value,
+                lat: next.lat,
+                lng: next.lng,
+                fetchedAt: new Date().toISOString(),
+              });
+            });
         });
       })
       .catch(() => {
@@ -126,7 +160,7 @@ export function GoogleAddressPicker({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showMapPin, selectedCoords?.lat, selectedCoords?.lng]);
+  }, [showMapPin, showMap, selectedCoords?.lat, selectedCoords?.lng]);
 
   function handleInputChange(nextText: string) {
     onChange({ address: nextText });
@@ -145,6 +179,7 @@ export function GoogleAddressPicker({
     debounceRef.current = setTimeout(() => {
       const controller = new AbortController();
       abortRef.current = controller;
+      setSearching(true);
 
       void fetch('/api/maps/autocomplete', {
         method: 'POST',
@@ -153,6 +188,7 @@ export function GoogleAddressPicker({
         signal: controller.signal,
       })
         .then(async (res) => {
+          setSearching(false);
           if (!res.ok) {
             setUnavailable(true);
             setSuggestions([]);
@@ -165,6 +201,7 @@ export function GoogleAddressPicker({
           setOpen((data.suggestions ?? []).length > 0);
         })
         .catch((err: unknown) => {
+          setSearching(false);
           if (err instanceof DOMException && err.name === 'AbortError') return;
           setUnavailable(true);
           setSuggestions([]);
@@ -292,17 +329,59 @@ export function GoogleAddressPicker({
           ))}
         </ul>
       ) : null}
+      {searching ? (
+        <p style={{ margin: '4px 0 0', fontSize: 12, color: '#4d6552' }}>Searching addresses...</p>
+      ) : null}
       {unavailable ? (
         <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748b' }}>
-          Address search unavailable — you can still type the address manually.
+          Address search unavailable — you can still type the address manually or select on the map.
         </p>
       ) : null}
-      {showMapPin && selectedCoords && !mapFailed ? (
+      {showMapPin ? (
+        <div style={{ marginTop: 8 }}>
+          <button
+            type="button"
+            onClick={() => setShowMap((prev) => !prev)}
+            style={{
+              padding: '6px 12px',
+              borderRadius: 6,
+              border: '1px solid #2e7d32',
+              background: showMap ? '#eef6ee' : '#fff',
+              color: '#2e7d32',
+              fontSize: 12.5,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            {showMap ? 'Hide Map' : 'Search & Drop Pin on Map'}
+          </button>
+          {selectedCoords && value ? (
+            <span style={{ marginLeft: 10, fontSize: 12, color: '#4d6552' }}>
+              Selected: {value}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {showMapPin && showMap && !mapFailed ? (
         <div
           ref={mapContainerRef}
           aria-label={`Adjust pin for ${label}`}
-          style={{ marginTop: 8, height: 180, width: '100%', borderRadius: 8, overflow: 'hidden' }}
+          style={{
+            marginTop: 8,
+            height: 240,
+            width: '100%',
+            borderRadius: 8,
+            overflow: 'hidden',
+            border: '1px solid #cbd5e1',
+            background: '#eef2ee',
+          }}
         />
+      ) : null}
+      {showMapPin && showMap && mapFailed ? (
+        <p style={{ margin: '8px 0 0', fontSize: 12.5, color: '#b45309' }}>
+          Interactive map could not load. Please check that NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY is
+          set and allowed for http://localhost:3000/*, or type your address manually above.
+        </p>
       ) : null}
     </div>
   );
