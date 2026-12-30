@@ -18,8 +18,9 @@ import (
 )
 
 type Module struct {
-	HTTP   *identityhttp.Handler
-	Actors sharedports.ActorDirectory
+	HTTP          *identityhttp.Handler
+	Actors        sharedports.ActorDirectory
+	Notifications *application.NotificationService
 }
 
 func NewModule(cfg config.Config, db *database.Pool, logger *slog.Logger) (*Module, error) {
@@ -43,10 +44,13 @@ func NewModule(cfg config.Config, db *database.Pool, logger *slog.Logger) (*Modu
 	)
 	superAdminService.SetEmailLinkVerifier(verifier)
 	departmentAdminService := application.NewDepartmentAdminService(repository)
+	notificationService := application.NewNotificationService(repository)
 	handler := identityhttp.NewHandler(service, cfg, logger)
 	handler.SetSuperAdminService(superAdminService)
 	handler.SetDepartmentAdminService(departmentAdminService)
-	return &Module{HTTP: handler, Actors: departmentAdminService}, nil
+	handler.SetNotificationService(notificationService)
+	handler.SetProfileUpdater(repository)
+	return &Module{HTTP: handler, Actors: departmentAdminService, Notifications: notificationService}, nil
 }
 
 const identityAuthReadinessQuery = `

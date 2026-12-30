@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Bell,
   Check,
   ChevronDown,
   CreditCard,
@@ -11,26 +10,28 @@ import {
   Home,
   LogOut,
   Menu,
-  Settings,
   Truck,
-  UserCheck,
   X,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { BrandLogo } from '@/components/brand-logo';
+import { AccountNavSection } from '@/features/dashboard/components/account-nav-section';
+import { DashboardSessionProvider } from '@/lib/dashboard-session';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { getErrorMessage } from '@/lib/format';
 import { scopedModulesForRole } from '@/features/dashboard/constants';
+import { IdentityWorkspacePlaceholder } from '@/features/identity/components/workspace-placeholder';
 import { roleLabels } from '@/features/identity/constants';
+import { useUnreadNotificationCount } from '@/features/notifications/api/hooks';
+import { NotificationBell } from '@/features/notifications/components';
+import {
+  resolveNotificationsHref,
+  resolveProfileHref,
+  resolveSettingsHref,
+} from '@/features/notifications/types';
 import type { RoleCode, UserProfile } from '@/types/auth';
 import type { OwnerSection } from '@/types/vehicle-owner';
-import { formatShortDate } from '../constants';
-import {
-  useMarkOwnerNotificationRead,
-  useOwnerNotifications,
-  useSetActAsDriver,
-  useVehicleOwnerOverview,
-} from '../api/hooks';
+import { useSetActAsDriver, useVehicleOwnerOverview } from '../api/hooks';
 import { OwnerOverview } from './owner-overview';
 import { OwnerProfileView } from './owner-profile';
 import { OwnerRentals } from './owner-rentals';
@@ -122,15 +123,12 @@ function VehicleOwnerWorkspaceContent({
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
-  const notificationsQuery = useOwnerNotifications(notifOpen);
-  const notifications = notificationsQuery.data?.notifications ?? [];
+  const unreadQuery = useUnreadNotificationCount();
+  const unreadCount = unreadQuery.data?.unreadCount ?? 0;
   const setActAsDriverMutation = useSetActAsDriver();
-  const markReadMutation = useMarkOwnerNotificationRead();
   const driverModeBusy = setActAsDriverMutation.isPending;
 
   const switcherRef = useRef<HTMLDivElement>(null);
-  const notifRef = useRef<HTMLDivElement>(null);
 
   const refetchOverview = overviewQuery.refetch;
   const triggerRefresh = useCallback(() => {
@@ -183,14 +181,14 @@ function VehicleOwnerWorkspaceContent({
       vehicles: 'My Vehicles',
       rentals: 'Rentals',
       transactions: 'Transactions',
-      profile: 'Profile & Verification',
+      profile: 'Profile',
       settings: 'Settings',
     };
     document.title = `${titles[section]} — AgriTech Vehicle Owner Workspace`;
   }, [section]);
 
   useEffect(() => {
-    if (!roleMenuOpen && !notifOpen) return;
+    if (!roleMenuOpen) return;
     const handlePointer = (event: PointerEvent) => {
       if (
         roleMenuOpen &&
@@ -200,18 +198,10 @@ function VehicleOwnerWorkspaceContent({
       ) {
         setRoleMenuOpen(false);
       }
-      if (
-        notifOpen &&
-        notifRef.current &&
-        event.target instanceof Node &&
-        !notifRef.current.contains(event.target)
-      ) {
-        setNotifOpen(false);
-      }
     };
     document.addEventListener('pointerdown', handlePointer);
     return () => document.removeEventListener('pointerdown', handlePointer);
-  }, [roleMenuOpen, notifOpen]);
+  }, [roleMenuOpen]);
 
   async function handleToggleActAsDriver(source: 'sidebar' | 'overview' | 'settings') {
     if (!overview) return;
@@ -242,19 +232,6 @@ function VehicleOwnerWorkspaceContent({
           : '';
       setDriverAccessErrorCode(code);
       setDriverAccessError(getErrorMessage(problem, 'Unable to update Driver Access setting.'));
-    }
-  }
-
-  async function handleToggleNotifications() {
-    const nextOpen = !notifOpen;
-    setNotifOpen(nextOpen);
-  }
-
-  async function handleMarkRead(id: string) {
-    try {
-      await markReadMutation.mutateAsync(id);
-    } catch (problem) {
-      setBannerError(getErrorMessage(problem, 'Unable to mark the notification as read.'));
     }
   }
 
@@ -293,7 +270,21 @@ function VehicleOwnerWorkspaceContent({
         </div>
 
         <div className="drv-user-card">
-          <div className="drv-user-row">
+          <button
+            type="button"
+            className="drv-user-row"
+            aria-label="Open your user profile"
+            onClick={() => navigateSection('profile')}
+            style={{
+              width: '100%',
+              border: 0,
+              background: 'transparent',
+              padding: 0,
+              textAlign: 'left',
+              cursor: 'pointer',
+              color: 'inherit',
+            }}
+          >
             <span className="drv-avatar" aria-hidden="true">
               {initialsOf(displayName)}
             </span>
@@ -301,7 +292,7 @@ function VehicleOwnerWorkspaceContent({
               <strong>{displayName}</strong>
               <small>{displayMobile}</small>
             </div>
-          </div>
+          </button>
 
           <div className="drv-switcher" ref={switcherRef}>
             <span className="drv-switcher-label" id="owner-switcher-caption">
@@ -479,35 +470,18 @@ function VehicleOwnerWorkspaceContent({
           </button>
         </nav>
 
-        <p className="drv-nav-heading" aria-hidden="true">
-          Account
-        </p>
-        <nav className="drv-nav" aria-label="Vehicle owner account navigation">
-          <button
-            type="button"
-            className={clsx('drv-nav-btn', section === 'profile' && 'active')}
-            aria-current={section === 'profile' ? 'page' : undefined}
-            onClick={() => navigateSection('profile')}
-          >
-            <UserCheck aria-hidden="true" />
-            <span>Profile &amp; Verification</span>
-          </button>
-
-          <button
-            type="button"
-            className={clsx('drv-nav-btn', section === 'settings' && 'active')}
-            aria-current={section === 'settings' ? 'page' : undefined}
-            onClick={() => navigateSection('settings')}
-          >
-            <Settings aria-hidden="true" />
-            <span>Settings</span>
-          </button>
-
-          <button type="button" className="drv-nav-btn" onClick={() => void onLogout()}>
-            <LogOut aria-hidden="true" />
-            <span>Log Out</span>
-          </button>
-        </nav>
+        <AccountNavSection
+          variant="driver"
+          profileHref={resolveProfileHref(activeRole)}
+          notificationsHref={resolveNotificationsHref(activeRole)}
+          settingsHref={resolveSettingsHref(activeRole)}
+          isProfileActive={section === 'profile'}
+          isSettingsActive={section === 'settings'}
+          unreadCount={unreadCount}
+          onProfileClick={() => navigateSection('profile')}
+          onSettingsClick={() => navigateSection('settings')}
+          onLogout={onLogout}
+        />
       </aside>
 
       {/* Top Header */}
@@ -543,74 +517,15 @@ function VehicleOwnerWorkspaceContent({
           ) : null}
         </div>
 
-        <div className="drv-notif-wrap" ref={notifRef}>
-          <button
-            type="button"
-            className="drv-notif-btn"
-            aria-label="Notifications"
-            aria-expanded={notifOpen}
-            onClick={() => void handleToggleNotifications()}
-          >
-            <Bell size={17} aria-hidden="true" />
-            {overview && overview.unreadNotifications > 0 ? (
-              <span className="drv-notif-badge">{overview.unreadNotifications}</span>
-            ) : null}
-          </button>
+        <NotificationBell activeRole={activeRole} />
 
-          {notifOpen ? (
-            <div className="drv-notif-popover" role="region" aria-label="Owner notifications">
-              <strong style={{ display: 'block', fontSize: 13, marginBottom: 8 }}>
-                Notifications
-              </strong>
-              {notificationsQuery.error ? (
-                <p className="drv-alert error" role="alert">
-                  {getErrorMessage(notificationsQuery.error, 'Unable to load owner notifications.')}
-                </p>
-              ) : notificationsQuery.isPending ? (
-                <p className="drv-empty" role="status">
-                  Loading notifications…
-                </p>
-              ) : notifications.length === 0 ? (
-                <p style={{ margin: 0, fontSize: 12.5, color: '#5f6f62' }}>
-                  No notifications right now.
-                </p>
-              ) : (
-                <div style={{ display: 'grid', gap: 6 }}>
-                  {notifications.map((item) => (
-                    <div
-                      key={item.id}
-                      className={clsx('drv-notif-item', !item.readStatus && 'unread')}
-                    >
-                      <span style={{ fontSize: 12.5 }}>{item.message}</span>
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          fontSize: 11,
-                          color: '#5f6f62',
-                        }}
-                      >
-                        <span>{formatShortDate(item.sentAt)}</span>
-                        {!item.readStatus ? (
-                          <button
-                            type="button"
-                            className="drv-btn-link"
-                            style={{ fontSize: 11 }}
-                            onClick={() => void handleMarkRead(item.id)}
-                          >
-                            Mark read
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : null}
-        </div>
-
-        <div className="drv-topbar-user">
+        <button
+          type="button"
+          className="drv-topbar-user"
+          aria-label="Open your user profile"
+          onClick={() => navigateSection('profile')}
+          style={{ border: 0, background: 'transparent', cursor: 'pointer', color: 'inherit' }}
+        >
           <span className="drv-avatar drv-avatar-sm" aria-hidden="true">
             {initialsOf(displayName)}
           </span>
@@ -618,7 +533,7 @@ function VehicleOwnerWorkspaceContent({
             <span>{displayName}</span>
             <small>{displayMobile}</small>
           </div>
-        </div>
+        </button>
 
         <button type="button" className="drv-logout-btn" onClick={() => void onLogout()}>
           <LogOut size={14} aria-hidden="true" />
@@ -677,15 +592,9 @@ function VehicleOwnerWorkspaceContent({
           ) : null}
 
           {section === 'profile' ? (
-            <OwnerProfileView
-              mode="profile"
-              regionLabel={regionLabel}
-              refreshKey={refreshKey}
-              driverModeBusy={driverModeBusy}
-              onToggleDriverMode={() => void handleToggleActAsDriver('settings')}
-              onSwitchToDriver={() => onSwitchRole('driver')}
-              onUpdated={triggerRefresh}
-            />
+            <DashboardSessionProvider value={{ user, activeRole, roles, onSwitchRole }}>
+              <IdentityWorkspacePlaceholder onUpdated={triggerRefresh} />
+            </DashboardSessionProvider>
           ) : null}
 
           {section === 'settings' ? (
