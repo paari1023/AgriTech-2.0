@@ -1155,3 +1155,25 @@ func (r *DriverRepository) MarkNotificationRead(ctx context.Context, driverID, n
 		return nil
 	})
 }
+
+// IsDriverAssignedToDelivery checks whether the given driver is assigned to the delivery
+// under the restricted agritech_runtime role and RLS context.
+func (r *DriverRepository) IsDriverAssignedToDelivery(ctx context.Context, driverUserID, deliveryID string) (bool, error) {
+	if r == nil || r.pool == nil {
+		return false, nil
+	}
+	var assigned bool
+	err := r.withTx(ctx, driverUserID, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1
+				FROM logistics.deliveries
+				WHERE id = $1::uuid AND driver_id = $2::uuid
+			)
+		`, deliveryID, driverUserID).Scan(&assigned)
+	})
+	if err != nil {
+		return false, err
+	}
+	return assigned, nil
+}

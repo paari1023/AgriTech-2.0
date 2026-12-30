@@ -374,7 +374,7 @@ export function DriverTracking({ regionLabel, onChanged }: DriverTrackingProps) 
             }
             overlayTitle={speedText}
             overlaySubtitle={`Next stop: ${nextStopLabel}`}
-            ariaLabel="Interactive OpenStreetMap live GPS tracking map"
+            ariaLabel="Interactive Google Maps live GPS tracking map"
           />
         </section>
       </div>

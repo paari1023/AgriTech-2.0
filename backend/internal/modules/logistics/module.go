@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	logisticshttp "github.com/paari1023/AgriTech/backend/internal/modules/logistics/adapters/inbound/http"
+	"github.com/paari1023/AgriTech/backend/internal/modules/logistics/adapters/outbound/googlemaps"
 	"github.com/paari1023/AgriTech/backend/internal/modules/logistics/adapters/outbound/postgres"
 	"github.com/paari1023/AgriTech/backend/internal/modules/logistics/adapters/outbound/storage"
 	"github.com/paari1023/AgriTech/backend/internal/modules/logistics/application"
@@ -15,6 +16,7 @@ type Module struct {
 	HTTP          *logisticshttp.Handler
 	OwnerHTTP     *logisticshttp.VehicleOwnerHandler
 	DocumentsHTTP *logisticshttp.DocumentsHandler
+	mapsHandler   *logisticshttp.MapsHandler
 	buyerHandler  *logisticshttp.BuyerHandler
 	sellerHandler *logisticshttp.SellerHandler
 }
@@ -47,11 +49,16 @@ func NewModule(dependencies moduledeps.Dependencies) *Module {
 		dependencies.Logger,
 	)
 
+	mapsClient := googlemaps.NewClient(dependencies.GoogleMapsServerKey)
+	mapsService := application.NewGoogleMapsService(mapsClient, driverRepo, dependencies.GoogleMapsServerKey != "")
+	mapsHandler := logisticshttp.NewMapsHandler(mapsService)
+
 	return &Module{
 		dependencies:  dependencies,
 		HTTP:          driverHandler,
 		OwnerHTTP:     ownerHandler,
 		DocumentsHTTP: docsHandler,
+		mapsHandler:   mapsHandler,
 		buyerHandler:  logisticshttp.NewBuyerHandler(buyerService),
 		sellerHandler: logisticshttp.NewSellerHandler(sellerService),
 	}
@@ -72,5 +79,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	}
 	if m.sellerHandler != nil {
 		m.sellerHandler.Register(mux, m.dependencies.Identity, m.dependencies.AppOrigin)
+	}
+	if m.mapsHandler != nil {
+		m.mapsHandler.Register(mux, m.dependencies.Identity, m.dependencies.AppOrigin)
 	}
 }

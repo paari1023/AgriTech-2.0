@@ -20,5 +20,6 @@ type Dependencies struct {
 	Cropland                 sharedports.CroplandVerificationReader
 	SupabaseURL              string
 	SupabaseSecretKey        string
+	GoogleMapsServerKey      string
 	LogisticsDocumentsBucket string
 }
