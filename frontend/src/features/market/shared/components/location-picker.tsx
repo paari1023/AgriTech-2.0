@@ -321,7 +321,10 @@ export function normalizeAndDeduplicateResults(
   return output;
 }
 
-import { GoogleAddressPicker, type SharedLocationValue } from '@/components/maps/google-address-picker';
+import {
+  GoogleAddressPicker,
+  type SharedLocationValue,
+} from '@/components/maps/google-address-picker';
 
 export type MapTestHandle = {
   selectPoint: (lat: number, lng: number) => void;
@@ -370,7 +373,12 @@ export function LocationPicker({
           placeholder={townPlaceholder}
           required={required}
           onChange={(e) => onChange({ ...value, nearestTown: e.target.value })}
-          style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
+          style={{
+            width: '100%',
+            padding: '8px 10px',
+            borderRadius: 6,
+            border: '1px solid #cbd5e1',
+          }}
         />
       </div>
       <GoogleAddressPicker

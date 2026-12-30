@@ -263,9 +263,7 @@ export function DriverMap({
               ))}
             </div>
           ) : (
-            <span style={{ fontSize: 13, color: '#5f6f62' }}>
-              No delivery stops available yet.
-            </span>
+            <span style={{ fontSize: 13, color: '#5f6f62' }}>No delivery stops available yet.</span>
           )}
           {navigateUrl ? (
             <a
