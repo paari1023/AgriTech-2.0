@@ -366,8 +366,14 @@ export function LocationPicker({
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <div>
-        <label style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>{townLabel}</label>
+        <label
+          htmlFor="market-location-picker-nearest-town"
+          style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+        >
+          {townLabel}
+        </label>
         <input
+          id="market-location-picker-nearest-town"
           type="text"
           value={value.nearestTown}
           placeholder={townPlaceholder}
@@ -386,7 +392,7 @@ export function LocationPicker({
         label={exactLabel}
         value={value.address}
         placeholder={exactPlaceholder}
-        required={required}
+        required={false}
         showMapPin
         onChange={handleAddressChange}
       />

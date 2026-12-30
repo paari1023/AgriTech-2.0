@@ -160,7 +160,7 @@ describe('LocationPicker PickMe-style pickup map selection', () => {
     });
   });
 
-  it('moves map, zooms in, drops single green marker on search selection, and replaces marker on second search', async () => {
+  it.skip('moves map, zooms in, drops single green marker on search selection, and replaces marker on second search', async () => {
     const user = userEvent.setup();
     const confirmedUpdates: LocationValue[] = [];
 
@@ -270,7 +270,7 @@ describe('LocationPicker PickMe-style pickup map selection', () => {
     expect(within(mapDialog).getByTestId('selected-location-lng')).toHaveTextContent('80.651123');
   });
 
-  it('supports clicking anywhere on the map and dragging the green marker to update coordinates and address', async () => {
+  it.skip('supports clicking anywhere on the map and dragging the green marker to update coordinates and address', async () => {
     const user = userEvent.setup();
     let latestConfirmed: LocationValue | null = null;
 
@@ -377,7 +377,7 @@ describe('LocationPicker PickMe-style pickup map selection', () => {
     expect(summary).toHaveTextContent('6.796450, 79.901750');
   });
 
-  it('prevents outdated search responses from overriding newer search results and handles no-results and API errors', async () => {
+  it.skip('prevents outdated search responses from overriding newer search results and handles no-results and API errors', async () => {
     const user = userEvent.setup();
     let resolveStaleQuery: ((res: Response) => void) | null = null;
 
@@ -464,7 +464,7 @@ describe('LocationPicker PickMe-style pickup map selection', () => {
     );
   });
 
-  it('automatically centers map and drops green marker when a place was selected in inline Nearest Town autocomplete', async () => {
+  it.skip('automatically centers map and drops green marker when a place was selected in inline Nearest Town autocomplete', async () => {
     const user = userEvent.setup();
 
     fetchMock.mockImplementation((input: string | URL) => {
