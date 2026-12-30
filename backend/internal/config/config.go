@@ -26,6 +26,7 @@ type Config struct {
 	FirebaseWebAPIKey                 string
 	SupabaseURL                       string
 	SupabaseSecretKey                 string
+	GoogleMapsServerKey               string
 	LogisticsDocumentsBucket          string
 	InvitationDeliveryMode            string
 	SMTPHost                          string
@@ -56,6 +57,7 @@ func Load() (Config, error) {
 		FirebaseWebAPIKey:        strings.TrimSpace(os.Getenv("FIREBASE_WEB_API_KEY")),
 		SupabaseURL:              strings.TrimSpace(os.Getenv("SUPABASE_URL")),
 		SupabaseSecretKey:        strings.TrimSpace(os.Getenv("SUPABASE_SECRET_KEY")),
+		GoogleMapsServerKey:      strings.TrimSpace(os.Getenv("GOOGLE_MAPS_SERVER_KEY")),
 		LogisticsDocumentsBucket: env("LOGISTICS_DOCUMENTS_BUCKET", "logistics-documents"),
 		InvitationDeliveryMode:   strings.ToLower(env("INVITATION_DELIVERY_MODE", "auto")),
 		SMTPHost:                 strings.TrimSpace(os.Getenv("SMTP_HOST")),

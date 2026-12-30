@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import 'leaflet/dist/leaflet.css';
 import '../dashboard.css';
 import '@/features/logistics/driver.css';
 import '@/features/cropland/cropland-shell.css';

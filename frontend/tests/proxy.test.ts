@@ -69,8 +69,8 @@ describe('dashboard session guard', () => {
     expect(csp).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
     expect(csp).toContain('frame-src');
     expect(csp).toContain('https://auth.test.firebaseapp.com');
-    expect(csp).toContain('https://*.tile.openstreetmap.org');
-    expect(csp).toContain('https://nominatim.openstreetmap.org');
+    expect(csp).toContain('https://maps.googleapis.com');
+    expect(csp).toContain('https://maps.gstatic.com');
     expect(csp).toContain("frame-ancestors 'none'");
     expect(response.headers.get('x-nonce')).toBeTruthy();
   });

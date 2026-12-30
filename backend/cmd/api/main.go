@@ -56,7 +56,11 @@ func main() {
 		Actors:                   identityModule.Actors,
 		SupabaseURL:              cfg.SupabaseURL,
 		SupabaseSecretKey:        cfg.SupabaseSecretKey,
+		GoogleMapsServerKey:      cfg.GoogleMapsServerKey,
 		LogisticsDocumentsBucket: cfg.LogisticsDocumentsBucket,
+	}
+	if cfg.GoogleMapsServerKey == "" {
+		logger.Info("google maps server integration is disabled (GOOGLE_MAPS_SERVER_KEY is empty)")
 	}
 
 	croplandModule := cropland.NewModule(sharedDependencies)

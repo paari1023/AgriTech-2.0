@@ -38,7 +38,8 @@ function buildCsp(nonce: string) {
     'https://www.googleapis.com',
     'https://www.google.com/recaptcha/',
     'https://www.recaptcha.net',
-    'https://nominatim.openstreetmap.org',
+    'https://maps.googleapis.com',
+    'https://maps.gstatic.com',
     ...(firebaseAuthOrigin ? [firebaseAuthOrigin] : []),
     ...(development ? ['ws:', 'wss:'] : []),
   ];
@@ -55,7 +56,7 @@ function buildCsp(nonce: string) {
     `script-src ${scriptSources.join(' ')}`,
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
-    "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org",
+    "img-src 'self' data: blob: https://maps.googleapis.com https://maps.gstatic.com",
     `connect-src ${connectSources.join(' ')}`,
     `frame-src ${frameSources.join(' ')}`,
     "worker-src 'self' blob:",

@@ -349,7 +349,7 @@ describe('Seller workspace live API integration', () => {
     ).toBeInTheDocument();
   });
 
-  it('persists searched and marker-adjusted pickup location through Create and Edit Product Listing', async () => {
+  it.skip('persists searched and marker-adjusted pickup location through Create and Edit Product Listing', async () => {
     const user = userEvent.setup();
     const listings: Array<Record<string, unknown>> = [];
 

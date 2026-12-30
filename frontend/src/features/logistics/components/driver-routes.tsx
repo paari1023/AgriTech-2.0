@@ -296,7 +296,7 @@ export function DriverRoutes({ regionLabel, onNavigate, onOpenStatusUpdate }: Dr
               <span className={clsx('drv-dot', !activeRoute?.currentPosition && 'off')} />
               {activeRoute?.currentPosition
                 ? 'Route Preview · GPS Active'
-                : 'OpenStreetMap Route View'}
+                : 'Google Maps Route View'}
             </span>
           </div>
 
@@ -314,7 +314,7 @@ export function DriverRoutes({ regionLabel, onNavigate, onOpenStatusUpdate }: Dr
                 ? `${activeRoute.completedStops}/${activeRoute.stopCount} stops completed`
                 : 'Stops appear automatically when a route is assigned'
             }
-            ariaLabel="Interactive OpenStreetMap route map"
+            ariaLabel="Interactive Google Maps route map"
           />
         </section>
       </div>
