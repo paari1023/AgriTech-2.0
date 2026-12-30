@@ -177,7 +177,9 @@ export function SharedCheckoutPage({
           ? { ...dropLocation, address: effectiveDropAddress }
           : undefined,
       landmarkNote:
-        parsed.data.deliveryMethod === 'delivery' ? parsed.data.landmarkNote || undefined : undefined,
+        parsed.data.deliveryMethod === 'delivery'
+          ? parsed.data.landmarkNote || undefined
+          : undefined,
       vehiclePreference:
         parsed.data.deliveryMethod === 'vehicle_rental'
           ? parsed.data.vehiclePreference || undefined
@@ -334,549 +336,662 @@ export function SharedCheckoutPage({
           </p>
         </div>
 
-      {items.length > 0 ? (
-        <section
-          aria-label="Checkout summary"
-          style={{
-            marginBottom: 16,
-            padding: 16,
-            borderRadius: 10,
-            background: '#f4f8f4',
-            border: '1px solid #d7e3d8',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <Package size={16} aria-hidden="true" />
-            <strong>Summary</strong>
-          </div>
-          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
-            {items.map((item) => (
-              <li key={item.id}>
-                {item.label}
-                {item.quantity ? ` — ${item.quantity}` : ''}
-                {typeof item.subtotalLkr === 'number'
-                  ? ` (LKR ${item.subtotalLkr.toLocaleString()})`
-                  : ''}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <form onSubmit={handleSubmit} noValidate style={{ display: 'grid', gap: 20 }}>
-        {/* 1. Buyer Basic Details */}
-        <section
-          aria-label="Buyer details"
-          style={{
-            padding: 20,
-            borderRadius: 12,
-            background: '#fff',
-            border: '1px solid #d7e3d8',
-            display: 'grid',
-            gap: 14,
-          }}
-        >
-          <h2 style={{ margin: 0, fontSize: 17 }}>1. Buyer Details</h2>
-
-          <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
-            <div>
-              <label htmlFor="checkout-buyer-name" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
-                Full Name *
-              </label>
-              <input
-                id="checkout-buyer-name"
-                type="text"
-                required
-                value={buyerName}
-                onChange={(e) => setBuyerName(e.target.value)}
-                placeholder="e.g. Nimal Perera"
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
-              />
-              {errors.buyerName ? (
-                <p role="alert" style={{ margin: '4px 0 0', fontSize: 12, color: '#b91c1c' }}>
-                  {errors.buyerName}
-                </p>
-              ) : null}
-            </div>
-
-            <div>
-              <label htmlFor="checkout-buyer-phone" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
-                Phone Number *
-              </label>
-              <input
-                id="checkout-buyer-phone"
-                type="tel"
-                required
-                value={buyerPhone}
-                onChange={(e) => setBuyerPhone(e.target.value)}
-                placeholder="e.g. 0771234567"
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
-              />
-              {errors.buyerPhone ? (
-                <p role="alert" style={{ margin: '4px 0 0', fontSize: 12, color: '#b91c1c' }}>
-                  {errors.buyerPhone}
-                </p>
-              ) : null}
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="checkout-buyer-email" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
-              Email (optional)
-            </label>
-            <input
-              id="checkout-buyer-email"
-              type="email"
-              value={buyerEmail}
-              onChange={(e) => setBuyerEmail(e.target.value)}
-              placeholder="e.g. nimal@example.com"
-              style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
-            />
-            {errors.buyerEmail ? (
-              <p role="alert" style={{ margin: '4px 0 0', fontSize: 12, color: '#b91c1c' }}>
-                {errors.buyerEmail}
-              </p>
-            ) : null}
-          </div>
-        </section>
-
-        {/* 2. Delivery Method */}
-        <section
-          aria-label="Delivery method"
-          style={{
-            padding: 20,
-            borderRadius: 12,
-            background: '#fff',
-            border: '1px solid #d7e3d8',
-            display: 'grid',
-            gap: 14,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Truck size={18} aria-hidden="true" />
-            <h2 style={{ margin: 0, fontSize: 17 }}>2. Delivery &amp; Transport Method</h2>
-          </div>
-
-          <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 10 }}>
-            <legend className="sr-only">Choose delivery method</legend>
-            {DELIVERY_OPTIONS.map((option) => {
-              const selected = deliveryMethod === option.value;
-              return (
-                <label
-                  key={option.value}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: 10,
-                    padding: 12,
-                    borderRadius: 8,
-                    cursor: 'pointer',
-                    border: selected ? '2px solid #2e7d32' : '1px solid #cbd5e1',
-                    background: selected ? '#f2f9f2' : '#fff',
-                  }}
-                >
-                  <input
-                    type="radio"
-                    name="deliveryMethod"
-                    value={option.value}
-                    checked={selected}
-                    onChange={() => setDeliveryMethod(option.value)}
-                    style={{ marginTop: 3 }}
-                  />
-                  <span>
-                    <strong style={{ display: 'block', fontSize: 14 }}>{option.title}</strong>
-                    <span style={{ fontSize: 12.5, color: '#5f6f62' }}>{option.description}</span>
-                  </span>
-                </label>
-              );
-            })}
-          </fieldset>
-
-          {deliveryMethod === 'self_pickup' ? (
-            <div
-              style={{
-                padding: 12,
-                borderRadius: 8,
-                background: '#f4f8f4',
-                border: '1px solid #d7e3d8',
-                display: 'grid',
-                gap: 4,
-              }}
-            >
-              <strong
-                style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5, color: '#1b3b22' }}
-              >
-                <MapPin size={15} aria-hidden="true" />
-                Pickup Location
-              </strong>
-              <p style={{ margin: 0, fontSize: 13.5, color: '#46584b' }}>
-                {pickupLocation ||
-                  'Pickup address will be provided by the seller/warehouse upon confirmation.'}
-              </p>
-            </div>
-          ) : null}
-
-          {deliveryMethod === 'delivery' ? (
-            <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => setDropInputMode('address')}
-                  style={{
-                    flex: 1,
-                    padding: '8px 12px',
-                    borderRadius: 6,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    border: dropInputMode === 'address' ? '2px solid #2e7d32' : '1px solid #cbd5e1',
-                    background: dropInputMode === 'address' ? '#f2f9f2' : '#fff',
-                    color: dropInputMode === 'address' ? '#1f5c31' : '#46584b',
-                  }}
-                >
-                  Enter Address
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDropInputMode('map')}
-                  style={{
-                    flex: 1,
-                    padding: '8px 12px',
-                    borderRadius: 6,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    border: dropInputMode === 'map' ? '2px solid #2e7d32' : '1px solid #cbd5e1',
-                    background: dropInputMode === 'map' ? '#f2f9f2' : '#fff',
-                    color: dropInputMode === 'map' ? '#1f5c31' : '#46584b',
-                  }}
-                >
-                  Select on Map
-                </button>
-              </div>
-
-              {dropInputMode === 'address' ? (
-                <>
-                  <div>
-                    <label
-                      htmlFor="checkout-address-line1"
-                      style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
-                    >
-                      Street Address Line 1 *
-                    </label>
-                    <input
-                      id="checkout-address-line1"
-                      type="text"
-                      value={addressLine1}
-                      onChange={(e) => {
-                        setAddressLine1(e.target.value);
-                        if (errors.dropAddress) {
-                          setErrors((prev) => ({ ...prev, dropAddress: '' }));
-                        }
-                      }}
-                      placeholder="House / building number and street name"
-                      style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
-                    />
-                  </div>
-
-                  <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
-                    <div>
-                      <label
-                        htmlFor="checkout-address-line2"
-                        style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
-                      >
-                        Address Line 2 (optional)
-                      </label>
-                      <input
-                        id="checkout-address-line2"
-                        type="text"
-                        value={addressLine2}
-                        onChange={(e) => setAddressLine2(e.target.value)}
-                        placeholder="Apartment, floor, village, etc."
-                        style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="checkout-address-city"
-                        style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
-                      >
-                        City / Town
-                      </label>
-                      <input
-                        id="checkout-address-city"
-                        type="text"
-                        value={addressCity}
-                        onChange={(e) => {
-                          setAddressCity(e.target.value);
-                          if (errors.dropAddress) {
-                            setErrors((prev) => ({ ...prev, dropAddress: '' }));
-                          }
-                        }}
-                        placeholder="e.g. Colombo, Kandy, Dambulla"
-                        style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="checkout-address-postal"
-                        style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
-                      >
-                        Postal Code (optional)
-                      </label>
-                      <input
-                        id="checkout-address-postal"
-                        type="text"
-                        value={postalCode}
-                        onChange={(e) => setPostalCode(e.target.value)}
-                        placeholder="e.g. 00100"
-                        style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
-                      />
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <GoogleAddressPicker
-                  id="checkout-drop-location"
-                  label="Search Location on Map *"
-                  value={dropLocation.address}
-                  placeholder="Search drop-off address in Sri Lanka..."
-                  showMapPin
-                  onChange={(next) => {
-                    setDropLocation(next);
-                    if (errors.dropAddress) {
-                      setErrors((prev) => ({ ...prev, dropAddress: '' }));
-                    }
-                  }}
-                />
-              )}
-              {errors.dropAddress ? (
-                <p role="alert" style={{ margin: 0, fontSize: 12, color: '#b91c1c' }}>
-                  {errors.dropAddress}
-                </p>
-              ) : null}
-
-              <div>
-                <label
-                  htmlFor="checkout-landmark-note"
-                  style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
-                >
-                  Landmark / Access Note (optional)
-                </label>
-                <input
-                  id="checkout-landmark-note"
-                  type="text"
-                  value={landmarkNote}
-                  onChange={(e) => setLandmarkNote(e.target.value)}
-                  placeholder="e.g. Opposite the cooperative store, gate code #4"
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
-                />
-              </div>
-            </div>
-          ) : null}
-
-          {deliveryMethod === 'vehicle_rental' ? (
-            <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
-              <div>
-                <label
-                  htmlFor="checkout-vehicle-pref"
-                  style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
-                >
-                  Preferred Vehicle Type *
-                </label>
-                <select
-                  id="checkout-vehicle-pref"
-                  value={vehiclePreference}
-                  onChange={(e) => setVehiclePreference(e.target.value)}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff' }}
-                >
-                  <option value="">Select a vehicle type</option>
-                  <option value="Pickup Van">Pickup Van</option>
-                  <option value="Small Lorry">Small Lorry</option>
-                  <option value="Medium Lorry">Medium Lorry</option>
-                  <option value="Refrigerated Truck">Refrigerated Truck</option>
-                </select>
-                {errors.vehiclePreference ? (
-                  <p role="alert" style={{ margin: '4px 0 0', fontSize: 12, color: '#b91c1c' }}>
-                    {errors.vehiclePreference}
-                  </p>
-                ) : null}
-              </div>
-
-              <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
-                <div>
-                  <label
-                    htmlFor="checkout-rental-start"
-                    style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
-                  >
-                    Rental Start Date *
-                  </label>
-                  <input
-                    id="checkout-rental-start"
-                    type="date"
-                    value={rentalStartDate}
-                    onChange={(e) => setRentalStartDate(e.target.value)}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
-                  />
-                  {errors.rentalStartDate ? (
-                    <p role="alert" style={{ margin: '4px 0 0', fontSize: 12, color: '#b91c1c' }}>
-                      {errors.rentalStartDate}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="checkout-rental-days"
-                    style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
-                  >
-                    Duration (days) *
-                  </label>
-                  <input
-                    id="checkout-rental-days"
-                    type="number"
-                    min={1}
-                    max={365}
-                    value={rentalDurationDays}
-                    onChange={(e) => setRentalDurationDays(Number(e.target.value) || 1)}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
-                  />
-                </div>
-              </div>
-            </div>
-          ) : null}
-        </section>
-
-        {/* 3. Optional Storage Add-On (ORDER mode ONLY — hidden in standalone storage mode) */}
-        {isOrderMode ? (
+        {items.length > 0 ? (
           <section
-            aria-label="Optional storage"
+            aria-label="Checkout summary"
+            style={{
+              marginBottom: 16,
+              padding: 16,
+              borderRadius: 10,
+              background: '#f4f8f4',
+              border: '1px solid #d7e3d8',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <Package size={16} aria-hidden="true" />
+              <strong>Summary</strong>
+            </div>
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
+              {items.map((item) => (
+                <li key={item.id}>
+                  {item.label}
+                  {item.quantity ? ` — ${item.quantity}` : ''}
+                  {typeof item.subtotalLkr === 'number'
+                    ? ` (LKR ${item.subtotalLkr.toLocaleString()})`
+                    : ''}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <form onSubmit={handleSubmit} noValidate style={{ display: 'grid', gap: 20 }}>
+          {/* 1. Buyer Basic Details */}
+          <section
+            aria-label="Buyer details"
             style={{
               padding: 20,
               borderRadius: 12,
               background: '#fff',
               border: '1px solid #d7e3d8',
               display: 'grid',
-              gap: 12,
+              gap: 14,
+            }}
+          >
+            <h2 style={{ margin: 0, fontSize: 17 }}>1. Buyer Details</h2>
+
+            <div
+              style={{
+                display: 'grid',
+                gap: 12,
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              }}
+            >
+              <div>
+                <label
+                  htmlFor="checkout-buyer-name"
+                  style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+                >
+                  Full Name *
+                </label>
+                <input
+                  id="checkout-buyer-name"
+                  type="text"
+                  required
+                  value={buyerName}
+                  onChange={(e) => setBuyerName(e.target.value)}
+                  placeholder="e.g. Nimal Perera"
+                  style={{
+                    width: '100%',
+                    padding: '8px 10px',
+                    borderRadius: 6,
+                    border: '1px solid #cbd5e1',
+                  }}
+                />
+                {errors.buyerName ? (
+                  <p role="alert" style={{ margin: '4px 0 0', fontSize: 12, color: '#b91c1c' }}>
+                    {errors.buyerName}
+                  </p>
+                ) : null}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="checkout-buyer-phone"
+                  style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+                >
+                  Phone Number *
+                </label>
+                <input
+                  id="checkout-buyer-phone"
+                  type="tel"
+                  required
+                  value={buyerPhone}
+                  onChange={(e) => setBuyerPhone(e.target.value)}
+                  placeholder="e.g. 0771234567"
+                  style={{
+                    width: '100%',
+                    padding: '8px 10px',
+                    borderRadius: 6,
+                    border: '1px solid #cbd5e1',
+                  }}
+                />
+                {errors.buyerPhone ? (
+                  <p role="alert" style={{ margin: '4px 0 0', fontSize: 12, color: '#b91c1c' }}>
+                    {errors.buyerPhone}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="checkout-buyer-email"
+                style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+              >
+                Email (optional)
+              </label>
+              <input
+                id="checkout-buyer-email"
+                type="email"
+                value={buyerEmail}
+                onChange={(e) => setBuyerEmail(e.target.value)}
+                placeholder="e.g. nimal@example.com"
+                style={{
+                  width: '100%',
+                  padding: '8px 10px',
+                  borderRadius: 6,
+                  border: '1px solid #cbd5e1',
+                }}
+              />
+              {errors.buyerEmail ? (
+                <p role="alert" style={{ margin: '4px 0 0', fontSize: 12, color: '#b91c1c' }}>
+                  {errors.buyerEmail}
+                </p>
+              ) : null}
+            </div>
+          </section>
+
+          {/* 2. Delivery Method */}
+          <section
+            aria-label="Delivery method"
+            style={{
+              padding: 20,
+              borderRadius: 12,
+              background: '#fff',
+              border: '1px solid #d7e3d8',
+              display: 'grid',
+              gap: 14,
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Warehouse size={18} aria-hidden="true" />
-              <h2 style={{ margin: 0, fontSize: 17 }}>3. Storage (Optional)</h2>
+              <Truck size={18} aria-hidden="true" />
+              <h2 style={{ margin: 0, fontSize: 17 }}>2. Delivery &amp; Transport Method</h2>
             </div>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={wantsStorage}
-                onChange={(e) => setWantsStorage(e.target.checked)}
-              />
-              <span style={{ fontSize: 14 }}>I also want to request storage for this order</span>
-            </label>
-
-            {wantsStorage ? (
-              <div style={{ display: 'grid', gap: 12, paddingTop: 4 }}>
-                <div>
+            <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 10 }}>
+              <legend className="sr-only">Choose delivery method</legend>
+              {DELIVERY_OPTIONS.map((option) => {
+                const selected = deliveryMethod === option.value;
+                return (
                   <label
-                    htmlFor="checkout-storage-type"
-                    style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+                    key={option.value}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: 10,
+                      padding: 12,
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      border: selected ? '2px solid #2e7d32' : '1px solid #cbd5e1',
+                      background: selected ? '#f2f9f2' : '#fff',
+                    }}
                   >
-                    Preferred Storage Type
+                    <input
+                      type="radio"
+                      name="deliveryMethod"
+                      value={option.value}
+                      checked={selected}
+                      onChange={() => setDeliveryMethod(option.value)}
+                      style={{ marginTop: 3 }}
+                    />
+                    <span>
+                      <strong style={{ display: 'block', fontSize: 14 }}>{option.title}</strong>
+                      <span style={{ fontSize: 12.5, color: '#5f6f62' }}>{option.description}</span>
+                    </span>
                   </label>
-                  <select
-                    id="checkout-storage-type"
-                    value={storageType}
-                    onChange={(e) => setStorageType(e.target.value as StorageTypeOption)}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
+                );
+              })}
+            </fieldset>
+
+            {deliveryMethod === 'self_pickup' ? (
+              <div
+                style={{
+                  padding: 12,
+                  borderRadius: 8,
+                  background: '#f4f8f4',
+                  border: '1px solid #d7e3d8',
+                  display: 'grid',
+                  gap: 4,
+                }}
+              >
+                <strong
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 13.5,
+                    color: '#1b3b22',
+                  }}
+                >
+                  <MapPin size={15} aria-hidden="true" />
+                  Pickup Location
+                </strong>
+                <p style={{ margin: 0, fontSize: 13.5, color: '#46584b' }}>
+                  {pickupLocation ||
+                    'Pickup address will be provided by the seller/warehouse upon confirmation.'}
+                </p>
+              </div>
+            ) : null}
+
+            {deliveryMethod === 'delivery' ? (
+              <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => setDropInputMode('address')}
+                    style={{
+                      flex: 1,
+                      padding: '8px 12px',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      border:
+                        dropInputMode === 'address' ? '2px solid #2e7d32' : '1px solid #cbd5e1',
+                      background: dropInputMode === 'address' ? '#f2f9f2' : '#fff',
+                      color: dropInputMode === 'address' ? '#1f5c31' : '#46584b',
+                    }}
                   >
-                    <option value="ambient">Ambient / Standard</option>
-                    <option value="cold">Cold Storage</option>
-                    <option value="dry">Dry Storage</option>
-                    <option value="controlled_atmosphere">Controlled Atmosphere</option>
-                  </select>
+                    Enter Address
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDropInputMode('map')}
+                    style={{
+                      flex: 1,
+                      padding: '8px 12px',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      border: dropInputMode === 'map' ? '2px solid #2e7d32' : '1px solid #cbd5e1',
+                      background: dropInputMode === 'map' ? '#f2f9f2' : '#fff',
+                      color: dropInputMode === 'map' ? '#1f5c31' : '#46584b',
+                    }}
+                  >
+                    Select on Map
+                  </button>
                 </div>
 
+                {dropInputMode === 'address' ? (
+                  <>
+                    <div>
+                      <label
+                        htmlFor="checkout-address-line1"
+                        style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+                      >
+                        Street Address Line 1 *
+                      </label>
+                      <input
+                        id="checkout-address-line1"
+                        type="text"
+                        value={addressLine1}
+                        onChange={(e) => {
+                          setAddressLine1(e.target.value);
+                          if (errors.dropAddress) {
+                            setErrors((prev) => ({ ...prev, dropAddress: '' }));
+                          }
+                        }}
+                        placeholder="House / building number and street name"
+                        style={{
+                          width: '100%',
+                          padding: '8px 10px',
+                          borderRadius: 6,
+                          border: '1px solid #cbd5e1',
+                        }}
+                      />
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'grid',
+                        gap: 12,
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                      }}
+                    >
+                      <div>
+                        <label
+                          htmlFor="checkout-address-line2"
+                          style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+                        >
+                          Address Line 2 (optional)
+                        </label>
+                        <input
+                          id="checkout-address-line2"
+                          type="text"
+                          value={addressLine2}
+                          onChange={(e) => setAddressLine2(e.target.value)}
+                          placeholder="Apartment, floor, village, etc."
+                          style={{
+                            width: '100%',
+                            padding: '8px 10px',
+                            borderRadius: 6,
+                            border: '1px solid #cbd5e1',
+                          }}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="checkout-address-city"
+                          style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+                        >
+                          City / Town
+                        </label>
+                        <input
+                          id="checkout-address-city"
+                          type="text"
+                          value={addressCity}
+                          onChange={(e) => {
+                            setAddressCity(e.target.value);
+                            if (errors.dropAddress) {
+                              setErrors((prev) => ({ ...prev, dropAddress: '' }));
+                            }
+                          }}
+                          placeholder="e.g. Colombo, Kandy, Dambulla"
+                          style={{
+                            width: '100%',
+                            padding: '8px 10px',
+                            borderRadius: 6,
+                            border: '1px solid #cbd5e1',
+                          }}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="checkout-address-postal"
+                          style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+                        >
+                          Postal Code (optional)
+                        </label>
+                        <input
+                          id="checkout-address-postal"
+                          type="text"
+                          value={postalCode}
+                          onChange={(e) => setPostalCode(e.target.value)}
+                          placeholder="e.g. 00100"
+                          style={{
+                            width: '100%',
+                            padding: '8px 10px',
+                            borderRadius: 6,
+                            border: '1px solid #cbd5e1',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <GoogleAddressPicker
+                    id="checkout-drop-location"
+                    label="Search Location on Map *"
+                    value={dropLocation.address}
+                    placeholder="Search drop-off address in Sri Lanka..."
+                    showMapPin
+                    onChange={(next) => {
+                      setDropLocation(next);
+                      if (errors.dropAddress) {
+                        setErrors((prev) => ({ ...prev, dropAddress: '' }));
+                      }
+                    }}
+                  />
+                )}
+                {errors.dropAddress ? (
+                  <p role="alert" style={{ margin: 0, fontSize: 12, color: '#b91c1c' }}>
+                    {errors.dropAddress}
+                  </p>
+                ) : null}
+
                 <div>
                   <label
-                    htmlFor="checkout-storage-duration"
+                    htmlFor="checkout-landmark-note"
                     style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
                   >
-                    Storage Duration (days)
+                    Landmark / Access Note (optional)
                   </label>
                   <input
-                    id="checkout-storage-duration"
-                    type="number"
-                    min={1}
-                    max={365}
-                    value={storageDurationDays}
-                    onChange={(e) => setStorageDurationDays(Number(e.target.value) || 1)}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="checkout-storage-notes"
-                    style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
-                  >
-                    Storage Notes (optional)
-                  </label>
-                  <textarea
-                    id="checkout-storage-notes"
-                    rows={2}
-                    value={storageNotes}
-                    onChange={(e) => setStorageNotes(e.target.value)}
-                    placeholder="e.g. Prefer cold storage near Dambulla"
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
+                    id="checkout-landmark-note"
+                    type="text"
+                    value={landmarkNote}
+                    onChange={(e) => setLandmarkNote(e.target.value)}
+                    placeholder="e.g. Opposite the cooperative store, gate code #4"
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                    }}
                   />
                 </div>
               </div>
             ) : null}
+
+            {deliveryMethod === 'vehicle_rental' ? (
+              <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
+                <div>
+                  <label
+                    htmlFor="checkout-vehicle-pref"
+                    style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+                  >
+                    Preferred Vehicle Type *
+                  </label>
+                  <select
+                    id="checkout-vehicle-pref"
+                    value={vehiclePreference}
+                    onChange={(e) => setVehiclePreference(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                      background: '#fff',
+                    }}
+                  >
+                    <option value="">Select a vehicle type</option>
+                    <option value="Pickup Van">Pickup Van</option>
+                    <option value="Small Lorry">Small Lorry</option>
+                    <option value="Medium Lorry">Medium Lorry</option>
+                    <option value="Refrigerated Truck">Refrigerated Truck</option>
+                  </select>
+                  {errors.vehiclePreference ? (
+                    <p role="alert" style={{ margin: '4px 0 0', fontSize: 12, color: '#b91c1c' }}>
+                      {errors.vehiclePreference}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gap: 12,
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                  }}
+                >
+                  <div>
+                    <label
+                      htmlFor="checkout-rental-start"
+                      style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+                    >
+                      Rental Start Date *
+                    </label>
+                    <input
+                      id="checkout-rental-start"
+                      type="date"
+                      value={rentalStartDate}
+                      onChange={(e) => setRentalStartDate(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 6,
+                        border: '1px solid #cbd5e1',
+                      }}
+                    />
+                    {errors.rentalStartDate ? (
+                      <p role="alert" style={{ margin: '4px 0 0', fontSize: 12, color: '#b91c1c' }}>
+                        {errors.rentalStartDate}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="checkout-rental-days"
+                      style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+                    >
+                      Duration (days) *
+                    </label>
+                    <input
+                      id="checkout-rental-days"
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={rentalDurationDays}
+                      onChange={(e) => setRentalDurationDays(Number(e.target.value) || 1)}
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 6,
+                        border: '1px solid #cbd5e1',
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : null}
           </section>
-        ) : null}
 
-        {/* Additional Notes */}
-        <section
-          style={{
-            padding: 20,
-            borderRadius: 12,
-            background: '#fff',
-            border: '1px solid #d7e3d8',
-          }}
-        >
-          <label htmlFor="checkout-notes" style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}>
-            Additional Notes (optional)
-          </label>
-          <textarea
-            id="checkout-notes"
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Any special handling or scheduling instructions..."
-            style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid #cbd5e1' }}
-          />
-        </section>
+          {/* 3. Optional Storage Add-On (ORDER mode ONLY — hidden in standalone storage mode) */}
+          {isOrderMode ? (
+            <section
+              aria-label="Optional storage"
+              style={{
+                padding: 20,
+                borderRadius: 12,
+                background: '#fff',
+                border: '1px solid #d7e3d8',
+                display: 'grid',
+                gap: 12,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Warehouse size={18} aria-hidden="true" />
+                <h2 style={{ margin: 0, fontSize: 17 }}>3. Storage (Optional)</h2>
+              </div>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button
-            type="submit"
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={wantsStorage}
+                  onChange={(e) => setWantsStorage(e.target.checked)}
+                />
+                <span style={{ fontSize: 14 }}>I also want to request storage for this order</span>
+              </label>
+
+              {wantsStorage ? (
+                <div style={{ display: 'grid', gap: 12, paddingTop: 4 }}>
+                  <div>
+                    <label
+                      htmlFor="checkout-storage-type"
+                      style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+                    >
+                      Preferred Storage Type
+                    </label>
+                    <select
+                      id="checkout-storage-type"
+                      value={storageType}
+                      onChange={(e) => setStorageType(e.target.value as StorageTypeOption)}
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 6,
+                        border: '1px solid #cbd5e1',
+                      }}
+                    >
+                      <option value="ambient">Ambient / Standard</option>
+                      <option value="cold">Cold Storage</option>
+                      <option value="dry">Dry Storage</option>
+                      <option value="controlled_atmosphere">Controlled Atmosphere</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="checkout-storage-duration"
+                      style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+                    >
+                      Storage Duration (days)
+                    </label>
+                    <input
+                      id="checkout-storage-duration"
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={storageDurationDays}
+                      onChange={(e) => setStorageDurationDays(Number(e.target.value) || 1)}
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 6,
+                        border: '1px solid #cbd5e1',
+                      }}
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="checkout-storage-notes"
+                      style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+                    >
+                      Storage Notes (optional)
+                    </label>
+                    <textarea
+                      id="checkout-storage-notes"
+                      rows={2}
+                      value={storageNotes}
+                      onChange={(e) => setStorageNotes(e.target.value)}
+                      placeholder="e.g. Prefer cold storage near Dambulla"
+                      style={{
+                        width: '100%',
+                        padding: '8px 10px',
+                        borderRadius: 6,
+                        border: '1px solid #cbd5e1',
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+
+          {/* Additional Notes */}
+          <section
             style={{
-              padding: '12px 24px',
-              borderRadius: 8,
-              border: 'none',
-              background: '#2e7d32',
-              color: '#fff',
-              fontWeight: 600,
-              fontSize: 15,
-              cursor: 'pointer',
+              padding: 20,
+              borderRadius: 12,
+              background: '#fff',
+              border: '1px solid #d7e3d8',
             }}
           >
-            Continue to Payment
-          </button>
-        </div>
-      </form>
+            <label
+              htmlFor="checkout-notes"
+              style={{ display: 'block', fontWeight: 600, marginBottom: 4 }}
+            >
+              Additional Notes (optional)
+            </label>
+            <textarea
+              id="checkout-notes"
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Any special handling or scheduling instructions..."
+              style={{
+                width: '100%',
+                padding: '8px 10px',
+                borderRadius: 6,
+                border: '1px solid #cbd5e1',
+              }}
+            />
+          </section>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="submit"
+              style={{
+                padding: '12px 24px',
+                borderRadius: 8,
+                border: 'none',
+                background: '#2e7d32',
+                color: '#fff',
+                fontWeight: 600,
+                fontSize: 15,
+                cursor: 'pointer',
+              }}
+            >
+              Continue to Payment
+            </button>
+          </div>
+        </form>
       </main>
     </div>
   );
