@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VehicleOwnerWorkspace } from '@/features/logistics/components/vehicle-owner-workspace';
@@ -191,9 +191,6 @@ describe('VehicleOwnerWorkspace', () => {
           pendingOffers: [overviewFixture.latestPendingRequest],
         });
       }
-      if (url === '/api/v1/notifications/unread-count' && method === 'GET') {
-        return jsonResponse({ unreadCount: 3 });
-      }
       if (url === '/api/logistics/vehicle-owner/act-as-driver' && method === 'PUT') {
         return jsonResponse({ ok: true, alsoActAsDriver: true });
       }
@@ -258,29 +255,6 @@ describe('VehicleOwnerWorkspace', () => {
     await waitFor(() => {
       expect(onRefreshUser).toHaveBeenCalled();
     });
-
-    // Shared Account nav (exact 4 items in order) & unread bell badge
-    const accountNav = screen.getByRole('navigation', { name: 'Account navigation' });
-    const accountControls = Array.from(accountNav.querySelectorAll('a, button'));
-    expect(accountControls.map((el) => el.textContent?.replace(/\d+$/, '').trim())).toEqual([
-      'Profile',
-      'Notifications',
-      'Settings',
-      'Log Out',
-    ]);
-    expect(within(accountNav).getByRole('link', { name: /Notifications/i })).toHaveAttribute(
-      'href',
-      '/dashboard/notifications?workspace=vehicle_owner',
-    );
-    expect(
-      await screen.findByRole('button', { name: /Notifications \(3 unread\)/i }),
-    ).toBeInTheDocument();
-
-    // Shared Profile opens personal info only (no registered vehicle details or Driver Information)
-    await user.click(within(accountNav).getByRole('button', { name: 'Profile' }));
-    expect(await screen.findByRole('button', { name: 'Edit Profile' })).toBeInTheDocument();
-    expect(screen.queryByText('Driver Information')).not.toBeInTheDocument();
-    expect(screen.queryByText('WP LF-4821')).not.toBeInTheDocument();
 
     // Workspace role switcher
     await user.click(screen.getByRole('button', { name: 'Switch workspace' }));

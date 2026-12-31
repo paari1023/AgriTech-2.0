@@ -186,64 +186,9 @@ paths:
         - sessionCookie: []
         - bearerSession: []
       responses:
-        '200': { description: "Active profile with roles, permissions, address, NIC, and active administrative assignments." }
+        '200': { description: "Active profile with roles, permissions, and active administrative assignments." }
         '401': { description: Authentication required. }
         '403': { description: Profile unavailable. }
-  /api/v1/identity/profile:
-    put:
-      summary: Update the authenticated user's common profile
-      description: Requires same-origin validation and an authenticated session. Rejects any attempt to modify roles or permissions.
-      security:
-        - sessionCookie: []
-        - bearerSession: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string, minLength: 2, maxLength: 100 }
-                email: { type: string, maxLength: 180 }
-                nicNo: { type: string, description: "Optional Sri Lankan NIC (9 digits + V/X or 12 digits)" }
-                dateOfBirth: { type: string, format: date, description: "Optional date of birth (YYYY-MM-DD, not in the future)" }
-                addressLine: { type: string, maxLength: 240 }
-                district: { type: string, maxLength: 100 }
-                city: { type: string, maxLength: 100 }
-      responses:
-        '200': { description: Updated authenticated user profile. }
-        '400': { description: "Validation failed (name, email, NIC, or address length)." }
-        '401': { description: Authentication required. }
-        '403': { description: Origin denied or unauthorized role change attempted. }
-        '409': { description: NIC number is already associated with another account. }
-    patch:
-      summary: Partially update the authenticated user's common profile
-      description: Same contract and RBAC protections as PUT /api/v1/identity/profile.
-      security:
-        - sessionCookie: []
-        - bearerSession: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [name]
-              properties:
-                name: { type: string, minLength: 2, maxLength: 100 }
-                email: { type: string, maxLength: 180 }
-                nicNo: { type: string, description: "Optional Sri Lankan NIC (9 digits + V/X or 12 digits)" }
-                dateOfBirth: { type: string, format: date, description: "Optional date of birth (YYYY-MM-DD, not in the future)" }
-                addressLine: { type: string, maxLength: 240 }
-                district: { type: string, maxLength: 100 }
-                city: { type: string, maxLength: 100 }
-      responses:
-        '200': { description: Updated authenticated user profile. }
-        '400': { description: Validation failed. }
-        '401': { description: Authentication required. }
-        '403': { description: Origin denied or unauthorized role change attempted. }
-        '409': { description: NIC number is already associated with another account. }
   /api/super-admin/auth/login:
     post:
       summary: Dedicated Super Admin sign-in (work email or mobile + password)

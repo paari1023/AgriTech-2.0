@@ -23,8 +23,6 @@ type Handler struct {
 	service         *application.Service
 	superAdmin      *application.SuperAdminService
 	departmentAdmin *application.DepartmentAdminService
-	notifications   *application.NotificationService
-	profileUpdater  ProfileUpdater
 	config          config.Config
 	logger          *slog.Logger
 	limiter         *limiter
@@ -46,8 +44,6 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/auth/me", h.me)
 	h.registerSuperAdminRoutes(mux)
 	h.registerDepartmentAdminRoutes(mux)
-	h.registerNotificationRoutes(mux)
-	h.registerProfileRoutes(mux)
 }
 
 func (h *Handler) configEndpoint(w http.ResponseWriter, _ *http.Request) {
@@ -433,11 +429,8 @@ func (h *Handler) writeError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrUnauthenticated), errors.Is(err, ports.ErrInvalidSession):
 		httpx.Error(w, http.StatusUnauthorized, "Please log in to continue.")
 	case errors.Is(err, domain.ErrInvalidPhone), errors.Is(err, application.ErrInvalidName),
-		errors.Is(err, application.ErrInvalidPassword), errors.Is(err, application.ErrPasswordMismatch),
-		errors.Is(err, domain.ErrInvalidNIC), errors.Is(err, domain.ErrInvalidDOB):
+		errors.Is(err, application.ErrInvalidPassword), errors.Is(err, application.ErrPasswordMismatch):
 		httpx.Error(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, domain.ErrNICConflict):
-		httpx.Error(w, http.StatusConflict, "This NIC number is already associated with another account.")
 	case errors.Is(err, domain.ErrInvalidRole):
 		httpx.Error(w, http.StatusBadRequest, "One or more selected roles are not available for this registration.")
 	case errors.Is(err, ports.ErrRegistrationConflict):
@@ -450,8 +443,6 @@ func (h *Handler) writeError(w http.ResponseWriter, err error) {
 		httpx.Error(w, http.StatusUnauthorized, "Mobile number or password is incorrect.")
 	case errors.Is(err, ports.ErrProviderUnavailable):
 		httpx.Error(w, http.StatusBadGateway, "Authentication provider is unavailable.")
-	case errors.Is(err, domain.ErrProfileSchemaNotReady):
-		httpx.Error(w, http.StatusServiceUnavailable, "Profile updates require database migration 020 to be applied.")
 	case errors.Is(err, ports.ErrAuthVersionChanged):
 		httpx.Error(w, http.StatusUnauthorized, "Mobile number or password is incorrect.")
 	default:

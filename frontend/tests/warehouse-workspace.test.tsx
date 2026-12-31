@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WarehouseWorkspace } from '@/features/inventory/components/warehouse-workspace';
@@ -248,9 +248,6 @@ describe('WarehouseWorkspace', () => {
           ],
         });
       }
-      if (url === '/api/v1/notifications/unread-count' && method === 'GET') {
-        return jsonResponse({ unreadCount: 2 });
-      }
       if (url.startsWith('/api/inventory/warehouse/transactions') && method === 'GET') {
         return jsonResponse({
           currency: 'LKR',
@@ -385,29 +382,6 @@ describe('WarehouseWorkspace', () => {
     await user.click(screen.getByRole('button', { name: 'Transaction History' }));
     expect(await screen.findByRole('heading', { name: 'Transaction History' })).toBeInTheDocument();
     expect(await screen.findByText('No verified storage fee receipts')).toBeInTheDocument();
-
-    // Shared Account nav (exact 4 items in order) & unread bell badge
-    const accountNav = screen.getByRole('navigation', { name: 'Account navigation' });
-    const accountControls = Array.from(accountNav.querySelectorAll('a, button'));
-    expect(accountControls.map((el) => el.textContent?.replace(/\d+$/, '').trim())).toEqual([
-      'Profile',
-      'Notifications',
-      'Settings',
-      'Log Out',
-    ]);
-    expect(within(accountNav).getByRole('link', { name: /Notifications/i })).toHaveAttribute(
-      'href',
-      '/dashboard/notifications?workspace=warehouse_operator',
-    );
-    expect(
-      await screen.findByRole('button', { name: /Notifications \(2 unread\)/i }),
-    ).toBeInTheDocument();
-
-    // Shared Profile opens personal info only (no warehouse cards or Driver Information)
-    await user.click(within(accountNav).getByRole('button', { name: 'Profile' }));
-    expect(await screen.findByRole('button', { name: 'Edit Profile' })).toBeInTheDocument();
-    expect(screen.queryByText('Driver Information')).not.toBeInTheDocument();
-    expect(screen.queryByText('Dambulla Cold Store')).not.toBeInTheDocument();
 
     // Role switcher
     await user.click(screen.getByRole('button', { name: 'Switch workspace' }));

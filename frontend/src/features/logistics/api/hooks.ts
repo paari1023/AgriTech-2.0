@@ -54,11 +54,10 @@ export function useDriverEarnings(params: EarningsQueryParams = {}) {
   });
 }
 
-export function useDriverProfile({ enabled = true }: { enabled?: boolean } = {}) {
+export function useDriverProfile() {
   return useQuery({
     queryKey: driverKeys.profile(),
     queryFn: ({ signal }) => driverApi.getProfile(signal),
-    enabled,
   });
 }
 

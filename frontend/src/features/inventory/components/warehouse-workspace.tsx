@@ -5,12 +5,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
+  Bell,
   Check,
   ChevronDown,
   Gauge,
   LogOut,
   Menu,
   ReceiptText,
+  UserCheck,
   Warehouse,
   X,
 } from 'lucide-react';
@@ -18,27 +20,22 @@ import { useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import { BrandLogo } from '@/components/brand-logo';
 import { Alert, Button } from '@/components/ui';
-import { AccountNavSection } from '@/features/dashboard/components/account-nav-section';
 import { scopedModulesForRole } from '@/features/dashboard/constants';
-import { IdentityWorkspacePlaceholder } from '@/features/identity/components/workspace-placeholder';
 import { roleLabels } from '@/features/identity/constants';
-import { useUnreadNotificationCount } from '@/features/notifications/api/hooks';
-import { NotificationBell } from '@/features/notifications/components';
-import {
-  resolveNotificationsHref,
-  resolveProfileHref,
-  resolveSettingsHref,
-} from '@/features/notifications/types';
-import { DashboardSessionProvider } from '@/lib/dashboard-session';
 import { getErrorMessage } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import type { RoleCode, UserProfile } from '@/types/auth';
 import type { WarehouseSection } from '@/types/warehouse';
-import { isWarehouseSection } from '../constants';
-import { useWarehouseSettings } from '../api/hooks';
+import { formatFullDate, isWarehouseSection } from '../constants';
+import {
+  useMarkNotificationRead,
+  useWarehouseNotifications,
+  useWarehouseSettings,
+} from '../api/hooks';
 import { warehouseKeys } from '../api/queries';
 import { WarehouseCapacityView } from './warehouse-capacity-view';
 import { WarehouseInventoryReportsView } from './warehouse-inventory-reports-view';
+import { WarehouseProfileView } from './warehouse-profile-view';
 import { WarehouseReceivingView } from './warehouse-receiving-view';
 import { WarehouseSettingsView } from './warehouse-settings-view';
 import { WarehouseTransactionsView } from './warehouse-transactions-view';
@@ -79,17 +76,20 @@ function WarehouseWorkspaceContent({
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   const switcherRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
 
   const queryClient = useQueryClient();
   const settingsQuery = useWarehouseSettings(selectedWarehouseId);
-  const unreadQuery = useUnreadNotificationCount();
-  const unreadCount = unreadQuery.data?.unreadCount ?? 0;
+  const notificationsQuery = useWarehouseNotifications({ enabled: notifOpen });
+  const markReadMutation = useMarkNotificationRead();
 
   const overview = settingsQuery.data ?? null;
   const activeWarehouseId = selectedWarehouseId ?? overview?.warehouse?.id;
   const loading = settingsQuery.isLoading;
+  const notifications = notificationsQuery.data?.notifications ?? [];
   const bannerError = settingsQuery.error
     ? getErrorMessage(settingsQuery.error, 'Unable to load warehouse workspace data.')
     : '';
@@ -119,13 +119,13 @@ function WarehouseWorkspaceContent({
       capacity: 'Capacity',
       reports: 'Inventory & Reports',
       transactions: 'Transaction History',
-      profile: 'Profile',
+      profile: 'Profile & Verification',
     };
     document.title = `${titles[section]} — AgriTech Warehouse Operator`;
   }, [section]);
 
   useEffect(() => {
-    if (!roleMenuOpen) return;
+    if (!roleMenuOpen && !notifOpen) return;
     const handlePointer = (event: PointerEvent) => {
       if (
         roleMenuOpen &&
@@ -135,10 +135,26 @@ function WarehouseWorkspaceContent({
       ) {
         setRoleMenuOpen(false);
       }
+      if (
+        notifOpen &&
+        notifRef.current &&
+        event.target instanceof Node &&
+        !notifRef.current.contains(event.target)
+      ) {
+        setNotifOpen(false);
+      }
     };
     document.addEventListener('pointerdown', handlePointer);
     return () => document.removeEventListener('pointerdown', handlePointer);
-  }, [roleMenuOpen]);
+  }, [roleMenuOpen, notifOpen]);
+
+  function handleToggleNotifications() {
+    setNotifOpen((open) => !open);
+  }
+
+  function handleMarkRead(id: string) {
+    markReadMutation.mutate(id);
+  }
 
   const displayName = overview?.operator.name || user.name;
   const displayMobile = overview?.operator.mobile || user.mobile;
@@ -176,21 +192,7 @@ function WarehouseWorkspaceContent({
         </div>
 
         <div className="drv-user-card">
-          <button
-            type="button"
-            className="drv-user-row"
-            aria-label="Open your user profile"
-            onClick={() => navigateSection('profile')}
-            style={{
-              width: '100%',
-              border: 0,
-              background: 'transparent',
-              padding: 0,
-              textAlign: 'left',
-              cursor: 'pointer',
-              color: 'inherit',
-            }}
-          >
+          <div className="drv-user-row">
             <span className="drv-avatar" aria-hidden="true">
               {initialsOf(displayName)}
             </span>
@@ -198,7 +200,7 @@ function WarehouseWorkspaceContent({
               <strong>{displayName}</strong>
               <small>Warehouse operator</small>
             </div>
-          </button>
+          </div>
 
           {roles.length > 1 ? (
             <div className="drv-switcher" ref={switcherRef}>
@@ -319,17 +321,25 @@ function WarehouseWorkspaceContent({
           </button>
         </nav>
 
-        <AccountNavSection
-          variant="driver"
-          profileHref={resolveProfileHref(activeRole)}
-          notificationsHref={resolveNotificationsHref(activeRole)}
-          settingsHref={resolveSettingsHref(activeRole)}
-          isProfileActive={section === 'profile'}
-          isSettingsActive={false}
-          unreadCount={unreadCount}
-          onProfileClick={() => navigateSection('profile')}
-          onLogout={onLogout}
-        />
+        <p className="drv-nav-heading" aria-hidden="true">
+          Account
+        </p>
+        <nav className="drv-nav" aria-label="Warehouse operator account navigation">
+          <button
+            type="button"
+            className={clsx('drv-nav-btn', section === 'profile' && 'active')}
+            aria-current={section === 'profile' ? 'page' : undefined}
+            onClick={() => navigateSection('profile')}
+          >
+            <UserCheck aria-hidden="true" />
+            <span>Profile &amp; Verification</span>
+          </button>
+
+          <button type="button" className="drv-nav-btn" onClick={() => void onLogout()}>
+            <LogOut aria-hidden="true" />
+            <span>Log Out</span>
+          </button>
+        </nav>
       </aside>
 
       {/* Top Header */}
@@ -353,15 +363,66 @@ function WarehouseWorkspaceContent({
           <span className="drv-duty-pill on">Active · On Duty</span>
         </div>
 
-        <NotificationBell activeRole={activeRole} />
+        <div className="drv-notif-wrap" ref={notifRef}>
+          <button
+            type="button"
+            className="drv-notif-btn"
+            aria-label="Notifications"
+            aria-expanded={notifOpen}
+            onClick={() => void handleToggleNotifications()}
+          >
+            <Bell size={17} aria-hidden="true" />
+            {overview && overview.unreadNotifications > 0 ? (
+              <span className="drv-notif-badge">{overview.unreadNotifications}</span>
+            ) : null}
+          </button>
 
-        <button
-          type="button"
-          className="drv-topbar-user"
-          aria-label="Open your user profile"
-          onClick={() => navigateSection('profile')}
-          style={{ border: 0, background: 'transparent', cursor: 'pointer', color: 'inherit' }}
-        >
+          {notifOpen ? (
+            <div className="drv-notif-popover" role="region" aria-label="Warehouse notifications">
+              <strong style={{ display: 'block', fontSize: 13, marginBottom: 8 }}>
+                Notifications
+              </strong>
+              {notifications.length === 0 ? (
+                <p style={{ margin: 0, fontSize: 12.5, color: '#5f6f62' }}>
+                  No notifications right now.
+                </p>
+              ) : (
+                <div style={{ display: 'grid', gap: 6 }}>
+                  {notifications.map((item) => (
+                    <div
+                      key={item.id}
+                      className={clsx('drv-notif-item', !item.readStatus && 'unread')}
+                    >
+                      <span style={{ fontSize: 12.5 }}>{item.message}</span>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          fontSize: 11,
+                          color: '#5f6f62',
+                        }}
+                      >
+                        <span>{formatFullDate(item.sentAt)}</span>
+                        {!item.readStatus ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            style={{ fontSize: 11 }}
+                            onClick={() => handleMarkRead(item.id)}
+                          >
+                            Mark read
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="drv-topbar-user">
           <span className="drv-avatar drv-avatar-sm" aria-hidden="true">
             {initialsOf(displayName)}
           </span>
@@ -369,7 +430,7 @@ function WarehouseWorkspaceContent({
             <span>{displayName}</span>
             <small>{displayMobile}</small>
           </div>
-        </button>
+        </div>
 
         <button type="button" className="drv-logout-btn" onClick={() => void onLogout()}>
           <LogOut size={14} aria-hidden="true" />
@@ -420,11 +481,7 @@ function WarehouseWorkspaceContent({
             <WarehouseTransactionsView warehouseId={activeWarehouseId} />
           ) : null}
 
-          {section === 'profile' ? (
-            <DashboardSessionProvider value={{ user, activeRole, roles, onSwitchRole }}>
-              <IdentityWorkspacePlaceholder onUpdated={invalidateSettings} />
-            </DashboardSessionProvider>
-          ) : null}
+          {section === 'profile' ? <WarehouseProfileView onUpdated={invalidateSettings} /> : null}
 
           <footer className="drv-footer-bar">AgriTech · Growing better, together.</footer>
         </main>

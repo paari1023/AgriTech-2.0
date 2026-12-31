@@ -43,14 +43,6 @@ test.describe('authenticated dashboard', () => {
       }),
     );
 
-    await page.route('**/api/v1/identity/notifications/unread-count', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ unreadCount: 0 }),
-      }),
-    );
-
     await page.route('**/api/cropland/workspace', (route) =>
       route.fulfill({
         status: 200,
@@ -75,10 +67,8 @@ test.describe('authenticated dashboard', () => {
     await page.goto('/dashboard');
 
     await expect(page).toHaveURL(/\/dashboard\/identity(?:\?workspace=farmer)?$/);
-    await expect(page.getByRole('heading', { name: 'My Profile' })).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: 'Personal & Account Information' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Identity' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Coming soon' })).toBeVisible();
     await expect(page.locator('.dash-brand .brand-logo-image')).toHaveCount(1);
     await expect(page.locator('.dash-brand')).toHaveAttribute('aria-label', 'AgriTech home');
     await expect(page.getByText('Test Farmer').first()).toBeVisible();
@@ -142,6 +132,6 @@ test.describe('authenticated dashboard', () => {
 
     await expect(page).toHaveURL(/\/dashboard\/identity(?:\?workspace=farmer)?$/);
     await expect(page.getByRole('navigation', { name: 'Farmer navigation' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'My Profile' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Identity' })).toBeVisible();
   });
 });
