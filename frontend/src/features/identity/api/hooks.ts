@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getAuthConfig, getCurrentUser, logout, updateCurrentProfile } from '../services/auth-api';
+import { getAuthConfig, getCurrentUser, logout } from '../services/auth-api';
 import { authKeys } from './queries';
 
 /** Server-side authentication configuration (OTP provider, length, backend). */
@@ -20,25 +20,6 @@ export function useCurrentUser({ enabled = true }: { enabled?: boolean } = {}) {
     queryFn: ({ signal }) => getCurrentUser(signal),
     enabled,
     retry: false,
-  });
-}
-
-/** Updates the signed-in user's common profile in the Go backend and refreshes cache. */
-export function useUpdateCurrentProfile() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: {
-      name: string;
-      email: string;
-      nicNo?: string;
-      dateOfBirth?: string;
-      addressLine?: string;
-      district?: string;
-      city?: string;
-    }) => updateCurrentProfile(payload),
-    onSuccess: (data) => {
-      queryClient.setQueryData(authKeys.me(), data);
-    },
   });
 }
 

@@ -10,22 +10,15 @@ import {
   KeyRound,
   Layers,
   LayoutDashboard,
+  LogOut,
   Menu,
   Shield,
   Users,
   X,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
-import { AccountNavSection } from '@/features/dashboard/components/account-nav-section';
 import { ApiError } from '@/lib/api';
 import { useCurrentUser, useLogout } from '@/features/identity/api/hooks';
-import { useUnreadNotificationCount } from '@/features/notifications/api/hooks';
-import { NotificationBell } from '@/features/notifications/components';
-import {
-  resolveNotificationsHref,
-  resolveProfileHref,
-  resolveSettingsHref,
-} from '@/features/notifications/types';
 import { getErrorMessage } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import type { UserProfile } from '@/types/auth';
@@ -79,8 +72,6 @@ function SuperAdminShellContent({ children }: { children: ReactNode }) {
   const currentUserQuery = useCurrentUser();
   const logoutMutation = useLogout();
   const user = currentUserQuery.data?.user ?? null;
-  const unreadQuery = useUnreadNotificationCount({ enabled: Boolean(user) });
-  const unreadCount = unreadQuery.data?.unreadCount ?? 0;
   const loadError =
     currentUserQuery.error &&
     !(currentUserQuery.error instanceof ApiError && currentUserQuery.error.status === 401)
@@ -199,18 +190,13 @@ function SuperAdminShellContent({ children }: { children: ReactNode }) {
                 );
               })}
             </nav>
+          </div>
 
-            <AccountNavSection
-              variant="super-admin"
-              profileHref={resolveProfileHref('super_admin')}
-              notificationsHref={resolveNotificationsHref('super_admin')}
-              settingsHref={resolveSettingsHref('super_admin')}
-              isProfileActive={false}
-              isSettingsActive={false}
-              unreadCount={unreadCount}
-              onNavigate={() => setMenuOpen(false)}
-              onLogout={handleSignOut}
-            />
+          <div className="sa-sidebar-foot">
+            <button type="button" className="sa-signout-btn" onClick={() => void handleSignOut()}>
+              <LogOut size={15} aria-hidden="true" />
+              <span>Sign Out</span>
+            </button>
           </div>
         </aside>
 
@@ -235,18 +221,11 @@ function SuperAdminShellContent({ children }: { children: ReactNode }) {
           </div>
 
           <div className="sa-header-right">
-            <NotificationBell activeRole="super_admin" />
             <span className="sa-role-badge">
               <Shield size={12} aria-hidden="true" />
               Super Admin
             </span>
-            <Link
-              href={resolveProfileHref('super_admin')}
-              prefetch={false}
-              className="sa-identity"
-              aria-label="Open your user profile"
-              style={{ textDecoration: 'none', color: 'inherit' }}
-            >
+            <div className="sa-identity">
               <span className="sa-avatar" aria-hidden="true">
                 {initialsOf(user.name)}
               </span>
@@ -254,7 +233,7 @@ function SuperAdminShellContent({ children }: { children: ReactNode }) {
                 <strong>{user.name}</strong>
                 <small>{user.email || user.mobile}</small>
               </div>
-            </Link>
+            </div>
           </div>
         </header>
 

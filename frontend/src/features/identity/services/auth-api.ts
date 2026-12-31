@@ -36,14 +36,4 @@ export const completeRecovery = (payload: {
 export const getCurrentUser = (signal?: AbortSignal) =>
   api.get<MeResponse>('/api/auth/me', { signal });
 
-export const updateCurrentProfile = (payload: {
-  name: string;
-  email: string;
-  nicNo?: string;
-  dateOfBirth?: string;
-  addressLine?: string;
-  district?: string;
-  city?: string;
-}) => api.put<MeResponse>('/api/v1/identity/profile', payload);
-
 export const logout = () => api.post<{ ok: boolean }>('/api/auth/logout', {});

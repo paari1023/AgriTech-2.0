@@ -7,7 +7,6 @@ export type DashboardSessionValue = {
   user: UserProfile;
   activeRole: RoleCode;
   roles: RoleCode[];
-  onSwitchRole?: (role: RoleCode) => void;
 };
 
 const DashboardSessionContext = createContext<DashboardSessionValue | null>(null);

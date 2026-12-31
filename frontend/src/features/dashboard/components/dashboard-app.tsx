@@ -47,9 +47,6 @@ import { BrandLogo } from '@/components/brand-logo';
 import { ApiError, isAbortError } from '@/lib/api';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { DashboardSessionProvider } from '@/lib/dashboard-session';
-import { useUnreadNotificationCount } from '@/features/notifications/api/hooks';
-import { NotificationBell } from '@/features/notifications/components';
-import { AccountNavSection } from './account-nav-section';
 import {
   ROLE_CODES,
   type AdminAssignmentSummary,
@@ -123,13 +120,11 @@ type SessionRestore = {
 function resolveSessionRestore(
   user: UserProfile,
   moduleKey: DashboardModule,
-  subView?: 'notifications' | 'settings',
 ): SessionRestore | null {
   const availableRoles = assignedRoles(user);
   if (availableRoles.length === 0) return null;
   const requestedModule = moduleKey;
-  const expectedPath = subView ? `/dashboard/${subView}` : `/dashboard/${moduleKey}`;
-  const isCommittedSamePath = window.location.pathname === expectedPath;
+  const isCommittedSamePath = window.location.pathname === `/dashboard/${moduleKey}`;
   const requestedWorkspace = isCommittedSamePath
     ? new URLSearchParams(window.location.search).get('workspace')
     : null;
@@ -181,37 +176,29 @@ function initialsOf(name: string): string {
 
 export function DashboardApp({
   moduleKey,
-  subView,
   children,
 }: {
   moduleKey: DashboardModule;
-  subView?: 'notifications' | 'settings';
   children: ReactNode;
 }) {
   return (
     <EnsureQueryProvider>
-      <DashboardAppInner moduleKey={moduleKey} subView={subView}>
-        {children}
-      </DashboardAppInner>
+      <DashboardAppInner moduleKey={moduleKey}>{children}</DashboardAppInner>
     </EnsureQueryProvider>
   );
 }
 
 function DashboardAppInner({
   moduleKey,
-  subView,
   children,
 }: {
   moduleKey: DashboardModule;
-  subView?: 'notifications' | 'settings';
   children: ReactNode;
 }) {
   const router = useRouter();
   const { data: me, error: meError, refetch } = useCurrentUser();
   const refreshUserProfile = useRefreshCurrentUser();
   const logoutMutation = useLogout();
-  const unreadQuery = useUnreadNotificationCount({ enabled: Boolean(me?.user) });
-  const unreadCount = unreadQuery.data?.unreadCount ?? 0;
   const user = me?.user ?? null;
   const roles = useMemo(() => (user ? assignedRoles(user) : []), [user]);
   const [activeRole, setActiveRole] = useState<RoleCode | null>(null);
@@ -289,7 +276,7 @@ function DashboardAppInner({
      pattern); the effect below only performs the external side effects. */
   const [sessionRestore, setSessionRestore] = useState<SessionRestore | null>(null);
   if (me && !sessionRestore && typeof window !== 'undefined') {
-    const restored = resolveSessionRestore(me.user, moduleKey, subView);
+    const restored = resolveSessionRestore(me.user, moduleKey);
     if (restored) {
       setSessionRestore(restored);
       setActiveRole(restored.nextRole);
@@ -302,18 +289,17 @@ function DashboardAppInner({
     const { nextRole, nextModule, requestedWorkspace } = sessionRestore;
     window.sessionStorage.setItem('agritech.activeRole', nextRole);
     const workspaceQuery = `?workspace=${nextRole}`;
-    const expectedPath = subView ? `/dashboard/${subView}` : `/dashboard/${moduleKey}`;
-    const onTargetModule = Boolean(subView) || !nextModule || nextModule === moduleKey;
+    const onTargetModule = !nextModule || nextModule === moduleKey;
     if (!onTargetModule) {
       router.replace(`/dashboard/${nextModule}${workspaceQuery}`);
     } else if (requestedWorkspace !== nextRole) {
       window.history.replaceState(
         null,
         '',
-        `${expectedPath}${workspaceQuery}${window.location.hash}`,
+        `/dashboard/${moduleKey}${workspaceQuery}${window.location.hash}`,
       );
     }
-  }, [sessionRestore, router, moduleKey, subView]);
+  }, [sessionRestore, router, moduleKey]);
 
   useEffect(() => {
     const syncWorkspacePage = () => {
@@ -392,36 +378,33 @@ function DashboardAppInner({
     options?.[Math.min(index, (options?.length ?? 1) - 1)]?.focus();
   }, [roleMenuOpen]);
 
-  const switchRole = useCallback(
-    (role: RoleCode) => {
-      if (!roles.includes(role) || !activeRole) return;
-      const isCroplandDirectRole = role === 'farmer' || role === 'landowner';
-      const nextModule = isBuyerSellerRole(role)
-        ? 'market'
-        : isCroplandDirectRole
-          ? 'cropland'
-          : scopedModulesForRole(role, user?.assignments)[0];
-      const stayingOnSameModule = nextModule === moduleKey;
-      window.sessionStorage.setItem('agritech.activeRole', role);
-      setError('');
-      setRoleMenuOpen(false);
-      setMenuOpen(false);
-      const targetUrl = `/dashboard/${nextModule}?workspace=${role}`;
-      if (stayingOnSameModule) {
-        setActiveRole(role);
-        if (role === 'seller') setSellerPage('listings');
-        if (role === 'buyer') setBuyerPage('marketplace');
-        if (isBuyerSellerRole(role)) {
-          router.push(targetUrl);
-        } else {
-          window.history.replaceState(null, '', targetUrl);
-        }
-      } else {
+  function switchRole(role: RoleCode) {
+    if (!roles.includes(role) || !activeRole) return;
+    const isCroplandDirectRole = role === 'farmer' || role === 'landowner';
+    const nextModule = isBuyerSellerRole(role)
+      ? 'market'
+      : isCroplandDirectRole
+        ? 'cropland'
+        : scopedModulesForRole(role, user?.assignments)[0];
+    const stayingOnSameModule = nextModule === moduleKey;
+    window.sessionStorage.setItem('agritech.activeRole', role);
+    setError('');
+    setRoleMenuOpen(false);
+    setMenuOpen(false);
+    const targetUrl = `/dashboard/${nextModule}?workspace=${role}`;
+    if (stayingOnSameModule) {
+      setActiveRole(role);
+      if (role === 'seller') setSellerPage('listings');
+      if (role === 'buyer') setBuyerPage('marketplace');
+      if (isBuyerSellerRole(role)) {
         router.push(targetUrl);
+      } else {
+        window.history.replaceState(null, '', targetUrl);
       }
-    },
-    [activeRole, moduleKey, roles, router, user?.assignments],
-  );
+    } else {
+      router.push(targetUrl);
+    }
+  }
 
   function focusWorkspaceOption(index: number) {
     const options = switcherRef.current?.querySelectorAll<HTMLElement>('[role="option"]');
@@ -481,8 +464,8 @@ function DashboardAppInner({
   }
 
   const dashboardSessionValue = useMemo(
-    () => (user && activeRole ? { user, activeRole, roles, onSwitchRole: switchRole } : null),
-    [activeRole, roles, switchRole, user],
+    () => (user && activeRole ? { user, activeRole, roles } : null),
+    [activeRole, roles, user],
   );
 
   if (sessionUnavailable && !retrying) {
@@ -562,22 +545,11 @@ function DashboardAppInner({
 
   const activeRoleLabel = roleLabels[activeRole];
   const activeModuleLabel = moduleLabels[activeModule];
-  const isNotificationsView = subView === 'notifications';
-  const isSettingsView = subView === 'settings';
   const isSellerWorkspace = activeRole === 'seller';
-  const isSellerMarket =
-    !isNotificationsView && !isSettingsView && isSellerWorkspace && activeModule === 'market';
+  const isSellerMarket = isSellerWorkspace && activeModule === 'market';
   const isBuyerWorkspace = activeRole === 'buyer';
-  const isBuyerMarket =
-    !isNotificationsView && !isSettingsView && isBuyerWorkspace && activeModule === 'market';
-  const isIdentityModule = !isNotificationsView && !isSettingsView && activeModule === 'identity';
-  const isSharedAccountPage = isIdentityModule || isNotificationsView || isSettingsView;
-  const workspaceQuery = `?workspace=${activeRole}`;
-  const profileHref = `/dashboard/identity${workspaceQuery}`;
-  const notificationsHref = `/dashboard/notifications${workspaceQuery}`;
-  const settingsHref = `/dashboard/settings${workspaceQuery}`;
 
-  if (!isSharedAccountPage && activeRole === 'driver' && activeModule === 'logistics') {
+  if (activeRole === 'driver' && activeModule === 'logistics') {
     return (
       <DriverWorkspace
         user={user}
@@ -589,7 +561,7 @@ function DashboardAppInner({
     );
   }
 
-  if (!isSharedAccountPage && activeRole === 'vehicle_owner' && activeModule === 'logistics') {
+  if (activeRole === 'vehicle_owner' && activeModule === 'logistics') {
     return (
       <VehicleOwnerWorkspace
         user={user}
@@ -603,7 +575,6 @@ function DashboardAppInner({
   }
 
   if (
-    !isSharedAccountPage &&
     activeRole === 'warehouse_operator' &&
     (activeModule === 'inventory' || activeModule === 'logistics')
   ) {
@@ -618,11 +589,7 @@ function DashboardAppInner({
     );
   }
 
-  if (
-    !isSharedAccountPage &&
-    (activeRole === 'farmer' || activeRole === 'landowner') &&
-    activeModule === 'cropland'
-  ) {
+  if ((activeRole === 'farmer' || activeRole === 'landowner') && activeModule === 'cropland') {
     return (
       <CroplandRoleWorkspace
         user={user}
@@ -634,7 +601,7 @@ function DashboardAppInner({
     );
   }
 
-  if (!isSharedAccountPage && activeRole === 'department_admin') {
+  if (activeRole === 'department_admin') {
     return (
       <DepartmentAdminPortal
         user={user}
@@ -646,7 +613,7 @@ function DashboardAppInner({
     );
   }
 
-  if (!isSharedAccountPage && activeRole === 'agriculture_officer') {
+  if (activeRole === 'agriculture_officer') {
     return (
       <AgricultureOfficerPortal
         user={user}
@@ -657,13 +624,13 @@ function DashboardAppInner({
     );
   }
 
-  if (!isSharedAccountPage && activeRole === 'land_registry_officer') {
+  if (activeRole === 'land_registry_officer') {
     return (
       <LandRegistryPortal user={user} roles={roles} onSwitchRole={switchRole} onLogout={logout} />
     );
   }
 
-  if (!isSharedAccountPage && activeRole === 'environmental_officer') {
+  if (activeRole === 'environmental_officer') {
     return (
       <EnvironmentalOfficerPortal
         user={user}
@@ -674,13 +641,13 @@ function DashboardAppInner({
     );
   }
 
-  if (!isSharedAccountPage && activeRole === 'bank_officer') {
+  if (activeRole === 'bank_officer') {
     return (
       <BankOfficerPortal user={user} roles={roles} onSwitchRole={switchRole} onLogout={logout} />
     );
   }
 
-  if (!isSharedAccountPage && activeRole === 'consumer_affairs_officer') {
+  if (activeRole === 'consumer_affairs_officer') {
     return (
       <ConsumerAffairsPortal
         user={user}
@@ -692,7 +659,7 @@ function DashboardAppInner({
     );
   }
 
-  if (!isSharedAccountPage && activeRole === 'auditor') {
+  if (activeRole === 'auditor') {
     return (
       <AuditorPortal
         user={user}
@@ -734,16 +701,7 @@ function DashboardAppInner({
         </div>
 
         <div className="user-card">
-          <Link
-            href={profileHref}
-            className={clsx('user-card-top user-card-link', isIdentityModule && 'active')}
-            aria-label="Open your user profile"
-            aria-current={isIdentityModule ? 'page' : undefined}
-            onClick={() => {
-              setMenuOpen(false);
-              setRoleMenuOpen(false);
-            }}
-          >
+          <div className="user-card-top">
             <span className="avatar" aria-hidden="true">
               {initialsOf(user.name)}
             </span>
@@ -751,7 +709,7 @@ function DashboardAppInner({
               <strong>{user.name}</strong>
               <small>{user.mobile}</small>
             </span>
-          </Link>
+          </div>
 
           <div className="workspace-switcher" ref={switcherRef}>
             <span className="switcher-caption" id="workspace-switcher-caption">
@@ -860,7 +818,7 @@ function DashboardAppInner({
             if (item.kind === 'buyer-page') {
               const { page } = item;
               const PageIcon = buyerPageIcons[page.id];
-              const active = isBuyerMarket && buyerPage === page.id;
+              const active = buyerPage === page.id;
               const href = `/dashboard/market?workspace=buyer#buyer-${page.id}`;
               return (
                 <Link
@@ -870,7 +828,7 @@ function DashboardAppInner({
                   href={href}
                   aria-current={active ? 'page' : undefined}
                   onClick={(event) => {
-                    if (isBuyerMarket) {
+                    if (isBuyerWorkspace) {
                       event.preventDefault();
                       window.history.pushState(null, '', href);
                     }
@@ -886,15 +844,13 @@ function DashboardAppInner({
             }
 
             const { module } = item;
-            const isActiveModule =
-              module === activeModule && !isNotificationsView && !isSettingsView;
             return (
               <Link
                 key={module}
                 prefetch={false}
-                className={clsx('nav-item', isActiveModule && 'active')}
-                href={`/dashboard/${module}?workspace=${activeRole}`}
-                aria-current={isActiveModule ? 'page' : undefined}
+                className={clsx('nav-item', module === activeModule && 'active')}
+                href={`/dashboard/${module}${isBuyerSellerRole(activeRole) ? `?workspace=${activeRole}` : ''}`}
+                aria-current={module === activeModule ? 'page' : undefined}
                 onClick={() => {
                   setMenuOpen(false);
                   setRoleMenuOpen(false);
@@ -906,21 +862,6 @@ function DashboardAppInner({
             );
           })}
         </nav>
-
-        <AccountNavSection
-          profileHref={profileHref}
-          notificationsHref={notificationsHref}
-          settingsHref={settingsHref}
-          isProfileActive={isIdentityModule}
-          isNotificationsActive={isNotificationsView}
-          isSettingsActive={isSettingsView}
-          unreadCount={unreadCount}
-          onNavigate={() => {
-            setMenuOpen(false);
-            setRoleMenuOpen(false);
-          }}
-          onLogout={logout}
-        />
 
         <div className="sidebar-bottom">
           {roles.includes('super_admin') ? (
@@ -950,25 +891,13 @@ function DashboardAppInner({
         </button>
         <span className="topbar-label">
           <span className="topbar-dot" aria-hidden="true" />
-          {isSettingsView
-            ? `${activeRoleLabel} · Settings`
-            : isNotificationsView
-              ? `${activeRoleLabel} · Notifications`
-              : isIdentityModule
-                ? `${activeRoleLabel} · Profile`
-                : isSellerMarket
-                  ? 'Seller workspace'
-                  : isBuyerMarket
-                    ? 'Buyer workspace'
-                    : `${activeModuleLabel} workspace`}
+          {isSellerMarket
+            ? 'Seller workspace'
+            : isBuyerWorkspace
+              ? 'Buyer workspace'
+              : `${activeModuleLabel} workspace`}
         </span>
-        <NotificationBell activeRole={activeRole} onNavigate={(href) => router.push(href)} />
-        <Link
-          href={profileHref}
-          className={clsx('topbar-user topbar-user-link', isIdentityModule && 'active')}
-          aria-label="Open your user profile"
-          aria-current={isIdentityModule ? 'page' : undefined}
-        >
+        <div className="topbar-user">
           <span className="avatar avatar-small" aria-hidden="true">
             {initialsOf(user.name)}
           </span>
@@ -976,7 +905,7 @@ function DashboardAppInner({
             <span>{user.name}</span>
             <small>{user.mobile}</small>
           </span>
-        </Link>
+        </div>
         <button className="logout" type="button" onClick={() => void logout()}>
           <LogOut aria-hidden="true" />
           <span>Log Out</span>
@@ -1001,7 +930,7 @@ function DashboardAppInner({
                     window.location.hash = `#seller-${target}`;
                   }}
                 />
-              ) : isBuyerMarket ? (
+              ) : isBuyerWorkspace ? (
                 <BuyerWorkspace
                   page={buyerPage}
                   currentUserId={user.id}
@@ -1030,36 +959,9 @@ function DashboardAppInner({
                         <span className="eyebrow-line" aria-hidden="true" />
                         {activeRoleLabel} workspace
                       </p>
-                      <h1>
-                        {isSettingsView
-                          ? 'Settings'
-                          : isNotificationsView
-                            ? 'Notifications'
-                            : isIdentityModule
-                              ? 'My Profile'
-                              : activeModuleLabel}
-                      </h1>
-                      {isSettingsView ? (
-                        <p className="page-description">
-                          Manage your account preferences, notifications, and session security
-                          across AgriTech.
-                        </p>
-                      ) : isNotificationsView ? (
-                        <p className="page-description">
-                          Stay up to date on orders, bids, listings, deliveries, reviews, disputes,
-                          and account activity across AgriTech.
-                        </p>
-                      ) : isIdentityModule ? (
-                        <p className="page-description">
-                          View and manage your personal details, roles, and address information
-                          across AgriTech.
-                        </p>
-                      ) : (
-                        <>
-                          <p className="page-intro">Welcome back, {user.name}.</p>
-                          <p className="page-description">{moduleDescriptions[activeModule]}</p>
-                        </>
-                      )}
+                      <h1>{activeModuleLabel}</h1>
+                      <p className="page-intro">Welcome back, {user.name}.</p>
+                      <p className="page-description">{moduleDescriptions[activeModule]}</p>
                     </div>
                   </div>
                   {children}
