@@ -2,7 +2,9 @@ package domain
 
 import (
 	"errors"
+	"regexp"
 	"strings"
+	"time"
 )
 
 type Role string
@@ -35,6 +37,49 @@ const MaxRegistrationRoles = 7
 var ErrInvalidRole = errors.New("unsupported self-registration role")
 var ErrAccountUnavailable = errors.New("account is unavailable")
 var ErrRegistrationConflict = errors.New("registration conflicts with an existing account")
+var ErrInvalidNIC = errors.New("enter a valid Sri Lankan NIC number")
+var ErrNICConflict = errors.New("this NIC number is already registered to another account")
+var ErrInvalidDOB = errors.New("enter a valid date of birth")
+var ErrProfileSchemaNotReady = errors.New("profile database migration 020 has not been applied yet")
+
+var sriLankanNICPattern = regexp.MustCompile(`^(?:\d{9}[VX]|\d{12})$`)
+
+func NormalizeAndValidateNIC(raw string) (string, error) {
+	nic := strings.ToUpper(strings.TrimSpace(raw))
+	if nic == "" {
+		return "", nil
+	}
+	if !sriLankanNICPattern.MatchString(nic) {
+		return "", ErrInvalidNIC
+	}
+	return nic, nil
+}
+
+func NormalizeAndValidateDOB(raw string) (string, error) {
+	dob := strings.TrimSpace(raw)
+	if dob == "" {
+		return "", nil
+	}
+	parsed, err := time.Parse("2006-01-02", dob)
+	if err != nil {
+		return "", ErrInvalidDOB
+	}
+	today := time.Now().UTC().Format("2006-01-02")
+	if parsed.Format("2006-01-02") > today {
+		return "", ErrInvalidDOB
+	}
+	return parsed.Format("2006-01-02"), nil
+}
+
+type ProfileUpdateInput struct {
+	DisplayName string
+	Email       string
+	NICNo       string
+	DateOfBirth string
+	AddressLine string
+	City        string
+	District    string
+}
 
 func PublicRegistrationRole(value string) (Role, error) {
 	role := Role(strings.TrimSpace(value))
@@ -81,14 +126,21 @@ type AdminAssignmentSummary struct {
 }
 
 type Profile struct {
-	ID          string                   `json:"id"`
-	DisplayName string                   `json:"name"`
-	Email       string                   `json:"email,omitempty"`
-	Phone       string                   `json:"mobile"`
-	Status      string                   `json:"status"`
-	Roles       []string                 `json:"roles"`
-	Permissions []string                 `json:"permissions"`
-	Assignments []AdminAssignmentSummary `json:"assignments,omitempty"`
+	ID           string                   `json:"id"`
+	DisplayName  string                   `json:"name"`
+	Email        string                   `json:"email,omitempty"`
+	Phone        string                   `json:"mobile"`
+	NICNo        string                   `json:"nicNo,omitempty"`
+	DateOfBirth  string                   `json:"dateOfBirth,omitempty"`
+	AddressLine  string                   `json:"addressLine,omitempty"`
+	City         string                   `json:"city,omitempty"`
+	District     string                   `json:"district,omitempty"`
+	AccountType  string                   `json:"accountType,omitempty"`
+	RegisteredAt *time.Time               `json:"registeredAt,omitempty"`
+	Status       string                   `json:"status"`
+	Roles        []string                 `json:"roles"`
+	Permissions  []string                 `json:"permissions"`
+	Assignments  []AdminAssignmentSummary `json:"assignments,omitempty"`
 }
 
 func (p Profile) CanAccessBusiness() bool { return p.Status == "active" }

@@ -1,10 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArrowUpRight,
-  Bell,
   Check,
   ChevronDown,
   ClipboardCheck,
@@ -17,19 +16,26 @@ import {
   Menu,
   RefreshCw,
   Sprout,
-  User,
   X,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
 import { Button } from '@/components/ui';
+import { AccountNavSection } from '@/features/dashboard/components/account-nav-section';
+import { IdentityWorkspacePlaceholder } from '@/features/identity/components/workspace-placeholder';
 import { roleLabels } from '@/features/identity/constants';
+import { useUnreadNotificationCount } from '@/features/notifications/api/hooks';
+import { NotificationBell } from '@/features/notifications/components';
+import {
+  resolveNotificationsHref,
+  resolveProfileHref,
+  resolveSettingsHref,
+} from '@/features/notifications/types';
+import { DashboardSessionProvider } from '@/lib/dashboard-session';
 import { getErrorMessage } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import type { RoleCode, UserProfile } from '@/types/auth';
 import type { CroplandWorkspaceSnapshot } from '@/types/cropland';
 import { useCroplandWorkspace } from '../api/hooks';
-import { formatExtentWithUnit } from '../lib/format';
-import { CroplandProfileView } from './cropland-profile-view';
 import {
   FarmerLeasingView,
   FarmerMonitoringView,
@@ -131,11 +137,11 @@ function CroplandRoleWorkspaceContent({
   const [selectedCropId, setSelectedCropId] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
+  const unreadQuery = useUnreadNotificationCount();
+  const unreadCount = unreadQuery.data?.unreadCount ?? 0;
 
   const switcherRef = useRef<HTMLDivElement>(null);
   const switcherButtonRef = useRef<HTMLButtonElement>(null);
-  const notifRef = useRef<HTMLDivElement>(null);
 
   const hasFarmer = roles.includes('farmer');
   const hasLandowner = roles.includes('landowner');
@@ -192,19 +198,10 @@ function CroplandRoleWorkspaceContent({
       ) {
         setRoleMenuOpen(false);
       }
-      if (
-        notifOpen &&
-        notifRef.current &&
-        event.target instanceof Node &&
-        !notifRef.current.contains(event.target)
-      ) {
-        setNotifOpen(false);
-      }
     };
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (roleMenuOpen) setRoleMenuOpen(false);
-      else if (notifOpen) setNotifOpen(false);
       else setMenuOpen(false);
     };
     document.addEventListener('pointerdown', onPointerDown);
@@ -213,7 +210,7 @@ function CroplandRoleWorkspaceContent({
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [notifOpen, roleMenuOpen]);
+  }, [roleMenuOpen]);
 
   const showError = useCallback((problem: unknown) => {
     setNotice('');
@@ -232,7 +229,6 @@ function CroplandRoleWorkspaceContent({
   const navigateFarmer = useCallback((page: FarmerPageId) => {
     setFarmerPage(page);
     setMenuOpen(false);
-    setNotifOpen(false);
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', `#${page}`);
     }
@@ -241,46 +237,10 @@ function CroplandRoleWorkspaceContent({
   const navigateLandowner = useCallback((page: LandownerPageId) => {
     setLandownerPage(page);
     setMenuOpen(false);
-    setNotifOpen(false);
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', `#${page}`);
     }
   }, []);
-
-  const notifications = useMemo(() => {
-    if (activeRole === 'farmer') {
-      return snapshot.alerts.map((alert) => ({
-        id: alert.cropId,
-        title: `${alert.cropName} (${alert.variety})`,
-        message: alert.alertMessage,
-        onClick: () => {
-          setSelectedCropId(alert.cropId);
-          navigateFarmer('monitoring');
-        },
-      }));
-    }
-    const ownPlotIds = new Set(
-      snapshot.plots.filter((p) => p.ownerId === user.id).map((p) => p.id),
-    );
-    return snapshot.agreements
-      .filter(
-        (a) => a.status === 'pending' && (a.plotOwnerId === user.id || ownPlotIds.has(a.landId)),
-      )
-      .map((agr) => ({
-        id: agr.id,
-        title: `Incoming lease request · ${agr.parcelReference || agr.plotTitle || 'Plot'}`,
-        message: `${formatExtentWithUnit(agr.requestedExtent, agr.extentUnit)} · ${agr.proposedCrop}`,
-        onClick: () => navigateLandowner('leases'),
-      }));
-  }, [
-    activeRole,
-    navigateFarmer,
-    navigateLandowner,
-    snapshot.agreements,
-    snapshot.alerts,
-    snapshot.plots,
-    user.id,
-  ]);
 
   function onSwitcherMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const options = Array.from(
@@ -333,7 +293,21 @@ function CroplandRoleWorkspaceContent({
 
         {/* User & Role Switcher Card */}
         <div className="cropland-user-card">
-          <div className="cropland-user-top">
+          <button
+            type="button"
+            className="cropland-user-top"
+            aria-label="Open your user profile"
+            onClick={() => (isFarmer ? navigateFarmer('profile') : navigateLandowner('profile'))}
+            style={{
+              width: '100%',
+              border: 0,
+              background: 'transparent',
+              padding: 0,
+              textAlign: 'left',
+              cursor: 'pointer',
+              color: 'inherit',
+            }}
+          >
             <span className="cropland-avatar" aria-hidden="true">
               {initialsOf(user.name)}
             </span>
@@ -341,7 +315,7 @@ function CroplandRoleWorkspaceContent({
               <strong>{user.name}</strong>
               <small>{user.mobile}</small>
             </span>
-          </div>
+          </button>
 
           <div className="cropland-switcher" ref={switcherRef}>
             <span className="cropland-switcher-label" id="cl-switcher-caption">
@@ -458,30 +432,27 @@ function CroplandRoleWorkspaceContent({
         </nav>
 
         {/* Account Navigation */}
-        <p className="cropland-nav-label" aria-hidden="true">
-          Account
-        </p>
-        <nav className="cropland-nav" aria-label="Account navigation">
-          <button
-            type="button"
-            aria-current={currentPage === 'profile' ? 'page' : undefined}
-            className={`cropland-nav-btn ${currentPage === 'profile' ? 'active' : ''}`}
-            onClick={() => (isFarmer ? navigateFarmer('profile') : navigateLandowner('profile'))}
-          >
-            <User aria-hidden="true" />
-            <span>Profile &amp; Verification</span>
-          </button>
-          {roles.includes('super_admin') ? (
+        <AccountNavSection
+          variant="cropland"
+          profileHref={resolveProfileHref(activeRole)}
+          notificationsHref={resolveNotificationsHref(activeRole)}
+          settingsHref={resolveSettingsHref(activeRole)}
+          isProfileActive={currentPage === 'profile'}
+          isSettingsActive={false}
+          unreadCount={unreadCount}
+          onProfileClick={() =>
+            isFarmer ? navigateFarmer('profile') : navigateLandowner('profile')
+          }
+          onLogout={onLogout}
+        />
+        {roles.includes('super_admin') ? (
+          <nav className="cropland-nav mt-2" aria-label="Administrative links">
             <Link href="/super-admin/dashboard" prefetch={false} className="cropland-nav-btn">
               <ArrowUpRight aria-hidden="true" />
               <span>Super Admin Portal</span>
             </Link>
-          ) : null}
-          <button type="button" className="cropland-nav-btn" onClick={() => void onLogout()}>
-            <LogOut aria-hidden="true" />
-            <span>Log Out</span>
-          </button>
-        </nav>
+          </nav>
+        ) : null}
       </aside>
 
       {/* Topbar */}
@@ -522,46 +493,15 @@ function CroplandRoleWorkspaceContent({
             />
             <span className="hidden sm:inline">Refresh</span>
           </Button>
-          <div className="cropland-bell-wrap" ref={notifRef}>
-            <button
-              type="button"
-              className="cropland-bell-btn"
-              aria-label={`Notifications (${notifications.length})`}
-              aria-expanded={notifOpen}
-              onClick={() => setNotifOpen((open) => !open)}
-            >
-              <Bell className="h-4 w-4" aria-hidden="true" />
-              {notifications.length > 0 ? (
-                <span className="cropland-bell-badge">{notifications.length}</span>
-              ) : null}
-            </button>
-            {notifOpen ? (
-              <div className="cropland-notif-popover" role="dialog" aria-label="Workspace alerts">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#5d6658]">
-                  {isFarmer ? 'Crop Health & Harvest Alerts' : 'Incoming Lease Requests'}
-                </p>
-                {notifications.length === 0 ? (
-                  <p className="mt-2 text-xs text-[#5d6658]">All clear — no pending alerts.</p>
-                ) : (
-                  <div className="mt-2 grid gap-2">
-                    {notifications.map((n) => (
-                      <button
-                        key={n.id}
-                        type="button"
-                        onClick={n.onClick}
-                        className="rounded-xl border border-[#0f4021]/10 bg-[#faf8f2] p-2.5 text-left transition hover:bg-[#edf5e7]"
-                      >
-                        <p className="text-xs font-bold text-[#17231a]">{n.title}</p>
-                        <p className="mt-0.5 text-xs text-[#5d6658]">{n.message}</p>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : null}
-          </div>
+          <NotificationBell activeRole={activeRole} />
 
-          <div className="cropland-topbar-user">
+          <button
+            type="button"
+            className="cropland-topbar-user"
+            aria-label="Open your user profile"
+            onClick={() => (isFarmer ? navigateFarmer('profile') : navigateLandowner('profile'))}
+            style={{ border: 0, background: 'transparent', cursor: 'pointer', color: 'inherit' }}
+          >
             <span className="cropland-avatar cropland-avatar-sm" aria-hidden="true">
               {initialsOf(user.name)}
             </span>
@@ -569,7 +509,7 @@ function CroplandRoleWorkspaceContent({
               <strong>{user.name}</strong>
               <small>{user.mobile}</small>
             </span>
-          </div>
+          </button>
 
           <button type="button" className="cropland-logout-btn" onClick={() => void onLogout()}>
             <LogOut className="h-4 w-4" aria-hidden="true" />
@@ -617,12 +557,9 @@ function CroplandRoleWorkspaceContent({
               </p>
             </section>
           ) : currentPage === 'profile' ? (
-            <CroplandProfileView
-              user={user}
-              activeRole={activeRole}
-              roles={roles}
-              onSwitchRole={onSwitchRole}
-            />
+            <DashboardSessionProvider value={{ user, activeRole, roles, onSwitchRole }}>
+              <IdentityWorkspacePlaceholder />
+            </DashboardSessionProvider>
           ) : isFarmer ? (
             farmerPage === 'overview' ? (
               <FarmerOverviewView
