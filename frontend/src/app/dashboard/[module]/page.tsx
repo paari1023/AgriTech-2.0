@@ -41,9 +41,10 @@ export default async function DashboardModulePage({
     redirect(resolveProfileHref(resolvedSearchParams?.workspace));
   }
 
-  return (
-    <DashboardApp moduleKey={moduleKey} view={resolvedSearchParams?.view ?? null}>
-      {modulePages[moduleKey]}
-    </DashboardApp>
-  );
+  const query = await searchParams;
+  if (moduleKey === 'logistics' && query.workspace === 'buyer') {
+    redirect('/dashboard/market?workspace=buyer#buyer-transport');
+  }
+
+  return <DashboardApp moduleKey={moduleKey}>{modulePages[moduleKey]}</DashboardApp>;
 }

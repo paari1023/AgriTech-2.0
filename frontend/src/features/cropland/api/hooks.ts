@@ -25,7 +25,9 @@ import {
   reviewCultivationPlan,
   setPlotAvailability,
   updateCultivationPlan,
+  updateLandPlotDetails,
   updateTaskStatus,
+  uploadPlotDocument,
   verifyPlotOwnership,
   verifyPlotSuitability,
   withdrawLeaseAgreement,
@@ -129,6 +131,18 @@ export function useRegisterLandPlot() {
   return useCroplandMutation(registerLandPlot);
 }
 
+export function useUpdateLandPlotDetails() {
+  return useCroplandMutation(
+    ({
+      plotId,
+      payload,
+    }: {
+      plotId: string;
+      payload: Parameters<typeof updateLandPlotDetails>[1];
+    }) => updateLandPlotDetails(plotId, payload),
+  );
+}
+
 export function useVerifyPlotOwnership() {
   return useCroplandMutation(
     ({ plotId, payload }: { plotId: string; payload: Parameters<typeof verifyPlotOwnership>[1] }) =>
@@ -145,6 +159,13 @@ export function useVerifyPlotSuitability() {
       plotId: string;
       payload: Parameters<typeof verifyPlotSuitability>[1];
     }) => verifyPlotSuitability(plotId, payload),
+  );
+}
+
+export function useUploadPlotDocument() {
+  return useCroplandMutation(
+    ({ plotId, payload }: { plotId: string; payload: Parameters<typeof uploadPlotDocument>[1] }) =>
+      uploadPlotDocument(plotId, payload),
   );
 }
 

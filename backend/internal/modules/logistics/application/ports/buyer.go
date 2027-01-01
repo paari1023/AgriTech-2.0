@@ -8,4 +8,6 @@ import (
 
 type BuyerRepository interface {
 	ListDeliveries(context.Context, string) ([]domain.BuyerDelivery, error)
+	RequestDelivery(context.Context, string, domain.RequestBuyerDelivery) (domain.BuyerDelivery, error)
+	CancelDelivery(context.Context, string, string) error
 }

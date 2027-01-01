@@ -138,11 +138,27 @@ export type StorageBookingSummary = {
   notes?: string;
 };
 
+export type IncomingStorageBooking = {
+  id: string;
+  bookingCode: string;
+  buyerName: string;
+  bayCode: string;
+  storageKind: 'cold' | 'dry' | string;
+  requestedQtyKg: number;
+  allocatedQtyKg: number;
+  fromDate?: string;
+  toDate?: string;
+  durationDays: number;
+  status: string;
+  notes?: string;
+};
+
 export type ReceivingOverview = {
   warehouse?: WarehouseRecord | null;
   bays: WarehouseBay[];
   draftReceipts: StockMovement[];
   incomingDeliveries?: IncomingDelivery[];
+  incomingBookings?: IncomingStorageBooking[];
   plannedBooking?: StorageBookingSummary | null;
 };
 

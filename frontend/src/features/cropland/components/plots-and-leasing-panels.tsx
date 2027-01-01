@@ -88,8 +88,6 @@ export function LandAndVerificationPanel({
   const [extentUnit, setExtentUnit] = useState<ExtentUnit>('acres');
   const [soilType, setSoilType] = useState<SoilType>('loamy');
   const [irrigationSource, setIrrigationSource] = useState<IrrigationSource>('canal');
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
   const [leaseRateLkr, setLeaseRateLkr] = useState('65000');
   const [minLeaseMonths, setMinLeaseMonths] = useState('4');
   const [maxLeaseMonths, setMaxLeaseMonths] = useState('18');
@@ -120,8 +118,6 @@ export function LandAndVerificationPanel({
       extentUnit,
       soilType,
       irrigationSource,
-      latitude: latitude.trim() === '' ? null : Number(latitude),
-      longitude: longitude.trim() === '' ? null : Number(longitude),
       description,
       leaseRateLkr: Number(leaseRateLkr || '0'),
       minLeaseMonths: Number(minLeaseMonths),
@@ -140,8 +136,6 @@ export function LandAndVerificationPanel({
       setParcelReference('');
       setDeedReference('');
       setLocationAddress('');
-      setLatitude('');
-      setLongitude('');
       setDescription('');
       onNotice('Land plot registered and queued for Land Registry & Environmental verification.');
       await onRefresh();
@@ -366,31 +360,6 @@ export function LandAndVerificationPanel({
                     </option>
                   ))}
                 </select>
-              </label>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
-                Latitude (Optional)
-                <input
-                  type="number"
-                  step="any"
-                  className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-3 py-2 text-sm text-[#1a1a17]"
-                  placeholder="8.3114"
-                  value={latitude}
-                  onChange={(e) => setLatitude(e.target.value)}
-                />
-              </label>
-              <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
-                Longitude (Optional)
-                <input
-                  type="number"
-                  step="any"
-                  className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-3 py-2 text-sm text-[#1a1a17]"
-                  placeholder="80.4037"
-                  value={longitude}
-                  onChange={(e) => setLongitude(e.target.value)}
-                />
               </label>
             </div>
 

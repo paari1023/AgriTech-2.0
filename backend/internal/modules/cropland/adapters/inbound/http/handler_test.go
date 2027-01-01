@@ -661,3 +661,102 @@ func TestCroplandHTTPIntegrationSecurityAndWorkflows(t *testing.T) {
 		t.Fatalf("GET harvest passport = %d body=%s", passportRes.Code, passportRes.Body.String())
 	}
 }
+
+func TestCroplandPlotDocumentUploadAutoApprovalAndSecurity(t *testing.T) {
+	router, tokens := setupTestServer()
+
+	// Register a pending plot as landowner
+	createPlotRes := doJSONRequest(t, router, http.MethodPost, "/api/cropland/plots", tokens[httpOwnerID], testOrigin, `{
+		"regionId":"`+httpRegionID+`",
+		"title":"Mihintale Document Plot",
+		"parcelReference":"ANP-DOC-88",
+		"deedReference":"LR-DOC-88",
+		"locationAddress":"Mihintale, Anuradhapura",
+		"extent":3.5,
+		"extentUnit":"acres",
+		"soilType":"loamy",
+		"irrigationSource":"canal",
+		"leaseRateLkr":75000,
+		"minLeaseMonths":4,
+		"maxLeaseMonths":12
+	}`)
+	if createPlotRes.Code != http.StatusCreated {
+		t.Fatalf("POST /api/cropland/plots = %d body=%s", createPlotRes.Code, createPlotRes.Body.String())
+	}
+	var created struct {
+		Plot domain.LandPlot `json:"plot"`
+	}
+	_ = json.Unmarshal(createPlotRes.Body.Bytes(), &created)
+	plotID := created.Plot.ID
+
+	validPDFDataURL := "data:application/pdf;base64," + base64.StdEncoding.EncodeToString([]byte("%PDF-1.4 Title Deed Scan"))
+	validBody := fmt.Sprintf(`{"documentType":"title_deed","fileName":"title-deed.pdf","mimeType":"application/pdf","fileDataUrl":%q}`, validPDFDataURL)
+
+	// 1. Unauthenticated caller -> 401
+	if res := doJSONRequest(t, router, http.MethodPost, "/api/cropland/plots/"+plotID+"/documents", "", testOrigin, validBody); res.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated upload = %d; want 401", res.Code)
+	}
+
+	// 2. Bad origin -> 403
+	if res := doJSONRequest(t, router, http.MethodPost, "/api/cropland/plots/"+plotID+"/documents", tokens[httpOwnerID], "https://evil.example", validBody); res.Code != http.StatusForbidden {
+		t.Fatalf("bad origin upload = %d; want 403", res.Code)
+	}
+
+	// 3. Non-landowner (farmer) -> 403
+	if res := doJSONRequest(t, router, http.MethodPost, "/api/cropland/plots/"+plotID+"/documents", tokens[httpFarmerID], testOrigin, validBody); res.Code != http.StatusForbidden {
+		t.Fatalf("farmer upload = %d; want 403", res.Code)
+	}
+
+	// 4. Unsupported MIME type -> 400
+	badMime := `{"documentType":"title_deed","fileName":"notes.txt","mimeType":"text/plain","fileDataUrl":"data:text/plain;base64,aGVsbG8="}`
+	if res := doJSONRequest(t, router, http.MethodPost, "/api/cropland/plots/"+plotID+"/documents", tokens[httpOwnerID], testOrigin, badMime); res.Code != http.StatusBadRequest {
+		t.Fatalf("unsupported mime upload = %d; want 400 body=%s", res.Code, res.Body.String())
+	}
+
+	// 5. Oversized payload (> 5 MB decoded) -> 400 or 413
+	hugeDataURL := "data:application/pdf;base64," + base64.StdEncoding.EncodeToString(make([]byte, domain.MaxLandDocumentBytes+1024))
+	hugeBody := fmt.Sprintf(`{"documentType":"survey_plan","fileName":"huge.pdf","mimeType":"application/pdf","fileDataUrl":%q}`, hugeDataURL)
+	if res := doJSONRequest(t, router, http.MethodPost, "/api/cropland/plots/"+plotID+"/documents", tokens[httpOwnerID], testOrigin, hugeBody); res.Code != http.StatusBadRequest && res.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized upload = %d; want 400 or 413", res.Code)
+	}
+
+	// 6. Valid landowner document upload -> 200 and dual-verified
+	uploadRes := doJSONRequest(t, router, http.MethodPost, "/api/cropland/plots/"+plotID+"/documents", tokens[httpOwnerID], testOrigin, validBody)
+	if uploadRes.Code != http.StatusOK {
+		t.Fatalf("valid document upload = %d; want 200 body=%s", uploadRes.Code, uploadRes.Body.String())
+	}
+	var verified struct {
+		Plot domain.LandPlot `json:"plot"`
+	}
+	_ = json.Unmarshal(uploadRes.Body.Bytes(), &verified)
+	if verified.Plot.OwnershipStatus != "verified" || verified.Plot.SuitabilityStatus != "approved" || verified.Plot.VerificationStatus != "verified" {
+		t.Fatalf("expected dual-verified plot, got ownership=%q suitability=%q verification=%q",
+			verified.Plot.OwnershipStatus, verified.Plot.SuitabilityStatus, verified.Plot.VerificationStatus)
+	}
+
+	// 7. Verified plot can now be published for lease immediately
+	publishRes := doJSONRequest(t, router, http.MethodPost, "/api/cropland/plots/"+plotID+"/availability", tokens[httpOwnerID], testOrigin, `{
+		"available":true,"leaseRateLkr":75000,"minLeaseMonths":4,"maxLeaseMonths":12
+	}`)
+	if publishRes.Code != http.StatusOK {
+		t.Fatalf("publish after document verification = %d; want 200 body=%s", publishRes.Code, publishRes.Body.String())
+	}
+
+	// 8. Owner can edit plot details via PATCH /api/cropland/plots/{plotId}
+	patchRes := doJSONRequest(t, router, http.MethodPatch, "/api/cropland/plots/"+plotID, tokens[httpOwnerID], testOrigin, `{
+		"regionId":"`+httpRegionID+`",
+		"title":"Mihintale Edited Plot",
+		"addressLine1":"No. 8, Main Canal Road",
+		"addressCity":"Anuradhapura",
+		"extent":4.0,
+		"extentUnit":"acres",
+		"soilType":"clay",
+		"irrigationSource":"reservoir",
+		"leaseRateLkr":82000,
+		"minLeaseMonths":4,
+		"maxLeaseMonths":18
+	}`)
+	if patchRes.Code != http.StatusOK || !strings.Contains(patchRes.Body.String(), `"Mihintale Edited Plot"`) {
+		t.Fatalf("PATCH /api/cropland/plots/{id} = %d; want 200 body=%s", patchRes.Code, patchRes.Body.String())
+	}
+}
