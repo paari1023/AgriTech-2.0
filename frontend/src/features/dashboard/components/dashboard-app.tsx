@@ -302,19 +302,24 @@ function DashboardAppInner({
   }, [sessionRestore, router, moduleKey]);
 
   useEffect(() => {
+    let cancelled = false;
     const syncWorkspacePage = () => {
-      const hash = window.location.hash;
-      const sellerId = hash.replace(/^#seller-/, '');
-      const sellerPage = sellerPages.find((item) => item.id === sellerId);
-      setSellerPage(sellerPage?.id ?? 'listings');
-      const buyerId = hash.replace(/^#buyer-/, '');
-      const buyerPage = buyerPages.find((item) => item.id === buyerId);
-      setBuyerPage(buyerPage?.id ?? 'marketplace');
+      queueMicrotask(() => {
+        if (cancelled) return;
+        const hash = window.location.hash;
+        const sellerId = hash.replace(/^#seller-/, '');
+        const sellerPage = sellerPages.find((item) => item.id === sellerId);
+        setSellerPage(sellerPage?.id ?? 'listings');
+        const buyerId = hash.replace(/^#buyer-/, '');
+        const buyerPage = buyerPages.find((item) => item.id === buyerId);
+        setBuyerPage(buyerPage?.id ?? 'marketplace');
+      });
     };
     syncWorkspacePage();
     window.addEventListener('hashchange', syncWorkspacePage);
     window.addEventListener('popstate', syncWorkspacePage);
     return () => {
+      cancelled = true;
       window.removeEventListener('hashchange', syncWorkspacePage);
       window.removeEventListener('popstate', syncWorkspacePage);
     };

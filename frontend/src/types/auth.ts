@@ -43,6 +43,8 @@ export type UserProfile = {
   email?: string;
   mobile: string;
   status: string;
+  nicNo?: string;
+  nicVerified?: boolean;
   roles: string[];
   permissions: string[];
   assignments?: AdminAssignmentSummary[];
