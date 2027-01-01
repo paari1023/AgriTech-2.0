@@ -341,7 +341,10 @@ export function GoogleAddressPicker({
         <div style={{ marginTop: 8 }}>
           <button
             type="button"
-            onClick={() => setShowMap((prev) => !prev)}
+            onClick={() => {
+              setMapFailed(false);
+              setShowMap((prev) => !prev);
+            }}
             style={{
               padding: '6px 12px',
               borderRadius: 6,
@@ -355,11 +358,6 @@ export function GoogleAddressPicker({
           >
             {showMap ? 'Hide Map' : 'Search & Drop Pin on Map'}
           </button>
-          {selectedCoords && value ? (
-            <span style={{ marginLeft: 10, fontSize: 12, color: '#4d6552' }}>
-              Selected: {value}
-            </span>
-          ) : null}
         </div>
       ) : null}
       {showMapPin && showMap && !mapFailed ? (
