@@ -20,28 +20,23 @@ const (
 
 func TestLandPlotDualVerificationAndAvailabilityGates(t *testing.T) {
 	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
-	lat := 8.3114
-	PlotRejectHalfCoord := CreatePlotInput{
+	plotInput := CreatePlotInput{
 		RegionID:         testRegionID,
 		Title:            "Mihintale Paddy Block",
-		ParcelReference:  "ANP-2026-10",
-		DeedReference:    "LR-99881",
-		LocationAddress:  "Mihintale, Anuradhapura",
+		AddressLine1:     "No. 14, Tank Road",
+		AddressLine2:     "Mihintale",
+		AddressCity:      "Anuradhapura",
 		Extent:           5.0,
 		ExtentUnit:       "acres",
 		SoilType:         "clay",
 		IrrigationSource: "canal",
-		Latitude:         &lat,
 	}
-	if _, err := NewLandPlot(testOwnerID, PlotRejectHalfCoord); !errors.Is(err, ErrValidation) {
-		t.Fatalf("expected validation error for missing longitude, got %v", err)
-	}
-
-	lng := 80.4037
-	PlotRejectHalfCoord.Longitude = &lng
-	plot, err := NewLandPlot(testOwnerID, PlotRejectHalfCoord)
+	plot, err := NewLandPlot(testOwnerID, plotInput)
 	if err != nil {
 		t.Fatalf("NewLandPlot() error = %v", err)
+	}
+	if plot.LocationAddress != "No. 14, Tank Road, Mihintale, Anuradhapura" {
+		t.Fatalf("LocationAddress = %q; want composed 3-line address", plot.LocationAddress)
 	}
 	plot.ID = "20000000-0000-4000-8000-000000000001"
 
@@ -437,5 +432,161 @@ func TestRefreshCropAlertPreservesDiagnosticMessageWithoutLatestObservation(t *t
 	}
 	if refreshedWatch.AlertMessage != watchCrop.AlertMessage {
 		t.Fatalf("AlertMessage = %q; want preserved watch message %q", refreshedWatch.AlertMessage, watchCrop.AlertMessage)
+	}
+}
+
+func TestApplyPlotDocumentVerificationAutoApprovesAndEnforcesGuards(t *testing.T) {
+	now := time.Date(2027, 1, 1, 10, 0, 0, 0, time.UTC)
+	pendingPlot := LandPlot{
+		ID:                 "20000000-0000-4000-8000-000000000099",
+		OwnerID:            testOwnerID,
+		RegionID:           testRegionID,
+		Title:              "Kalawewa Deed Parcel",
+		ParcelReference:    "ANP-DOC-01",
+		DeedReference:      "LR-DOC-01",
+		LocationAddress:    "Galnewa, Anuradhapura",
+		Extent:             4.0,
+		ExtentUnit:         "acres",
+		SoilType:           "loamy",
+		IrrigationSource:   "canal",
+		OwnershipStatus:    "pending",
+		SuitabilityStatus:  "pending",
+		VerificationStatus: "pending",
+	}
+
+	validPDF := "data:application/pdf;base64," + base64.StdEncoding.EncodeToString([]byte("%PDF-1.4 sample title deed content"))
+
+	// Non-owner is rejected with ErrForbidden
+	if _, err := ApplyPlotDocumentVerification(pendingPlot, testFarmerID, UploadPlotDocumentInput{
+		DocumentType: "title_deed",
+		FileName:     "deed.pdf",
+		MimeType:     "application/pdf",
+		FileDataURL:  validPDF,
+	}, now); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for non-owner, got %v", err)
+	}
+
+	// Unsupported MIME type is rejected with ErrValidation
+	if _, err := ApplyPlotDocumentVerification(pendingPlot, testOwnerID, UploadPlotDocumentInput{
+		DocumentType: "title_deed",
+		FileName:     "script.exe",
+		MimeType:     "application/x-msdownload",
+		FileDataURL:  "data:application/x-msdownload;base64,TVqQ",
+	}, now); !errors.Is(err, ErrValidation) {
+		t.Fatalf("expected ErrValidation for unsupported MIME type, got %v", err)
+	}
+
+	// Oversized file (> 5 MB) is rejected with ErrValidation
+	oversized := "data:application/pdf;base64," + base64.StdEncoding.EncodeToString(make([]byte, MaxLandDocumentBytes+1))
+	if _, err := ApplyPlotDocumentVerification(pendingPlot, testOwnerID, UploadPlotDocumentInput{
+		DocumentType: "survey_plan",
+		FileName:     "huge-survey.pdf",
+		MimeType:     "application/pdf",
+		FileDataURL:  oversized,
+	}, now); !errors.Is(err, ErrValidation) {
+		t.Fatalf("expected ErrValidation for >5MB document, got %v", err)
+	}
+
+	// Valid owner upload auto-approves both Land Registry and Environmental verification
+	verified, err := ApplyPlotDocumentVerification(pendingPlot, testOwnerID, UploadPlotDocumentInput{
+		DocumentType: "title_deed",
+		FileName:     "kalawewa-deed.pdf",
+		MimeType:     "application/pdf",
+		FileDataURL:  validPDF,
+	}, now)
+	if err != nil {
+		t.Fatalf("ApplyPlotDocumentVerification() error = %v", err)
+	}
+	if verified.OwnershipStatus != "verified" || verified.SuitabilityStatus != "approved" || verified.VerificationStatus != "verified" {
+		t.Fatalf("expected dual verified plot, got ownership=%q suitability=%q verification=%q",
+			verified.OwnershipStatus, verified.SuitabilityStatus, verified.VerificationStatus)
+	}
+	if verified.VerifiedDate == nil || verified.OwnershipReviewedAt == nil || verified.SuitabilityReviewedAt == nil {
+		t.Fatalf("expected verification timestamps to be populated")
+	}
+	if !strings.Contains(verified.OwnershipNotes, "kalawewa-deed.pdf") || !strings.Contains(verified.SuitabilityNotes, "sha256:") {
+		t.Fatalf("expected document metadata in notes, got ownership=%q suitability=%q",
+			verified.OwnershipNotes, verified.SuitabilityNotes)
+	}
+
+	// Re-uploading on an already verified plot returns ErrConflict
+	if _, err := ApplyPlotDocumentVerification(verified, testOwnerID, UploadPlotDocumentInput{
+		DocumentType: "survey_plan",
+		FileName:     "survey.png",
+		MimeType:     "image/png",
+		FileDataURL:  "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("pngdata")),
+	}, now); !errors.Is(err, ErrConflict) {
+		t.Fatalf("expected ErrConflict for already verified plot, got %v", err)
+	}
+}
+
+func TestApplyPlotDetailsUpdateAndDualDocumentAutoVerify(t *testing.T) {
+	now := time.Date(2027, 1, 2, 10, 0, 0, 0, time.UTC)
+	plot, err := NewLandPlot(testOwnerID, CreatePlotInput{
+		RegionID:         testRegionID,
+		Title:            "Galnewa Field",
+		AddressLine1:     "Block 4, Canal Road",
+		AddressCity:      "Galnewa",
+		Extent:           3.0,
+		ExtentUnit:       "acres",
+		SoilType:         "loamy",
+		IrrigationSource: "canal",
+	})
+	if err != nil {
+		t.Fatalf("NewLandPlot() error = %v", err)
+	}
+	plot.ID = "20000000-0000-4000-8000-000000000088"
+
+	regDoc := &PlotDocumentUpload{
+		FileName:    "land-reg.pdf",
+		MimeType:    "application/pdf",
+		FileDataURL: "data:application/pdf;base64," + base64.StdEncoding.EncodeToString([]byte("%PDF-1.4 reg")),
+	}
+	ownDoc := &PlotDocumentUpload{
+		FileName:    "land-ownership.png",
+		MimeType:    "image/png",
+		FileDataURL: "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("pngbytes")),
+	}
+
+	// Non-owner cannot edit plot details
+	if _, err := ApplyPlotDetailsUpdate(plot, testFarmerID, UpdatePlotDetailsInput{
+		RegionID:         testRegionID,
+		Title:            "Hijacked Field",
+		LocationAddress:  "Galnewa",
+		Extent:           3.0,
+		ExtentUnit:       "acres",
+		SoilType:         "loamy",
+		IrrigationSource: "canal",
+	}, now); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("expected ErrForbidden for non-owner edit, got %v", err)
+	}
+
+	// Owner edits plot details and uploads both verification documents -> auto-verified
+	updated, err := ApplyPlotDetailsUpdate(plot, testOwnerID, UpdatePlotDetailsInput{
+		RegionID:            testRegionID,
+		Title:               "Galnewa Updated Field",
+		AddressLine1:        "No. 22, Canal Road",
+		AddressLine2:        "Galnewa North",
+		AddressCity:         "Anuradhapura",
+		Extent:              4.5,
+		ExtentUnit:          "acres",
+		SoilType:            "clay",
+		IrrigationSource:    "reservoir",
+		LeaseRateLKR:        85000,
+		MinLeaseMonths:      6,
+		MaxLeaseMonths:      18,
+		LandRegistrationDoc: regDoc,
+		LandOwnershipDoc:    ownDoc,
+	}, now)
+	if err != nil {
+		t.Fatalf("ApplyPlotDetailsUpdate() error = %v", err)
+	}
+	if updated.Title != "Galnewa Updated Field" || updated.Extent != 4.5 || updated.VerificationStatus != "verified" {
+		t.Fatalf("expected updated & verified plot, got title=%q extent=%.1f status=%q",
+			updated.Title, updated.Extent, updated.VerificationStatus)
+	}
+	if updated.LandRegistrationDocName != "land-reg.pdf" || updated.LandOwnershipDocName != "land-ownership.png" {
+		t.Fatalf("expected both doc names saved, got reg=%q own=%q",
+			updated.LandRegistrationDocName, updated.LandOwnershipDocName)
 	}
 }

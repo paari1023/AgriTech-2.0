@@ -237,13 +237,13 @@ function CropLifecycleExtensionsContent({
   }
 
   return (
-    <section className="border-[#1f4d2b]/12 grid gap-4 rounded-3xl border bg-white p-6">
+    <section className="border-[#0f4021]/12 grid gap-4 rounded-3xl border bg-white p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-lg font-bold text-[#1f4d2b]">
+          <h3 className="text-lg font-bold text-[#0f4021]">
             Seasonal Schedule, Soil &amp; PHI Compliance, Timeline &amp; Batch Passport
           </h3>
-          <p className="text-xs text-[#6b4423]">
+          <p className="text-xs text-[#5d6658]">
             Operational agronomy controls and downstream traceability for {crop.cropName} (
             {crop.variety}).
           </p>
@@ -251,7 +251,7 @@ function CropLifecycleExtensionsContent({
         {phiStatus.clear ? (
           <span
             data-testid="phi-status-badge"
-            className="rounded-full border border-[#4c8c3a]/40 bg-[#e6f3e3] px-3 py-1 text-xs font-semibold text-[#1f4d2b]"
+            className="rounded-full border border-[#4c8c3a]/40 bg-[#e6f3e3] px-3 py-1 text-xs font-semibold text-[#0f4021]"
           >
             PHI Clear for Harvest
           </span>
@@ -269,7 +269,7 @@ function CropLifecycleExtensionsContent({
       <div
         role="tablist"
         aria-label="Crop agronomy and traceability views"
-        className="flex flex-wrap gap-2 rounded-2xl bg-[#fbf6e9] p-1.5"
+        className="flex flex-wrap gap-2 rounded-2xl bg-[#faf6ec] p-1.5"
       >
         {(
           [
@@ -292,8 +292,8 @@ function CropLifecycleExtensionsContent({
               onClick={() => setSubTab(item.key)}
               className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold ${
                 active
-                  ? 'bg-[#1f4d2b] text-[#fbf6e9]'
-                  : 'bg-transparent text-[#1f4d2b] hover:bg-white/80'
+                  ? 'bg-[#0f4021] text-[#faf6ec]'
+                  : 'bg-transparent text-[#0f4021] hover:bg-white/80'
               }`}
             >
               {item.label}
@@ -306,22 +306,20 @@ function CropLifecycleExtensionsContent({
         <div className="grid gap-4">
           {isCropFarmer && crop.growthStage !== 'harvested' ? (
             <form
-              className="grid gap-3 rounded-2xl border border-[#1f4d2b]/10 bg-[#fbf6e9]/50 p-4"
+              className="grid gap-3 rounded-2xl border border-[#0f4021]/10 bg-[#faf6ec]/50 p-4"
               onSubmit={(e) => void handleCreateTask(e)}
             >
-              <p className="text-xs font-bold uppercase tracking-wider text-[#1f4d2b]">
-                Add Custom Field Task
-              </p>
+              <p className="text-xs font-semibold text-[#0f4021]">Add Custom Field Task</p>
               {taskFormError ? (
                 <p className="text-xs text-[#8d3e24]" role="alert">
                   {taskFormError}
                 </p>
               ) : null}
               <div className="grid gap-2.5 sm:grid-cols-3">
-                <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
+                <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#0f4021]">
                   Category
                   <select
-                    className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-2.5 py-1.5 text-xs"
+                    className="w-full min-w-0 rounded-xl border border-[#0f4021]/20 bg-white px-2.5 py-1.5 text-xs"
                     value={taskType}
                     onChange={(e) => setTaskType(e.target.value as TaskType)}
                   >
@@ -332,22 +330,22 @@ function CropLifecycleExtensionsContent({
                     ))}
                   </select>
                 </label>
-                <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
+                <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#0f4021]">
                   Task Title
                   <input
                     type="text"
-                    className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-2.5 py-1.5 text-xs"
+                    className="w-full min-w-0 rounded-xl border border-[#0f4021]/20 bg-white px-2.5 py-1.5 text-xs"
                     placeholder="e.g. Clear bund weed growth"
                     value={taskTitle}
                     onChange={(e) => setTaskTitle(e.target.value)}
                     required
                   />
                 </label>
-                <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
+                <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#0f4021]">
                   Due Date
                   <input
                     type="date"
-                    className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-2.5 py-1.5 text-xs"
+                    className="w-full min-w-0 rounded-xl border border-[#0f4021]/20 bg-white px-2.5 py-1.5 text-xs"
                     value={taskDueDate}
                     onChange={(e) => setTaskDueDate(e.target.value)}
                     required
@@ -357,7 +355,7 @@ function CropLifecycleExtensionsContent({
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="text"
-                  className="min-w-0 flex-1 rounded-xl border border-[#1f4d2b]/20 bg-white px-2.5 py-1.5 text-xs"
+                  className="min-w-0 flex-1 rounded-xl border border-[#0f4021]/20 bg-white px-2.5 py-1.5 text-xs"
                   placeholder="Optional instructions"
                   value={taskDescription}
                   onChange={(e) => setTaskDescription(e.target.value)}
@@ -365,7 +363,7 @@ function CropLifecycleExtensionsContent({
                 <button
                   type="submit"
                   disabled={taskBusy}
-                  className="cursor-pointer rounded-full bg-[#1f4d2b] px-4 py-1.5 text-xs font-semibold text-[#fbf6e9] disabled:opacity-60"
+                  className="cursor-pointer rounded-full bg-[#0f4021] px-4 py-1.5 text-xs font-semibold text-[#faf6ec] disabled:opacity-60"
                 >
                   Add Task
                 </button>
@@ -374,27 +372,27 @@ function CropLifecycleExtensionsContent({
           ) : null}
 
           {tasks.length === 0 ? (
-            <p className="text-xs text-[#6b4423]">No seasonal tasks scheduled for this crop yet.</p>
+            <p className="text-xs text-[#5d6658]">No seasonal tasks scheduled for this crop yet.</p>
           ) : (
             <div className="grid gap-2.5">
               {tasks.map((task) => (
                 <div
                   key={task.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#1f4d2b]/10 bg-[#fbf6e9]/55 p-3 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#0f4021]/10 bg-[#faf6ec]/55 p-3 text-xs"
                 >
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <strong className="text-[#1f4d2b]">{task.title}</strong>
-                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#6b4423]">
+                      <strong className="text-[#0f4021]">{task.title}</strong>
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#5d6658]">
                         {TASK_TYPE_LABELS[task.taskType] ?? task.taskType}
                       </span>
                       {task.autoGenerated ? (
-                        <span className="rounded-full bg-[#e9b949]/40 px-2 py-0.5 text-[10px] font-semibold text-[#1f4d2b]">
+                        <span className="rounded-full bg-[#e9b949]/40 px-2 py-0.5 text-[10px] font-semibold text-[#0f4021]">
                           Auto Milestone
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-0.5 text-[#6b4423]">
+                    <p className="mt-0.5 text-[#5d6658]">
                       Due <strong>{task.dueDate}</strong>
                       {task.description ? ` · ${task.description}` : ''}
                     </p>
@@ -403,10 +401,10 @@ function CropLifecycleExtensionsContent({
                     <span
                       className={`rounded-full px-2.5 py-0.5 font-semibold ${
                         task.status === 'completed'
-                          ? 'bg-[#e6f3e3] text-[#1f4d2b]'
+                          ? 'bg-[#e6f3e3] text-[#0f4021]'
                           : task.status === 'overdue'
                             ? 'bg-[#fceae3] text-[#8d3e24]'
-                            : 'bg-[#fdf3d7] text-[#6b4423]'
+                            : 'bg-[#fdf3d7] text-[#5d6658]'
                       }`}
                     >
                       {formatStatusBadge(task.status)}
@@ -416,7 +414,7 @@ function CropLifecycleExtensionsContent({
                         type="button"
                         disabled={taskBusy}
                         onClick={() => void handleTransitionTask(task, 'completed')}
-                        className="cursor-pointer rounded-full bg-[#1f4d2b] px-2.5 py-1 text-[11px] font-semibold text-[#fbf6e9]"
+                        className="cursor-pointer rounded-full bg-[#0f4021] px-2.5 py-1 text-[11px] font-semibold text-[#faf6ec]"
                       >
                         Complete
                       </button>
@@ -426,7 +424,7 @@ function CropLifecycleExtensionsContent({
                         type="button"
                         disabled={taskBusy}
                         onClick={() => void handleTransitionTask(task, 'pending')}
-                        className="cursor-pointer rounded-full border border-[#1f4d2b]/30 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1f4d2b]"
+                        className="cursor-pointer rounded-full border border-[#0f4021]/30 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0f4021]"
                       >
                         Reopen
                       </button>
@@ -442,12 +440,10 @@ function CropLifecycleExtensionsContent({
       {subTab === 'soil_inputs' ? (
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="grid min-w-0 content-start gap-3">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#1f4d2b]">
-              Plot Soil Readings
-            </p>
+            <p className="text-xs font-semibold text-[#0f4021]">Plot Soil Readings</p>
             {canRecordSoil && crop.landId ? (
               <form
-                className="grid min-w-0 gap-2.5 rounded-2xl border border-[#1f4d2b]/10 bg-[#fbf6e9]/50 p-3.5"
+                className="grid min-w-0 gap-2.5 rounded-2xl border border-[#0f4021]/10 bg-[#faf6ec]/50 p-3.5"
                 onSubmit={(e) => void handleRecordSoil(e)}
               >
                 {soilError ? (
@@ -456,38 +452,38 @@ function CropLifecycleExtensionsContent({
                   </p>
                 ) : null}
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
+                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#0f4021]">
                     Soil pH (0–14)
                     <input
                       type="number"
                       step="0.1"
                       min="0"
                       max="14"
-                      className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-2.5 py-1.5 text-xs"
+                      className="w-full min-w-0 rounded-xl border border-[#0f4021]/20 bg-white px-2.5 py-1.5 text-xs"
                       value={phLevel}
                       onChange={(e) => setPhLevel(e.target.value)}
                       required
                     />
                   </label>
-                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
+                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#0f4021]">
                     Moisture (%)
                     <input
                       type="number"
                       step="0.5"
                       min="0"
                       max="100"
-                      className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-2.5 py-1.5 text-xs"
+                      className="w-full min-w-0 rounded-xl border border-[#0f4021]/20 bg-white px-2.5 py-1.5 text-xs"
                       value={moisturePct}
                       onChange={(e) => setMoisturePct(e.target.value)}
                       required
                     />
                   </label>
                 </div>
-                <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
+                <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#0f4021]">
                   NPK &amp; Soil Observations
                   <input
                     type="text"
-                    className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-2.5 py-1.5 text-xs"
+                    className="w-full min-w-0 rounded-xl border border-[#0f4021]/20 bg-white px-2.5 py-1.5 text-xs"
                     placeholder="e.g. Adequate K, low available N"
                     value={npkNotes}
                     onChange={(e) => setNpkNotes(e.target.value)}
@@ -496,7 +492,7 @@ function CropLifecycleExtensionsContent({
                 <button
                   type="submit"
                   disabled={soilBusy}
-                  className="cursor-pointer rounded-full bg-[#1f4d2b] px-3.5 py-1.5 text-xs font-semibold text-[#fbf6e9] disabled:opacity-60"
+                  className="cursor-pointer rounded-full bg-[#0f4021] px-3.5 py-1.5 text-xs font-semibold text-[#faf6ec] disabled:opacity-60"
                 >
                   Record Soil Reading
                 </button>
@@ -504,18 +500,18 @@ function CropLifecycleExtensionsContent({
             ) : null}
 
             {soilReadings.length === 0 ? (
-              <p className="text-xs text-[#6b4423]">No soil readings logged yet.</p>
+              <p className="text-xs text-[#5d6658]">No soil readings logged yet.</p>
             ) : (
               soilReadings.map((reading) => (
                 <div
                   key={reading.id}
-                  className="rounded-2xl border border-[#1f4d2b]/10 bg-[#fbf6e9]/55 p-3 text-xs"
+                  className="rounded-2xl border border-[#0f4021]/10 bg-[#faf6ec]/55 p-3 text-xs"
                 >
                   <strong>
                     pH {reading.phLevel} · Moisture {reading.moisturePct}%
                   </strong>
                   {reading.npkNotes ? (
-                    <p className="mt-0.5 text-[#6b4423]">{reading.npkNotes}</p>
+                    <p className="mt-0.5 text-[#5d6658]">{reading.npkNotes}</p>
                   ) : null}
                 </div>
               ))
@@ -523,12 +519,10 @@ function CropLifecycleExtensionsContent({
           </div>
 
           <div className="grid min-w-0 content-start gap-3">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#1f4d2b]">
-              Crop Input &amp; PHI Ledger
-            </p>
+            <p className="text-xs font-semibold text-[#0f4021]">Crop Input &amp; PHI Ledger</p>
             {isCropFarmer && crop.growthStage !== 'harvested' ? (
               <form
-                className="grid min-w-0 gap-2.5 rounded-2xl border border-[#1f4d2b]/10 bg-[#fbf6e9]/50 p-3.5"
+                className="grid min-w-0 gap-2.5 rounded-2xl border border-[#0f4021]/10 bg-[#faf6ec]/50 p-3.5"
                 onSubmit={(e) => void handleRecordInput(e)}
               >
                 {inputError ? (
@@ -537,10 +531,10 @@ function CropLifecycleExtensionsContent({
                   </p>
                 ) : null}
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
+                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#0f4021]">
                     Input Type
                     <select
-                      className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-2.5 py-1.5 text-xs"
+                      className="w-full min-w-0 rounded-xl border border-[#0f4021]/20 bg-white px-2.5 py-1.5 text-xs"
                       value={inputType}
                       onChange={(e) => {
                         const next = e.target.value as InputType;
@@ -555,11 +549,11 @@ function CropLifecycleExtensionsContent({
                       ))}
                     </select>
                   </label>
-                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
+                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#0f4021]">
                     Product Name
                     <input
                       type="text"
-                      className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-2.5 py-1.5 text-xs"
+                      className="w-full min-w-0 rounded-xl border border-[#0f4021]/20 bg-white px-2.5 py-1.5 text-xs"
                       placeholder="e.g. Urea 46% / Mancozeb"
                       value={productName}
                       onChange={(e) => setProductName(e.target.value)}
@@ -568,22 +562,22 @@ function CropLifecycleExtensionsContent({
                   </label>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
-                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
+                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#0f4021]">
                     Quantity
                     <input
                       type="number"
                       step="0.01"
                       min="0.01"
-                      className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-2 py-1.5 text-xs"
+                      className="w-full min-w-0 rounded-xl border border-[#0f4021]/20 bg-white px-2 py-1.5 text-xs"
                       value={quantity}
                       onChange={(e) => setQuantity(e.target.value)}
                       required
                     />
                   </label>
-                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
+                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#0f4021]">
                     Unit
                     <select
-                      className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-2 py-1.5 text-xs"
+                      className="w-full min-w-0 rounded-xl border border-[#0f4021]/20 bg-white px-2 py-1.5 text-xs"
                       value={unit}
                       onChange={(e) => setUnit(e.target.value as InputUnit)}
                     >
@@ -594,34 +588,34 @@ function CropLifecycleExtensionsContent({
                       ))}
                     </select>
                   </label>
-                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
+                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#0f4021]">
                     PHI (Days)
                     <input
                       type="number"
                       min="0"
                       max="180"
-                      className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-2 py-1.5 text-xs"
+                      className="w-full min-w-0 rounded-xl border border-[#0f4021]/20 bg-white px-2 py-1.5 text-xs"
                       value={phiDays}
                       onChange={(e) => setPhiDays(e.target.value)}
                     />
                   </label>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
+                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#0f4021]">
                     Applied Date
                     <input
                       type="date"
-                      className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-2 py-1.5 text-xs"
+                      className="w-full min-w-0 rounded-xl border border-[#0f4021]/20 bg-white px-2 py-1.5 text-xs"
                       value={appliedDate}
                       onChange={(e) => setAppliedDate(e.target.value)}
                       required
                     />
                   </label>
-                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#1f4d2b]">
+                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-[#0f4021]">
                     Notes
                     <input
                       type="text"
-                      className="w-full min-w-0 rounded-xl border border-[#1f4d2b]/20 bg-white px-2 py-1.5 text-xs"
+                      className="w-full min-w-0 rounded-xl border border-[#0f4021]/20 bg-white px-2 py-1.5 text-xs"
                       placeholder="Target stage/pest"
                       value={inputNotes}
                       onChange={(e) => setInputNotes(e.target.value)}
@@ -631,7 +625,7 @@ function CropLifecycleExtensionsContent({
                 <button
                   type="submit"
                   disabled={inputBusy}
-                  className="cursor-pointer rounded-full bg-[#1f4d2b] px-3.5 py-1.5 text-xs font-semibold text-[#fbf6e9] disabled:opacity-60"
+                  className="cursor-pointer rounded-full bg-[#0f4021] px-3.5 py-1.5 text-xs font-semibold text-[#faf6ec] disabled:opacity-60"
                 >
                   Log Input Application
                 </button>
@@ -639,22 +633,22 @@ function CropLifecycleExtensionsContent({
             ) : null}
 
             {inputs.length === 0 ? (
-              <p className="text-xs text-[#6b4423]">No input applications recorded yet.</p>
+              <p className="text-xs text-[#5d6658]">No input applications recorded yet.</p>
             ) : (
               inputs.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-2xl border border-[#1f4d2b]/10 bg-[#fbf6e9]/55 p-3 text-xs"
+                  className="rounded-2xl border border-[#0f4021]/10 bg-[#faf6ec]/55 p-3 text-xs"
                 >
                   <div className="flex flex-wrap justify-between gap-1">
-                    <strong className="text-[#1f4d2b]">
+                    <strong className="text-[#0f4021]">
                       {item.productName} ({item.quantity} {item.unit})
                     </strong>
                     <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold">
                       {INPUT_TYPE_LABELS[item.inputType]}
                     </span>
                   </div>
-                  <p className="mt-1 text-[#6b4423]">
+                  <p className="mt-1 text-[#5d6658]">
                     Applied {item.appliedDate}
                     {item.preHarvestIntervalDays > 0
                       ? ` · PHI ${item.preHarvestIntervalDays}d (Safe from ${item.safeHarvestDate})`
@@ -670,7 +664,7 @@ function CropLifecycleExtensionsContent({
       {subTab === 'timeline' ? (
         <div className="grid gap-4">
           {!timeline ? (
-            <p className="text-xs text-[#6b4423]">Loading multi-stage progression timeline…</p>
+            <p className="text-xs text-[#5d6658]">Loading multi-stage progression timeline…</p>
           ) : (
             <>
               <div className="grid gap-2.5 sm:grid-cols-4">
@@ -681,51 +675,51 @@ function CropLifecycleExtensionsContent({
                       m.status === 'completed'
                         ? 'border-[#4c8c3a]/40 bg-[#e6f3e3]/60'
                         : m.status === 'current'
-                          ? 'border-[#1f4d2b] bg-[#fbf6e9]'
-                          : 'border-[#1f4d2b]/10 bg-white'
+                          ? 'border-[#0f4021] bg-[#faf6ec]'
+                          : 'border-[#0f4021]/10 bg-white'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <strong className="text-[#1f4d2b]">{m.label}</strong>
-                      <span className="text-[10px] font-semibold uppercase text-[#6b4423]">
+                      <strong className="text-[#0f4021]">{m.label}</strong>
+                      <span className="text-[11px] font-medium capitalize text-[#5d6658]">
                         {m.status}
                       </span>
                     </div>
                     {m.reachedAt ? (
-                      <span className="mt-0.5 block text-[11px] text-[#1f4d2b]">{m.reachedAt}</span>
+                      <span className="mt-0.5 block text-[11px] text-[#0f4021]">{m.reachedAt}</span>
                     ) : null}
-                    <p className="mt-1 text-[11px] text-[#6b4423]">{m.summary}</p>
+                    <p className="mt-1 text-[11px] text-[#5d6658]">{m.summary}</p>
                   </div>
                 ))}
               </div>
 
               <div className="grid gap-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#6b4423]">
+                <p className="text-xs font-semibold text-[#5d6658]">
                   Vigor, Lesion Coverage &amp; Forecast Progression ({timeline.trends.length})
                 </p>
                 {timeline.trends.length === 0 ? (
-                  <p className="text-xs text-[#6b4423]">
+                  <p className="text-xs text-[#5d6658]">
                     Record growth observations above to populate multi-stage canopy trends.
                   </p>
                 ) : (
                   timeline.trends.map((pt) => (
                     <div
                       key={pt.observationId}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#1f4d2b]/10 bg-[#fbf6e9]/55 p-3 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#0f4021]/10 bg-[#faf6ec]/55 p-3 text-xs"
                     >
                       <div>
-                        <strong className="text-[#1f4d2b]">
+                        <strong className="text-[#0f4021]">
                           {pt.observedDate} · {GROWTH_STAGE_LABELS[pt.stageObserved]}
                         </strong>
-                        <span className="block text-[#6b4423]">
+                        <span className="block text-[#5d6658]">
                           Vigor <strong>{pt.canopyVigorPct}%</strong> · Lesions{' '}
                           <strong>{pt.lesionCoveragePct}%</strong> ·{' '}
                           {formatStatusBadge(pt.issueType)}
                         </span>
                       </div>
-                      <div className="text-right text-[#1f4d2b]">
+                      <div className="text-right text-[#0f4021]">
                         <strong>{pt.predictedYieldKg.toLocaleString()} kg</strong>
-                        <span className="block text-[11px] text-[#6b4423]">
+                        <span className="block text-[11px] text-[#5d6658]">
                           Est. Harvest {pt.predictedHarvestDate}
                         </span>
                       </div>
@@ -741,7 +735,7 @@ function CropLifecycleExtensionsContent({
       {subTab === 'passport' ? (
         <div className="grid gap-4">
           {harvests.length === 0 ? (
-            <p className="text-xs text-[#6b4423]">
+            <p className="text-xs text-[#5d6658]">
               Record a harvest batch to generate its downstream Harvest Batch Passport for Market,
               Inventory, and Logistics handoff.
             </p>
@@ -753,7 +747,7 @@ function CropLifecycleExtensionsContent({
                   type="button"
                   disabled={passportLoadingId === h.id}
                   onClick={() => void handleLoadPassport(h.id)}
-                  className="cursor-pointer rounded-full border border-[#1f4d2b] bg-[#fbf6e9] px-3.5 py-1.5 text-xs font-semibold text-[#1f4d2b]"
+                  className="cursor-pointer rounded-full border border-[#0f4021] bg-[#faf6ec] px-3.5 py-1.5 text-xs font-semibold text-[#0f4021]"
                 >
                   {passportLoadingId === h.id
                     ? 'Loading passport…'
@@ -766,14 +760,14 @@ function CropLifecycleExtensionsContent({
           {activePassport ? (
             <article
               aria-label="Harvest Batch Passport"
-              className="grid gap-3 rounded-2xl border-2 border-[#1f4d2b]/25 bg-[#fbf6e9]/70 p-4 text-xs"
+              className="grid gap-3 rounded-2xl border-2 border-[#0f4021]/25 bg-[#faf6ec]/70 p-4 text-xs"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1f4d2b]/10 pb-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#0f4021]/10 pb-2.5">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#6b4423]">
+                  <span className="text-xs font-semibold text-[#5d6658]">
                     AgriTech Harvest Batch Passport v{activePassport.passportVersion}
                   </span>
-                  <h4 className="text-base font-bold text-[#1f4d2b]">
+                  <h4 className="text-base font-bold text-[#0f4021]">
                     Batch {activePassport.harvest.batchReference} · {activePassport.crop.cropName} (
                     {activePassport.crop.variety})
                   </h4>
@@ -781,7 +775,7 @@ function CropLifecycleExtensionsContent({
                 <span
                   className={`rounded-full px-3 py-1 font-semibold ${
                     activePassport.healthHistory.readyForDownstream
-                      ? 'bg-[#1f4d2b] text-[#fbf6e9]'
+                      ? 'bg-[#0f4021] text-[#faf6ec]'
                       : 'bg-[#fceae3] text-[#8d3e24]'
                   }`}
                 >
@@ -793,12 +787,12 @@ function CropLifecycleExtensionsContent({
 
               <div className="grid gap-2.5 sm:grid-cols-2">
                 <div className="rounded-xl bg-white p-3">
-                  <strong className="text-[#1f4d2b]">Origin &amp; Land Verification</strong>
-                  <p className="mt-1 text-[#6b4423]">
+                  <strong className="text-[#0f4021]">Origin &amp; Land Verification</strong>
+                  <p className="mt-1 text-[#5d6658]">
                     {activePassport.plot.title} ({activePassport.plot.parcelReference}) · Deed{' '}
                     {activePassport.plot.deedReference}
                   </p>
-                  <p className="text-[#6b4423]">
+                  <p className="text-[#5d6658]">
                     Status:{' '}
                     <strong>{formatStatusBadge(activePassport.plot.verificationStatus)}</strong>
                     {activePassport.plot.latestSoilReading
@@ -808,12 +802,12 @@ function CropLifecycleExtensionsContent({
                 </div>
 
                 <div className="rounded-xl bg-white p-3">
-                  <strong className="text-[#1f4d2b]">Plan &amp; Yield Grade</strong>
-                  <p className="mt-1 text-[#6b4423]">
+                  <strong className="text-[#0f4021]">Plan &amp; Yield Grade</strong>
+                  <p className="mt-1 text-[#5d6658]">
                     {activePassport.cultivationPlan.title} ({activePassport.cultivationPlan.season}{' '}
                     · Score {activePassport.cultivationPlan.aiRecommendationScore}/100)
                   </p>
-                  <p className="text-[#6b4423]">
+                  <p className="text-[#5d6658]">
                     Actual <strong>{activePassport.harvest.actualQtyKg.toLocaleString()} kg</strong>{' '}
                     · Grade <strong>{activePassport.harvest.qualityGrade}</strong> on{' '}
                     {activePassport.harvest.harvestDate}
@@ -821,8 +815,8 @@ function CropLifecycleExtensionsContent({
                 </div>
 
                 <div className="rounded-xl bg-white p-3">
-                  <strong className="text-[#1f4d2b]">Input &amp; PHI Compliance</strong>
-                  <p className="mt-1 text-[#6b4423]">
+                  <strong className="text-[#0f4021]">Input &amp; PHI Compliance</strong>
+                  <p className="mt-1 text-[#5d6658]">
                     {activePassport.inputCompliance.totalApplications} input(s),{' '}
                     {activePassport.inputCompliance.pesticideApplications} pesticide application(s)
                     ·{' '}
@@ -835,8 +829,8 @@ function CropLifecycleExtensionsContent({
                 </div>
 
                 <div className="rounded-xl bg-white p-3">
-                  <strong className="text-[#1f4d2b]">Field Health &amp; Scouting</strong>
-                  <p className="mt-1 text-[#6b4423]">
+                  <strong className="text-[#0f4021]">Field Health &amp; Scouting</strong>
+                  <p className="mt-1 text-[#5d6658]">
                     {activePassport.healthHistory.observationCount} inspection(s) · Max severity:{' '}
                     <strong>{formatStatusBadge(activePassport.healthHistory.maxSeverity)}</strong> ·
                     Final vigor {activePassport.healthHistory.latestCanopyVigorPct}%

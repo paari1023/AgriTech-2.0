@@ -92,9 +92,16 @@ function CroplandWorkspaceContent() {
       ? getErrorMessage(queryError, 'Unable to load Crop & Land workspace records.')
       : '');
 
+  const summaryPlots = useMemo(
+    () =>
+      activeRole === 'landowner' && user?.id
+        ? snapshot.plots.filter((plot) => plot.ownerId.toLowerCase() === user.id.toLowerCase())
+        : snapshot.plots,
+    [activeRole, snapshot.plots, user],
+  );
   const verifiedPlotsCount = useMemo(
-    () => snapshot.plots.filter((plot) => plot.verificationStatus === 'verified').length,
-    [snapshot.plots],
+    () => summaryPlots.filter((plot) => plot.verificationStatus === 'verified').length,
+    [summaryPlots],
   );
   const activeAgreementsCount = useMemo(
     () => snapshot.agreements.filter((item) => item.status === 'active').length,
@@ -149,7 +156,7 @@ function CroplandWorkspaceContent() {
           <span className="text-xs font-semibold uppercase tracking-wider text-[#6b4423]">
             Land Plots
           </span>
-          <p className="mt-1 text-2xl font-extrabold text-[#1f4d2b]">{snapshot.plots.length}</p>
+          <p className="mt-1 text-2xl font-extrabold text-[#1f4d2b]">{summaryPlots.length}</p>
           <span className="text-xs text-[#6b4423]">{verifiedPlotsCount} fully verified</span>
         </div>
         <div className="rounded-2xl border border-[#1f4d2b]/10 bg-white p-4">

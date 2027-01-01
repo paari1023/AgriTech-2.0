@@ -21,59 +21,85 @@ const isoDateField = (label: string) =>
     .trim()
     .refine((val) => isValidISODate(val), `Enter a valid ${label} (YYYY-MM-DD).`);
 
-export const createPlotSchema = z
-  .object({
-    regionId: uuidField('Select a valid agro-ecological region.'),
-    title: z
-      .string()
-      .trim()
-      .min(3, 'Plot title must be at least 3 characters.')
-      .max(120, 'Plot title must be 120 characters or fewer.'),
-    parcelReference: z
-      .string()
-      .trim()
-      .min(3, 'Parcel reference must be at least 3 characters.')
-      .max(64, 'Parcel reference must be 64 characters or fewer.'),
-    deedReference: z
-      .string()
-      .trim()
-      .min(3, 'Title deed reference must be at least 3 characters.')
-      .max(80, 'Title deed reference must be 80 characters or fewer.'),
-    locationAddress: z
-      .string()
-      .trim()
-      .min(3, 'Enter the village, DS division, and district.')
-      .max(200, 'Location address must be 200 characters or fewer.'),
-    extent: z
-      .number()
-      .positive('Plot extent must be greater than 0.')
-      .max(100000, 'Plot extent must be 100,000 or less.'),
-    extentUnit: z.enum(['acres', 'hectares', 'perches']),
-    soilType: z.enum(['clay', 'loamy', 'sandy_loam', 'alluvial', 'peaty', 'reddish_brown_earth']),
-    irrigationSource: z.enum(['rainfed', 'canal', 'well', 'drip', 'reservoir']),
-    latitude: z
-      .number()
-      .min(-90, 'Latitude must be >= -90.')
-      .max(90, 'Latitude must be <= 90.')
-      .nullable(),
-    longitude: z
-      .number()
-      .min(-180, 'Longitude must be >= -180.')
-      .max(180, 'Longitude must be <= 180.')
-      .nullable(),
-    description: z.string().trim().max(1000, 'Description must be 1,000 characters or fewer.'),
-    leaseRateLkr: z.number().min(0, 'Suggested lease rate cannot be negative.').max(1_000_000_000),
-    minLeaseMonths: z.number().int().min(1, 'Minimum lease duration is 1 month.').max(120),
-    maxLeaseMonths: z.number().int().min(1).max(120, 'Maximum lease duration is 120 months.'),
-  })
+export const MAX_LAND_DOCUMENT_BYTES = 5 * 1024 * 1024; // 5 MB
+
+export const ALLOWED_LAND_DOCUMENT_MIME_TYPES = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const;
+
+export const plotDocumentUploadSchema = z.object({
+  fileName: z
+    .string()
+    .trim()
+    .min(1, 'Select a valid verification document file.')
+    .max(200, 'File name must be 200 characters or fewer.'),
+  mimeType: z.enum(ALLOWED_LAND_DOCUMENT_MIME_TYPES, {
+    message: 'Only PDF, JPEG, PNG, and WebP files are supported.',
+  }),
+  fileDataUrl: z
+    .string()
+    .trim()
+    .min(1, 'Uploaded file cannot be empty.')
+    .refine(
+      (val) => /^data:(application\/pdf|image\/(jpeg|png|webp));base64,[A-Za-z0-9+/=]+$/i.test(val),
+      'Document file must be a valid base64-encoded PDF or image.',
+    ),
+});
+
+export type PlotDocumentUploadPayload = z.infer<typeof plotDocumentUploadSchema>;
+
+const basePlotDetailsSchema = z.object({
+  regionId: uuidField('Select a valid agro-ecological region.'),
+  title: z
+    .string()
+    .trim()
+    .min(3, 'Plot title must be at least 3 characters.')
+    .max(120, 'Plot title must be 120 characters or fewer.'),
+  parcelReference: z.string().trim().max(64).optional(),
+  deedReference: z.string().trim().max(80).optional(),
+  locationAddress: z
+    .string()
+    .trim()
+    .min(3, 'Enter the land plot address or select a location on the map.')
+    .max(250, 'Location address must be 250 characters or fewer.'),
+  addressLine1: z.string().trim().max(120).optional(),
+  addressLine2: z.string().trim().max(120).optional(),
+  addressCity: z.string().trim().max(80).optional(),
+  addressPostalCode: z.string().trim().max(20).optional(),
+  locationPlaceId: z.string().trim().max(256).optional(),
+  extent: z
+    .number()
+    .positive('Plot extent must be greater than 0.')
+    .max(100000, 'Plot extent must be 100,000 or less.'),
+  extentUnit: z.enum(['acres', 'hectares', 'perches']),
+  soilType: z.enum(['clay', 'loamy', 'sandy_loam', 'alluvial', 'peaty', 'reddish_brown_earth']),
+  irrigationSource: z.enum(['rainfed', 'canal', 'well', 'drip', 'reservoir']),
+  description: z.string().trim().max(1000, 'Description must be 1,000 characters or fewer.'),
+  leaseRateLkr: z.number().min(0, 'Suggested lease rate cannot be negative.').max(1_000_000_000),
+  minLeaseMonths: z.number().int().min(1, 'Minimum lease duration is 1 month.').max(120),
+  maxLeaseMonths: z.number().int().min(1).max(120, 'Maximum lease duration is 120 months.'),
+  landRegistrationDoc: plotDocumentUploadSchema.optional(),
+  landOwnershipDoc: plotDocumentUploadSchema.optional(),
+});
+
+export const createPlotSchema = basePlotDetailsSchema.superRefine((values, ctx) => {
+  if (values.maxLeaseMonths < values.minLeaseMonths) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['maxLeaseMonths'],
+      message: 'Maximum lease months must be greater than or equal to minimum lease months.',
+    });
+  }
+});
+
+export type CreatePlotPayload = z.infer<typeof createPlotSchema>;
+
+export const updatePlotDetailsSchema = basePlotDetailsSchema
+  .omit({ parcelReference: true, deedReference: true })
   .superRefine((values, ctx) => {
-    if ((values.latitude === null) !== (values.longitude === null)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['latitude'],
-        message: 'Provide both latitude and longitude, or leave both blank.',
-      });
-    }
     if (values.maxLeaseMonths < values.minLeaseMonths) {
       ctx.addIssue({
         code: 'custom',
@@ -83,7 +109,7 @@ export const createPlotSchema = z
     }
   });
 
-export type CreatePlotPayload = z.infer<typeof createPlotSchema>;
+export type UpdatePlotDetailsPayload = z.infer<typeof updatePlotDetailsSchema>;
 
 export const verifyOwnershipSchema = z
   .object({
@@ -121,6 +147,28 @@ export const verifySuitabilitySchema = z
   });
 
 export type VerifySuitabilityPayload = z.infer<typeof verifySuitabilitySchema>;
+
+export const uploadPlotDocumentSchema = z.object({
+  documentType: z.enum(['title_deed', 'survey_plan', 'land_registration', 'land_ownership']),
+  fileName: z
+    .string()
+    .trim()
+    .min(1, 'Select a Title Deed or Survey Plan file to upload.')
+    .max(200, 'File name must be 200 characters or fewer.'),
+  mimeType: z.enum(ALLOWED_LAND_DOCUMENT_MIME_TYPES, {
+    message: 'Only PDF, JPEG, PNG, and WebP files are supported.',
+  }),
+  fileDataUrl: z
+    .string()
+    .trim()
+    .min(1, 'Uploaded file cannot be empty.')
+    .refine(
+      (val) => /^data:(application\/pdf|image\/(jpeg|png|webp));base64,[A-Za-z0-9+/=]+$/i.test(val),
+      'Document file must be a valid base64-encoded PDF or image.',
+    ),
+});
+
+export type UploadPlotDocumentPayload = z.infer<typeof uploadPlotDocumentSchema>;
 
 export const plotAvailabilitySchema = z
   .object({

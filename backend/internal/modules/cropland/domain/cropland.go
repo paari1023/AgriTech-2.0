@@ -1,6 +1,9 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"regexp"
@@ -105,39 +108,48 @@ type CropProfile struct {
 }
 
 type LandPlot struct {
-	ID                    string     `json:"id"`
-	OwnerID               string     `json:"ownerId"`
-	OwnerName             string     `json:"ownerName,omitempty"`
-	OwnerPhone            string     `json:"ownerPhone,omitempty"`
-	RegionID              string     `json:"regionId"`
-	RegionName            string     `json:"regionName,omitempty"`
-	Title                 string     `json:"title"`
-	ParcelReference       string     `json:"parcelReference"`
-	DeedReference         string     `json:"deedReference"`
-	LocationAddress       string     `json:"locationAddress"`
-	Extent                float64    `json:"extent"`
-	ExtentUnit            string     `json:"extentUnit"`
-	SoilType              string     `json:"soilType"`
-	IrrigationSource      string     `json:"irrigationSource"`
-	Latitude              *float64   `json:"latitude,omitempty"`
-	Longitude             *float64   `json:"longitude,omitempty"`
-	Description           string     `json:"description"`
-	OwnershipStatus       string     `json:"ownershipStatus"`
-	OwnershipReviewedBy   string     `json:"ownershipReviewedBy,omitempty"`
-	OwnershipReviewedAt   *time.Time `json:"ownershipReviewedAt,omitempty"`
-	OwnershipNotes        string     `json:"ownershipNotes"`
-	SuitabilityStatus     string     `json:"suitabilityStatus"`
-	SuitabilityReviewedBy string     `json:"suitabilityReviewedBy,omitempty"`
-	SuitabilityReviewedAt *time.Time `json:"suitabilityReviewedAt,omitempty"`
-	SuitabilityNotes      string     `json:"suitabilityNotes"`
-	VerificationStatus    string     `json:"verificationStatus"`
-	VerifiedDate          *time.Time `json:"verifiedDate,omitempty"`
-	Availability          bool       `json:"availability"`
-	LeaseRateLKR          float64    `json:"leaseRateLkr"`
-	MinLeaseMonths        int        `json:"minLeaseMonths"`
-	MaxLeaseMonths        int        `json:"maxLeaseMonths"`
-	CreatedAt             time.Time  `json:"createdAt"`
-	UpdatedAt             time.Time  `json:"updatedAt"`
+	ID                        string     `json:"id"`
+	OwnerID                   string     `json:"ownerId"`
+	OwnerName                 string     `json:"ownerName,omitempty"`
+	OwnerPhone                string     `json:"ownerPhone,omitempty"`
+	RegionID                  string     `json:"regionId"`
+	RegionName                string     `json:"regionName,omitempty"`
+	Title                     string     `json:"title"`
+	ParcelReference           string     `json:"parcelReference,omitempty"`
+	DeedReference             string     `json:"deedReference,omitempty"`
+	LocationAddress           string     `json:"locationAddress"`
+	AddressLine1              string     `json:"addressLine1,omitempty"`
+	AddressLine2              string     `json:"addressLine2,omitempty"`
+	AddressCity               string     `json:"addressCity,omitempty"`
+	AddressPostalCode         string     `json:"addressPostalCode,omitempty"`
+	LocationPlaceID           string     `json:"locationPlaceId,omitempty"`
+	Extent                    float64    `json:"extent"`
+	ExtentUnit                string     `json:"extentUnit"`
+	SoilType                  string     `json:"soilType"`
+	IrrigationSource          string     `json:"irrigationSource"`
+	Description               string     `json:"description"`
+	LandRegistrationDocName   string     `json:"landRegistrationDocName,omitempty"`
+	LandRegistrationDocMime   string     `json:"landRegistrationDocMime,omitempty"`
+	LandRegistrationDocSHA256 string     `json:"landRegistrationDocSha256,omitempty"`
+	LandOwnershipDocName      string     `json:"landOwnershipDocName,omitempty"`
+	LandOwnershipDocMime      string     `json:"landOwnershipDocMime,omitempty"`
+	LandOwnershipDocSHA256    string     `json:"landOwnershipDocSha256,omitempty"`
+	OwnershipStatus           string     `json:"ownershipStatus"`
+	OwnershipReviewedBy       string     `json:"ownershipReviewedBy,omitempty"`
+	OwnershipReviewedAt       *time.Time `json:"ownershipReviewedAt,omitempty"`
+	OwnershipNotes            string     `json:"ownershipNotes"`
+	SuitabilityStatus         string     `json:"suitabilityStatus"`
+	SuitabilityReviewedBy     string     `json:"suitabilityReviewedBy,omitempty"`
+	SuitabilityReviewedAt     *time.Time `json:"suitabilityReviewedAt,omitempty"`
+	SuitabilityNotes          string     `json:"suitabilityNotes"`
+	VerificationStatus        string     `json:"verificationStatus"`
+	VerifiedDate              *time.Time `json:"verifiedDate,omitempty"`
+	Availability              bool       `json:"availability"`
+	LeaseRateLKR              float64    `json:"leaseRateLkr"`
+	MinLeaseMonths            int        `json:"minLeaseMonths"`
+	MaxLeaseMonths            int        `json:"maxLeaseMonths"`
+	CreatedAt                 time.Time  `json:"createdAt"`
+	UpdatedAt                 time.Time  `json:"updatedAt"`
 }
 
 type LandAgreement struct {
@@ -322,22 +334,106 @@ var (
 	}
 )
 
+type PlotDocumentUpload struct {
+	FileName    string `json:"fileName"`
+	MimeType    string `json:"mimeType"`
+	FileDataURL string `json:"fileDataUrl"`
+}
+
 type CreatePlotInput struct {
-	RegionID         string
-	Title            string
-	ParcelReference  string
-	DeedReference    string
-	LocationAddress  string
-	Extent           float64
-	ExtentUnit       string
-	SoilType         string
-	IrrigationSource string
-	Latitude         *float64
-	Longitude        *float64
-	Description      string
-	LeaseRateLKR     float64
-	MinLeaseMonths   int
-	MaxLeaseMonths   int
+	RegionID            string
+	Title               string
+	ParcelReference     string
+	DeedReference       string
+	LocationAddress     string
+	AddressLine1        string
+	AddressLine2        string
+	AddressCity         string
+	AddressPostalCode   string
+	LocationPlaceID     string
+	Extent              float64
+	ExtentUnit          string
+	SoilType            string
+	IrrigationSource    string
+	Description         string
+	LeaseRateLKR        float64
+	MinLeaseMonths      int
+	MaxLeaseMonths      int
+	LandRegistrationDoc *PlotDocumentUpload
+	LandOwnershipDoc    *PlotDocumentUpload
+}
+
+type UpdatePlotDetailsInput struct {
+	RegionID            string
+	Title               string
+	LocationAddress     string
+	AddressLine1        string
+	AddressLine2        string
+	AddressCity         string
+	AddressPostalCode   string
+	LocationPlaceID     string
+	Extent              float64
+	ExtentUnit          string
+	SoilType            string
+	IrrigationSource    string
+	Description         string
+	LeaseRateLKR        float64
+	MinLeaseMonths      int
+	MaxLeaseMonths      int
+	LandRegistrationDoc *PlotDocumentUpload
+	LandOwnershipDoc    *PlotDocumentUpload
+}
+
+func composePlotLocationAddress(locationAddress, line1, line2, city, postal string) (string, string, string, string, string) {
+	cLine1 := cleanText(line1)
+	cLine2 := cleanText(line2)
+	cCity := cleanText(city)
+	cPostal := cleanText(postal)
+	cLoc := cleanText(locationAddress)
+	if cLoc == "" {
+		parts := make([]string, 0, 4)
+		for _, p := range []string{cLine1, cLine2, cCity, cPostal} {
+			if p != "" {
+				parts = append(parts, p)
+			}
+		}
+		cLoc = strings.Join(parts, ", ")
+	}
+	return cLoc, cLine1, cLine2, cCity, cPostal
+}
+
+func validatePlotDocumentPayload(doc PlotDocumentUpload) (string, string, string, float64, error) {
+	fileName := cleanText(doc.FileName)
+	if len(fileName) < 1 || len(fileName) > 200 {
+		return "", "", "", 0, ValidationErrorf("Document file name must be between 1 and 200 characters.")
+	}
+	mimeType := strings.ToLower(strings.TrimSpace(doc.MimeType))
+	if _, ok := validLandDocumentMIMETypes[mimeType]; !ok {
+		return "", "", "", 0, ValidationErrorf("Only PDF, JPEG, PNG, and WebP land verification documents are supported.")
+	}
+	dataURL := strings.TrimSpace(doc.FileDataURL)
+	expectedPrefix := "data:" + mimeType + ";base64,"
+	if !strings.HasPrefix(strings.ToLower(dataURL), expectedPrefix) {
+		return "", "", "", 0, ValidationErrorf("Document payload must be a base64 data URL matching %s.", mimeType)
+	}
+	rawBase64 := strings.TrimSpace(dataURL[len(expectedPrefix):])
+	if rawBase64 == "" {
+		return "", "", "", 0, ValidationErrorf("Uploaded document file is empty.")
+	}
+	decoded, err := base64.StdEncoding.DecodeString(rawBase64)
+	if err != nil {
+		return "", "", "", 0, ValidationErrorf("Document payload is not valid base64 data.")
+	}
+	if len(decoded) == 0 {
+		return "", "", "", 0, ValidationErrorf("Uploaded document file is empty.")
+	}
+	if len(decoded) > MaxLandDocumentBytes {
+		return "", "", "", 0, ValidationErrorf("Document exceeds the maximum allowed size of 5 MB.")
+	}
+	sum := sha256.Sum256(decoded)
+	shortDigest := hex.EncodeToString(sum[:8])
+	sizeKB := float64(len(decoded)) / 1024.0
+	return fileName, mimeType, shortDigest, sizeKB, nil
 }
 
 func NewLandPlot(ownerID string, in CreatePlotInput) (LandPlot, error) {
@@ -352,16 +448,22 @@ func NewLandPlot(ownerID string, in CreatePlotInput) (LandPlot, error) {
 		return LandPlot{}, ValidationErrorf("Plot title must be between 3 and 120 characters.")
 	}
 	parcelRef := cleanText(in.ParcelReference)
-	if len(parcelRef) < 3 || len(parcelRef) > 64 {
-		return LandPlot{}, ValidationErrorf("Parcel reference must be between 3 and 64 characters.")
+	if len(parcelRef) > 64 {
+		return LandPlot{}, ValidationErrorf("Parcel reference must be 64 characters or fewer.")
 	}
 	deedRef := cleanText(in.DeedReference)
-	if len(deedRef) < 3 || len(deedRef) > 80 {
-		return LandPlot{}, ValidationErrorf("Title deed reference must be between 3 and 80 characters.")
+	if len(deedRef) > 80 {
+		return LandPlot{}, ValidationErrorf("Title deed reference must be 80 characters or fewer.")
 	}
-	location := cleanText(in.LocationAddress)
-	if len(location) < 3 || len(location) > 200 {
-		return LandPlot{}, ValidationErrorf("Location address must be between 3 and 200 characters.")
+	location, line1, line2, city, postal := composePlotLocationAddress(
+		in.LocationAddress, in.AddressLine1, in.AddressLine2, in.AddressCity, in.AddressPostalCode,
+	)
+	if len(location) < 3 || len(location) > 250 {
+		return LandPlot{}, ValidationErrorf("Location address must be between 3 and 250 characters.")
+	}
+	placeID := cleanText(in.LocationPlaceID)
+	if len(placeID) > 256 {
+		return LandPlot{}, ValidationErrorf("Location place ID must be 256 characters or fewer.")
 	}
 	if in.Extent <= 0 || in.Extent > 100000 {
 		return LandPlot{}, ValidationErrorf("Plot extent must be greater than 0 and at most 100,000.")
@@ -377,17 +479,6 @@ func NewLandPlot(ownerID string, in CreatePlotInput) (LandPlot, error) {
 	irrigation := strings.ToLower(strings.TrimSpace(in.IrrigationSource))
 	if _, ok := validIrrigationSources[irrigation]; !ok {
 		return LandPlot{}, ValidationErrorf("Select a supported irrigation source.")
-	}
-	if (in.Latitude == nil) != (in.Longitude == nil) {
-		return LandPlot{}, ValidationErrorf("Supply both latitude and longitude, or leave both empty.")
-	}
-	if in.Latitude != nil {
-		if *in.Latitude < -90 || *in.Latitude > 90 {
-			return LandPlot{}, ValidationErrorf("Latitude must be between -90 and 90.")
-		}
-		if *in.Longitude < -180 || *in.Longitude > 180 {
-			return LandPlot{}, ValidationErrorf("Longitude must be between -180 and 180.")
-		}
 	}
 	description := cleanText(in.Description)
 	if len(description) > 1000 {
@@ -408,19 +499,22 @@ func NewLandPlot(ownerID string, in CreatePlotInput) (LandPlot, error) {
 		return LandPlot{}, ValidationErrorf("Lease month range must be between 1 and 120 months with maximum >= minimum.")
 	}
 
-	return LandPlot{
+	plot := LandPlot{
 		OwnerID:            ownerID,
 		RegionID:           strings.TrimSpace(in.RegionID),
 		Title:              title,
 		ParcelReference:    parcelRef,
 		DeedReference:      deedRef,
 		LocationAddress:    location,
+		AddressLine1:       line1,
+		AddressLine2:       line2,
+		AddressCity:        city,
+		AddressPostalCode:  postal,
+		LocationPlaceID:    placeID,
 		Extent:             round2(in.Extent),
 		ExtentUnit:         unit,
 		SoilType:           soil,
 		IrrigationSource:   irrigation,
-		Latitude:           in.Latitude,
-		Longitude:          in.Longitude,
 		Description:        description,
 		OwnershipStatus:    "pending",
 		SuitabilityStatus:  "pending",
@@ -429,7 +523,156 @@ func NewLandPlot(ownerID string, in CreatePlotInput) (LandPlot, error) {
 		LeaseRateLKR:       round2(in.LeaseRateLKR),
 		MinLeaseMonths:     minMonths,
 		MaxLeaseMonths:     maxMonths,
-	}, nil
+	}
+
+	if in.LandRegistrationDoc != nil {
+		name, mime, digest, _, err := validatePlotDocumentPayload(*in.LandRegistrationDoc)
+		if err != nil {
+			return LandPlot{}, err
+		}
+		plot.LandRegistrationDocName = name
+		plot.LandRegistrationDocMime = mime
+		plot.LandRegistrationDocSHA256 = digest
+	}
+	if in.LandOwnershipDoc != nil {
+		name, mime, digest, _, err := validatePlotDocumentPayload(*in.LandOwnershipDoc)
+		if err != nil {
+			return LandPlot{}, err
+		}
+		plot.LandOwnershipDocName = name
+		plot.LandOwnershipDocMime = mime
+		plot.LandOwnershipDocSHA256 = digest
+	}
+
+	return plot, nil
+}
+
+func ApplyAutoVerificationIfDocumentsComplete(plot LandPlot, ownerID string, now time.Time) LandPlot {
+	if plot.LandRegistrationDocName == "" || plot.LandOwnershipDocName == "" {
+		return plot
+	}
+	note := fmt.Sprintf(
+		"Verified via Land Registration (%s, sha256:%s) & Land Ownership (%s, sha256:%s)",
+		plot.LandRegistrationDocName,
+		plot.LandRegistrationDocSHA256,
+		plot.LandOwnershipDocName,
+		plot.LandOwnershipDocSHA256,
+	)
+	if len(note) > 1000 {
+		note = note[:1000]
+	}
+	reviewedAt := now.UTC()
+	plot.OwnershipStatus = "verified"
+	plot.OwnershipReviewedBy = ownerID
+	plot.OwnershipReviewedAt = &reviewedAt
+	plot.OwnershipNotes = note
+	plot.SuitabilityStatus = "approved"
+	plot.SuitabilityReviewedBy = ownerID
+	plot.SuitabilityReviewedAt = &reviewedAt
+	plot.SuitabilityNotes = note
+	return syncPlotVerification(plot, reviewedAt)
+}
+
+func ApplyPlotDetailsUpdate(plot LandPlot, ownerID string, in UpdatePlotDetailsInput, now time.Time) (LandPlot, error) {
+	if !IsValidUUID(ownerID) {
+		return LandPlot{}, ErrUnauthenticated
+	}
+	if plot.OwnerID != ownerID {
+		return LandPlot{}, ForbiddenErrorf("Only the plot owner can edit land plot details.")
+	}
+	if !IsValidUUID(in.RegionID) {
+		return LandPlot{}, ValidationErrorf("Select a valid agro-ecological region.")
+	}
+	title := cleanText(in.Title)
+	if len(title) < 3 || len(title) > 120 {
+		return LandPlot{}, ValidationErrorf("Plot title must be between 3 and 120 characters.")
+	}
+	location, line1, line2, city, postal := composePlotLocationAddress(
+		in.LocationAddress, in.AddressLine1, in.AddressLine2, in.AddressCity, in.AddressPostalCode,
+	)
+	if len(location) < 3 || len(location) > 250 {
+		return LandPlot{}, ValidationErrorf("Location address must be between 3 and 250 characters.")
+	}
+	placeID := cleanText(in.LocationPlaceID)
+	if len(placeID) > 256 {
+		return LandPlot{}, ValidationErrorf("Location place ID must be 256 characters or fewer.")
+	}
+	if in.Extent <= 0 || in.Extent > 100000 {
+		return LandPlot{}, ValidationErrorf("Plot extent must be greater than 0 and at most 100,000.")
+	}
+	unit := strings.ToLower(strings.TrimSpace(in.ExtentUnit))
+	if _, ok := validExtentUnits[unit]; !ok {
+		return LandPlot{}, ValidationErrorf("Extent unit must be acres, hectares, or perches.")
+	}
+	soil := strings.ToLower(strings.TrimSpace(in.SoilType))
+	if _, ok := validSoilTypes[soil]; !ok {
+		return LandPlot{}, ValidationErrorf("Select a supported soil classification.")
+	}
+	irrigation := strings.ToLower(strings.TrimSpace(in.IrrigationSource))
+	if _, ok := validIrrigationSources[irrigation]; !ok {
+		return LandPlot{}, ValidationErrorf("Select a supported irrigation source.")
+	}
+	description := cleanText(in.Description)
+	if len(description) > 1000 {
+		return LandPlot{}, ValidationErrorf("Description must be 1,000 characters or fewer.")
+	}
+	if in.LeaseRateLKR < 0 || in.LeaseRateLKR > 1_000_000_000 {
+		return LandPlot{}, ValidationErrorf("Lease rate must be zero or a positive amount.")
+	}
+	minMonths := in.MinLeaseMonths
+	if minMonths == 0 {
+		minMonths = plot.MinLeaseMonths
+	}
+	maxMonths := in.MaxLeaseMonths
+	if maxMonths == 0 {
+		maxMonths = plot.MaxLeaseMonths
+	}
+	if minMonths < 1 || minMonths > 120 || maxMonths < 1 || maxMonths > 120 || maxMonths < minMonths {
+		return LandPlot{}, ValidationErrorf("Lease month range must be between 1 and 120 months with maximum >= minimum.")
+	}
+
+	plot.RegionID = strings.TrimSpace(in.RegionID)
+	plot.Title = title
+	plot.LocationAddress = location
+	plot.AddressLine1 = line1
+	plot.AddressLine2 = line2
+	plot.AddressCity = city
+	plot.AddressPostalCode = postal
+	plot.LocationPlaceID = placeID
+	plot.Extent = round2(in.Extent)
+	plot.ExtentUnit = unit
+	plot.SoilType = soil
+	plot.IrrigationSource = irrigation
+	plot.Description = description
+	plot.LeaseRateLKR = round2(in.LeaseRateLKR)
+	plot.MinLeaseMonths = minMonths
+	plot.MaxLeaseMonths = maxMonths
+
+	docsUpdated := false
+	if in.LandRegistrationDoc != nil {
+		name, mime, digest, _, err := validatePlotDocumentPayload(*in.LandRegistrationDoc)
+		if err != nil {
+			return LandPlot{}, err
+		}
+		plot.LandRegistrationDocName = name
+		plot.LandRegistrationDocMime = mime
+		plot.LandRegistrationDocSHA256 = digest
+		docsUpdated = true
+	}
+	if in.LandOwnershipDoc != nil {
+		name, mime, digest, _, err := validatePlotDocumentPayload(*in.LandOwnershipDoc)
+		if err != nil {
+			return LandPlot{}, err
+		}
+		plot.LandOwnershipDocName = name
+		plot.LandOwnershipDocMime = mime
+		plot.LandOwnershipDocSHA256 = digest
+		docsUpdated = true
+	}
+	if docsUpdated && plot.LandRegistrationDocName != "" && plot.LandOwnershipDocName != "" {
+		plot = ApplyAutoVerificationIfDocumentsComplete(plot, ownerID, now)
+	}
+	return plot, nil
 }
 
 func ApplyOwnershipVerification(plot LandPlot, officerID, decision, notes string, now time.Time) (LandPlot, error) {
@@ -482,6 +725,86 @@ func ApplySuitabilityVerification(plot LandPlot, officerID, decision, notes stri
 	plot.SuitabilityReviewedBy = officerID
 	plot.SuitabilityReviewedAt = &reviewedAt
 	plot.SuitabilityNotes = cleanedNotes
+	plot = syncPlotVerification(plot, reviewedAt)
+	return plot, nil
+}
+
+const MaxLandDocumentBytes = 5 << 20 // 5 MB
+
+var validLandDocumentMIMETypes = map[string]struct{}{
+	"application/pdf": {},
+	"image/jpeg":      {},
+	"image/png":       {},
+	"image/webp":      {},
+}
+
+var validLandDocumentTypes = map[string]string{
+	"title_deed":        "Title Deed",
+	"survey_plan":       "Survey Plan",
+	"land_registration": "Land Registration Document",
+	"land_ownership":    "Land Ownership Document",
+}
+
+type UploadPlotDocumentInput struct {
+	DocumentType string
+	FileName     string
+	MimeType     string
+	FileDataURL  string
+}
+
+func ApplyPlotDocumentVerification(plot LandPlot, ownerID string, in UploadPlotDocumentInput, now time.Time) (LandPlot, error) {
+	if !IsValidUUID(ownerID) {
+		return LandPlot{}, ErrUnauthenticated
+	}
+	if plot.OwnerID != ownerID {
+		return LandPlot{}, ForbiddenErrorf("Only the plot owner can upload land verification documents.")
+	}
+	if plot.VerificationStatus == "verified" {
+		return LandPlot{}, ConflictErrorf("This land plot is already verified.")
+	}
+
+	docTypeKey := strings.ToLower(strings.TrimSpace(in.DocumentType))
+	if docTypeKey == "" {
+		docTypeKey = "title_deed"
+	}
+	docTypeLabel, ok := validLandDocumentTypes[docTypeKey]
+	if !ok {
+		return LandPlot{}, ValidationErrorf("Document type must be title_deed or survey_plan.")
+	}
+
+	fileName, mimeType, shortDigest, sizeKB, err := validatePlotDocumentPayload(PlotDocumentUpload{
+		FileName:    in.FileName,
+		MimeType:    in.MimeType,
+		FileDataURL: in.FileDataURL,
+	})
+	if err != nil {
+		return LandPlot{}, err
+	}
+
+	note := fmt.Sprintf("Verified via uploaded %s (%s, %s, %.1f KB, sha256:%s)", docTypeLabel, fileName, mimeType, sizeKB, shortDigest)
+	if len(note) > 1000 {
+		note = note[:1000]
+	}
+
+	if docTypeKey == "land_registration" || docTypeKey == "survey_plan" {
+		plot.LandRegistrationDocName = fileName
+		plot.LandRegistrationDocMime = mimeType
+		plot.LandRegistrationDocSHA256 = shortDigest
+	} else {
+		plot.LandOwnershipDocName = fileName
+		plot.LandOwnershipDocMime = mimeType
+		plot.LandOwnershipDocSHA256 = shortDigest
+	}
+
+	reviewedAt := now.UTC()
+	plot.OwnershipStatus = "verified"
+	plot.OwnershipReviewedBy = ownerID
+	plot.OwnershipReviewedAt = &reviewedAt
+	plot.OwnershipNotes = note
+	plot.SuitabilityStatus = "approved"
+	plot.SuitabilityReviewedBy = ownerID
+	plot.SuitabilityReviewedAt = &reviewedAt
+	plot.SuitabilityNotes = note
 	plot = syncPlotVerification(plot, reviewedAt)
 	return plot, nil
 }

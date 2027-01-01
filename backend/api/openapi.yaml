@@ -384,6 +384,58 @@ paths:
         '401': { description: Authentication required. }
         '403': { description: Missing origin or unauthorized role. }
         '409': { description: Duplicate parcel reference in owner account. }
+  /api/cropland/plots/{plotId}:
+    patch:
+      summary: Edit land plot details, address, and verification documents
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: plotId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [regionId, title, extent, extentUnit, soilType, irrigationSource]
+              properties:
+                regionId: { type: string, format: uuid }
+                title: { type: string, minLength: 3, maxLength: 120 }
+                locationAddress: { type: string, maxLength: 250 }
+                addressLine1: { type: string, maxLength: 120 }
+                addressLine2: { type: string, maxLength: 120 }
+                addressCity: { type: string, maxLength: 80 }
+                addressPostalCode: { type: string, maxLength: 20 }
+                locationPlaceId: { type: string, maxLength: 256 }
+                extent: { type: number, exclusiveMinimum: 0 }
+                extentUnit: { type: string, enum: [acres, hectares, perches] }
+                soilType: { type: string }
+                irrigationSource: { type: string }
+                description: { type: string, maxLength: 1000 }
+                leaseRateLkr: { type: number, minimum: 0 }
+                minLeaseMonths: { type: integer, minimum: 1, maximum: 120 }
+                maxLeaseMonths: { type: integer, minimum: 1, maximum: 120 }
+                landRegistrationDoc:
+                  type: object
+                  properties:
+                    fileName: { type: string }
+                    mimeType: { type: string, enum: [application/pdf, image/jpeg, image/png, image/webp] }
+                    fileDataUrl: { type: string }
+                landOwnershipDoc:
+                  type: object
+                  properties:
+                    fileName: { type: string }
+                    mimeType: { type: string, enum: [application/pdf, image/jpeg, image/png, image/webp] }
+                    fileDataUrl: { type: string }
+      responses:
+        '200': { description: Plot details updated (and auto-verified if both documents are uploaded). }
+        '400': { description: Validation error. }
+        '403': { description: Caller is not the plot owner. }
+        '404': { description: Plot not found. }
   /api/cropland/plots/{plotId}/verify-ownership:
     post:
       summary: Land Registry Officer verification of plot title ownership
@@ -436,6 +488,36 @@ paths:
         '400': { description: Invalid decision or missing restriction/rejection notes. }
         '403': { description: Requires environmental_officer and non-owner reviewer. }
         '404': { description: Plot not found. }
+  /api/cropland/plots/{plotId}/documents:
+    post:
+      summary: Upload land verification document (Title Deed / Survey Plan) to verify a pending land plot
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - name: plotId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [documentType, fileName, mimeType, fileDataUrl]
+              properties:
+                documentType: { type: string, enum: [title_deed, survey_plan] }
+                fileName: { type: string, minLength: 1, maxLength: 200 }
+                mimeType: { type: string, enum: [application/pdf, image/jpeg, image/png, image/webp] }
+                fileDataUrl: { type: string, description: Base64 data URL (decoded payload <= 5 MB) }
+      responses:
+        '200': { description: Document accepted and plot automatically marked dual-verified. }
+        '400': { description: Invalid document metadata, unsupported MIME type, or malformed base64 payload. }
+        '403': { description: Requires landowner role and ownership of the target plot. }
+        '404': { description: Plot not found. }
+        '409': { description: Plot is already verified. }
+        '413': { description: Document payload exceeds maximum allowed size. }
   /api/cropland/plots/{plotId}/availability:
     post:
       summary: Toggle lease availability and suggested lease terms on a verified plot

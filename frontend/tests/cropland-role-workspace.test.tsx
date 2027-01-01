@@ -334,6 +334,10 @@ describe('CroplandRoleWorkspace (Farmer & Landowner)', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('FARMER WORKSPACE')).toBeInTheDocument();
     expect(screen.getByText('4,200 kg')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Listed Plots' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'My Active Crops' })).toBeInTheDocument();
+    expect(screen.getAllByText('Owned').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: 'View my leases →' })).toBeInTheDocument();
 
     // Switch to Cultivation Plans
     await user.click(screen.getByRole('button', { name: 'Cultivation Plans' }));
@@ -384,7 +388,7 @@ describe('CroplandRoleWorkspace (Farmer & Landowner)', () => {
     await user.click(screen.getByRole('button', { name: 'My Land Plots' }));
     expect(await screen.findByRole('heading', { name: 'My Land Plots' })).toBeInTheDocument();
     expect(screen.getByText(/Kalawewa Left Bank Block B · PLT-204/)).toBeInTheDocument();
-    expect(screen.getByText('Pending Deed Review')).toBeInTheDocument();
+    expect(screen.getByText('Upload Documents')).toBeInTheDocument();
 
     // Leases & Agreements -> Approve incoming lease
     await user.click(screen.getByRole('button', { name: 'Leases & Agreements' }));
@@ -449,19 +453,20 @@ describe('CroplandRoleWorkspace (Farmer & Landowner)', () => {
     expect(screen.getByText('4 Hectares')).toBeInTheDocument();
     expect(screen.getByText(/Partially Leased \(1\.5\/4 Hectares\)/)).toBeInTheDocument();
 
-    // Register a new land plot with latitude, longitude, and description
+    // Register a new land plot with 3-line address and description (no parcel/deed ref or lat/lng)
     await user.click(screen.getByRole('button', { name: 'Register Land Plot' }));
-    await user.type(screen.getByLabelText('Plot Title'), 'Mihintale Block E');
-    await user.type(screen.getByLabelText('Parcel Reference'), 'ANP-2026-505');
-    await user.type(screen.getByLabelText('Title Deed Reference'), 'LR-NC-50505');
-    await user.type(screen.getByLabelText('Location Address'), 'Mihintale');
-    await user.type(screen.getByLabelText(/Latitude/i), '8.3504');
-    await user.type(screen.getByLabelText(/Longitude/i), '80.5037');
+    const registerSection = screen.getByRole('region', { name: 'Register Land Plot' });
+    await user.type(within(registerSection).getByLabelText('Plot Title'), 'Mihintale Block E');
     await user.type(
-      screen.getByLabelText(/Plot Description/i),
+      within(registerSection).getByLabelText(/Street Address Line 1/i),
+      'No. 15, Tank Road',
+    );
+    await user.type(within(registerSection).getByLabelText(/Address Line 2/i), 'Mihintale East');
+    await user.type(within(registerSection).getByLabelText(/City \/ Town/i), 'Anuradhapura');
+    await user.type(
+      within(registerSection).getByLabelText(/Plot Description/i),
       'Canal-fed fertile terrace near main bund.',
     );
-    const registerSection = screen.getByRole('region', { name: 'Register Land Plot' });
     await user.click(within(registerSection).getByRole('button', { name: 'Register Land Plot' }));
 
     await waitFor(() => {
@@ -470,8 +475,9 @@ describe('CroplandRoleWorkspace (Farmer & Landowner)', () => {
       );
       expect(plotPost).toBeDefined();
       const body = JSON.parse(String(plotPost?.[1]?.body));
-      expect(body.latitude).toBeCloseTo(8.3504);
-      expect(body.longitude).toBeCloseTo(80.5037);
+      expect(body.addressLine1).toBe('No. 15, Tank Road');
+      expect(body.addressCity).toBe('Anuradhapura');
+      expect(body.locationAddress).toBe('No. 15, Tank Road, Mihintale East, Anuradhapura');
       expect(body.description).toBe('Canal-fed fertile terrace near main bund.');
     });
 
@@ -818,28 +824,20 @@ describe('CroplandRoleWorkspace (Farmer & Landowner)', () => {
       expect(body.farmerNotes).toBe('Updated top-dressing schedule per officer guidance.');
     });
 
-    // 2. Leasing: landowner contact, proposal notes, profit-share validation, Withdraw confirmation
+    // 2. Leasing: Farmer view shows Available Verified Land, Request form, and own tenures + Withdraw dialog
     await user.click(screen.getByRole('button', { name: 'Leasing & Land' }));
     expect(
-      (await screen.findAllByText(/Ranjith Wijesinghe · \+94 77 900 1122/)).length,
-    ).toBeGreaterThan(0);
-    await user.selectOptions(screen.getByLabelText(/Agreement Type/i), 'profit_share');
-    await user.type(
-      screen.getByLabelText(/Proposal Notes/i),
-      'Experienced paddy farmer with own machinery.',
-    );
-    await user.click(screen.getByRole('button', { name: 'Submit Lease Request' }));
-
-    await waitFor(() => {
-      const agrPost = fetchMock.mock.calls.find(
-        ([url, init]) => url === '/api/cropland/agreements' && init?.method === 'POST',
-      );
-      expect(agrPost).toBeDefined();
-      const body = JSON.parse(String(agrPost?.[1]?.body));
-      expect(body.agreementType).toBe('profit_share');
-      expect(body.profitSharePercentage).toBeGreaterThan(0);
-      expect(body.description).toBe('Experienced paddy farmer with own machinery.');
-    });
+      await screen.findByRole('heading', { name: 'Available Verified Land' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Request a Verified Land Lease' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'My Lease Requests & Active Tenures' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/Ranjith Wijesinghe · \+94 77 900 1122/).length,
+    ).toBeGreaterThanOrEqual(1);
 
     // Withdraw confirmation dialog
     await user.click(screen.getByRole('button', { name: 'Withdraw' }));
@@ -912,4 +910,470 @@ describe('CroplandRoleWorkspace (Farmer & Landowner)', () => {
       expect(body.unit).toBe('kg');
     });
   }, 15000);
+
+  it('enforces AGR-29 Farmer empty-state CTA, hides region pill, removes duplicate plan banner/Close button, and keeps bottom Browse Available Land card', async () => {
+    const emptySnapshot: CroplandWorkspaceSnapshot = {
+      regions: [],
+      cropProfiles: [],
+      plots: [],
+      marketPlots: [],
+      agreements: [],
+      plans: [],
+      crops: [],
+      alerts: [],
+    };
+    mockCroplandFetch(emptySnapshot);
+    const user = userEvent.setup({ delay: null });
+
+    render(
+      <CroplandRoleWorkspace
+        user={dualRoleUser}
+        roles={['farmer', 'landowner']}
+        activeRole="farmer"
+        onSwitchRole={vi.fn()}
+        onLogout={vi.fn()}
+      />,
+    );
+
+    // 1. Farmer Overview empty state uses "Add Cultivation Plan" and no region pill
+    expect(
+      await screen.findByRole('heading', { name: 'Welcome back, Kishalan!' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Sri Lanka · Cropland')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Open Cultivation Plans' }),
+    ).not.toBeInTheDocument();
+    const addPlanBtn = screen.getByRole('button', { name: 'Add Cultivation Plan' });
+    expect(addPlanBtn).toBeInTheDocument();
+
+    // 2. Navigating to Cultivation Plans opens New Seasonal Cultivation Plan without Close or duplicate empty-plot banner
+    await user.click(addPlanBtn);
+    expect(
+      await screen.findByRole('heading', { name: 'New Seasonal Cultivation Plan' }),
+    ).toBeInTheDocument();
+    const editor = screen.getByRole('region', { name: 'Cultivation plan editor' });
+    expect(within(editor).queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    expect(
+      within(editor).queryByText('No verified plot or active lease yet'),
+    ).not.toBeInTheDocument();
+    expect(
+      within(editor).queryByRole('button', { name: 'Browse Available Land' }),
+    ).not.toBeInTheDocument();
+
+    // 3. Bottom "Find a Verified Land Plot to Lease" card and single "Browse Available Land" CTA remain intact
+    expect(screen.getByText('Find a Verified Land Plot to Lease')).toBeInTheDocument();
+    const browseButtons = screen.getAllByRole('button', { name: 'Browse Available Land' });
+    expect(browseButtons).toHaveLength(1);
+
+    // 4. Clicking Browse Available Land opens Available Verified Land & Request form
+    await user.click(browseButtons[0]!);
+    expect(
+      await screen.findByRole('heading', { name: 'Available Verified Land' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Request a Verified Land Lease' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'My Lease Requests & Active Tenures' }),
+    ).toBeInTheDocument();
+  });
+
+  it('validates Landowner Register Land Plot required fields inline and warns/disables submit when regions are empty', async () => {
+    const emptyRegionsSnapshot: CroplandWorkspaceSnapshot = {
+      regions: [],
+      cropProfiles: [],
+      plots: [],
+      marketPlots: [],
+      agreements: [],
+      plans: [],
+      crops: [],
+      alerts: [],
+    };
+    mockCroplandFetch(emptyRegionsSnapshot);
+    const user = userEvent.setup({ delay: null });
+
+    const { unmount } = render(
+      <CroplandRoleWorkspace
+        user={dualRoleUser}
+        roles={['farmer', 'landowner']}
+        activeRole="landowner"
+        onSwitchRole={vi.fn()}
+        onLogout={vi.fn()}
+      />,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'My Land Plots' }));
+    const emptyFormRegion = await screen.findByRole('region', { name: 'Register Land Plot' });
+    expect(
+      within(emptyFormRegion).getByText(/No agro-ecological regions are available/i),
+    ).toBeInTheDocument();
+    const emptyRegionSelect = within(emptyFormRegion).getByLabelText('Agro-Ecological Region');
+    expect(emptyRegionSelect).toBeDisabled();
+    expect(emptyRegionSelect).toHaveValue('');
+    expect(
+      within(emptyFormRegion).getByRole('option', { name: 'Select an agro-ecological region' }),
+    ).toBeInTheDocument();
+    expect(
+      within(emptyFormRegion).getByRole('button', { name: 'Register Land Plot' }),
+    ).toBeDisabled();
+
+    unmount();
+
+    // Now render with regions available and verify inline field errors when submitting blank/unselected
+    const snapshotWithRegions = buildSnapshot();
+    snapshotWithRegions.plots = [];
+    const fetchMock = mockCroplandFetch(snapshotWithRegions);
+
+    render(
+      <CroplandRoleWorkspace
+        user={dualRoleUser}
+        roles={['farmer', 'landowner']}
+        activeRole="landowner"
+        onSwitchRole={vi.fn()}
+        onLogout={vi.fn()}
+      />,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'My Land Plots' }));
+    const formRegion = await screen.findByRole('region', { name: 'Register Land Plot' });
+    const regionSelect = within(formRegion).getByLabelText('Agro-Ecological Region');
+    await user.selectOptions(regionSelect, '');
+    await user.type(within(formRegion).getByLabelText(/Street Address Line 1/i), 'No. 1, Road');
+    await user.type(within(formRegion).getByLabelText(/City \/ Town/i), 'Anuradhapura');
+    await user.click(within(formRegion).getByRole('button', { name: 'Register Land Plot' }));
+
+    expect(
+      within(formRegion).getAllByText('Select a valid agro-ecological region.').length,
+    ).toBeGreaterThan(0);
+    expect(
+      within(formRegion).getByText('Plot title must be at least 3 characters.'),
+    ).toBeInTheDocument();
+    expect(within(formRegion).getByLabelText('Plot Title')).toHaveAttribute('aria-invalid', 'true');
+
+    // No POST /api/cropland/plots should have been sent
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) => url === '/api/cropland/plots' && init?.method === 'POST',
+      ),
+    ).toBe(false);
+
+    // Typing clears the inline error for that field
+    await user.type(within(formRegion).getByLabelText('Plot Title'), 'Mihintale Block A');
+    expect(
+      within(formRegion).queryByText('Plot title must be at least 3 characters.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('allows a landowner to upload land documents on a pending plot and auto-verifies it', async () => {
+    const PENDING_PLOT_ID = '20000000-0000-4000-8000-000000000755';
+    const snapshot = buildSnapshot();
+    const basePlot = snapshot.plots[0]!;
+    snapshot.plots = [
+      basePlot,
+      {
+        ...basePlot,
+        id: PENDING_PLOT_ID,
+        title: 'Mihintale Pending Deed Parcel',
+        parcelReference: 'ANP-PEND-55',
+        deedReference: 'LR-PEND-55',
+        ownershipStatus: 'pending',
+        suitabilityStatus: 'pending',
+        verificationStatus: 'pending',
+        verifiedDate: undefined,
+        availability: false,
+      },
+    ];
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/cropland/workspace') {
+        return new Response(JSON.stringify(snapshot), { status: 200 });
+      }
+      if (url === `/api/cropland/plots/${PENDING_PLOT_ID}/documents` && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body));
+        const verifiedPlot = {
+          ...snapshot.plots[1]!,
+          ownershipStatus: 'verified' as const,
+          suitabilityStatus: 'approved' as const,
+          verificationStatus: 'verified' as const,
+          verifiedDate: '2027-01-01T10:00:00Z',
+          ownershipNotes: `Verified via uploaded Title Deed (${body.fileName})`,
+          suitabilityNotes: `Verified via uploaded Title Deed (${body.fileName})`,
+        };
+        snapshot.plots = [basePlot, verifiedPlot];
+        return new Response(JSON.stringify({ plot: verifiedPlot }), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    const user = userEvent.setup({ applyAccept: false });
+    render(
+      <CroplandRoleWorkspace
+        user={dualRoleUser}
+        roles={['landowner']}
+        activeRole="landowner"
+        onSwitchRole={vi.fn()}
+        onLogout={vi.fn()}
+      />,
+    );
+
+    // Overview starts at 1/2 Verified
+    expect(await screen.findByText('1/2 Verified')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'My Land Plots' }));
+    expect(await screen.findByText('Upload Documents')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Upload Land Documents' }));
+
+    // Invalid file type shows inline error and resets file input
+    const fileInput = screen.getByLabelText('Land verification document file') as HTMLInputElement;
+    const badFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+    await user.upload(fileInput, badFile);
+    expect(
+      await screen.findByText(
+        /Only PDF, JPEG, PNG, and WebP land verification files are supported/i,
+      ),
+    ).toBeInTheDocument();
+    expect(fileInput.value).toBe('');
+
+    // Valid PDF upload submits and transitions plot to Dual Verified
+    const deedPdf = new File(['%PDF-1.4 title deed'], 'mihintale-deed.pdf', {
+      type: 'application/pdf',
+    });
+    await user.upload(fileInput, deedPdf);
+    await user.click(screen.getByRole('button', { name: 'Upload & Verify Plot' }));
+
+    await waitFor(() => {
+      const uploadCall = fetchMock.mock.calls.find(
+        ([url, init]) =>
+          url === `/api/cropland/plots/${PENDING_PLOT_ID}/documents` && init?.method === 'POST',
+      );
+      expect(uploadCall).toBeDefined();
+      const body = JSON.parse(String(uploadCall?.[1]?.body));
+      expect(body.documentType).toBe('land_registration');
+      expect(body.fileName).toBe('mihintale-deed.pdf');
+      expect(body.mimeType).toBe('application/pdf');
+      expect(body.fileDataUrl).toMatch(/^data:application\/pdf;base64,/);
+    });
+
+    expect(
+      await screen.findByText(/Land Registry and Environmental verification are now approved/i),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText('Upload Documents')).not.toBeInTheDocument();
+    });
+
+    // Overview KPI increments to Dual Verified (all plots verified)
+    await user.click(screen.getByRole('button', { name: 'Overview' }));
+    expect(await screen.findByText('2 dual-verified · 0 pending')).toBeInTheDocument();
+  }, 15000);
+
+  it('allows Farmer to browse other landowners verified plots (hiding self-owned plots), submit a lease request, and lets Landowner approve it', async () => {
+    const OTHER_OWNER_ID = '10000000-0000-4000-8000-000000000901';
+    const OTHER_PLOT_ID = '20000000-0000-4000-8000-000000000901';
+    const NEW_AGREEMENT_ID = '30000000-0000-4000-8000-000000000901';
+
+    const snapshot = buildSnapshot();
+    const ownVerifiedPlot = {
+      ...snapshot.plots[0]!,
+      ownerId: USER_ID,
+      title: 'My Own Published Plot',
+      verificationStatus: 'verified' as const,
+      availability: true,
+    };
+    const otherOwnerPlot = {
+      ...snapshot.plots[0]!,
+      id: OTHER_PLOT_ID,
+      ownerId: OTHER_OWNER_ID,
+      ownerName: 'Saman Wickrama',
+      ownerPhone: '+94 77 555 6677',
+      title: 'Dambulla Verified Canal Plot',
+      parcelReference: 'DMB-901',
+      locationAddress: 'Dambulla, Matale',
+      extent: 5,
+      extentUnit: 'acres' as const,
+      verificationStatus: 'verified' as const,
+      availability: true,
+      leaseRateLkr: 80000,
+      minLeaseMonths: 4,
+      maxLeaseMonths: 18,
+    };
+    snapshot.plots = [ownVerifiedPlot, otherOwnerPlot];
+    // Include both self-owned and other-owned in marketPlots to verify self-owned plot is filtered out
+    snapshot.marketPlots = [ownVerifiedPlot, otherOwnerPlot];
+    snapshot.agreements = [];
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/cropland/workspace') {
+        return new Response(JSON.stringify(snapshot), { status: 200 });
+      }
+      if (url === '/api/cropland/agreements' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body));
+        const created = {
+          id: NEW_AGREEMENT_ID,
+          landId: body.landId,
+          plotTitle: otherOwnerPlot.title,
+          parcelReference: otherOwnerPlot.parcelReference,
+          plotOwnerId: OTHER_OWNER_ID,
+          plotOwnerName: otherOwnerPlot.ownerName,
+          plotOwnerPhone: otherOwnerPlot.ownerPhone,
+          extentUnit: otherOwnerPlot.extentUnit,
+          farmerId: USER_ID,
+          farmerName: dualRoleUser.name,
+          farmerPhone: dualRoleUser.mobile,
+          agreementType: body.agreementType,
+          requestedExtent: body.requestedExtent,
+          leaseMonths: body.leaseMonths,
+          startDate: body.startDate,
+          endDate: '2027-07-01',
+          proposedCrop: body.proposedCrop,
+          description: body.description ?? '',
+          status: 'pending' as const,
+          profitSharePercentage: body.profitSharePercentage ?? 0,
+          fixedAmountLkr: body.fixedAmountLkr ?? 0,
+          ownerNotes: '',
+          createdAt: '2027-01-01T10:00:00Z',
+          updatedAt: '2027-01-01T10:00:00Z',
+        };
+        snapshot.agreements = [created];
+        return new Response(JSON.stringify({ agreement: created }), { status: 201 });
+      }
+      if (
+        url === `/api/cropland/agreements/${NEW_AGREEMENT_ID}/decision` &&
+        init?.method === 'POST'
+      ) {
+        const approved = { ...snapshot.agreements[0]!, status: 'active' as const };
+        snapshot.agreements = [approved];
+        return new Response(JSON.stringify({ agreement: approved }), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    const user = userEvent.setup({ delay: null });
+
+    // 1. Farmer browses Available Verified Land -> self-owned plot hidden, other landowner's plot selectable
+    const { unmount } = render(
+      <CroplandRoleWorkspace
+        user={dualRoleUser}
+        roles={['farmer', 'landowner']}
+        activeRole="farmer"
+        onSwitchRole={vi.fn()}
+        onLogout={vi.fn()}
+      />,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Leasing & Land' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Available Verified Land' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Dambulla Verified Canal Plot/)).toBeInTheDocument();
+    expect(screen.queryByText(/My Own Published Plot/)).not.toBeInTheDocument();
+
+    // Submit lease request
+    await user.click(screen.getByRole('button', { name: 'Submit Lease Request' }));
+    await waitFor(() => {
+      const postCall = fetchMock.mock.calls.find(
+        ([url, init]) => url === '/api/cropland/agreements' && init?.method === 'POST',
+      );
+      expect(postCall).toBeDefined();
+      const body = JSON.parse(String(postCall?.[1]?.body));
+      expect(body.landId).toBe(OTHER_PLOT_ID);
+    });
+    expect(
+      await screen.findByText(/Lease request submitted to the plot owner/i),
+    ).toBeInTheDocument();
+    unmount();
+
+    // 2. Landowner (Saman Wickrama) receives and approves the lease request
+    render(
+      <CroplandRoleWorkspace
+        user={{
+          id: OTHER_OWNER_ID,
+          name: 'Saman Wickrama',
+          mobile: '+94 77 555 6677',
+          status: 'active',
+          roles: ['landowner'],
+          permissions: [],
+        }}
+        roles={['landowner']}
+        activeRole="landowner"
+        onSwitchRole={vi.fn()}
+        onLogout={vi.fn()}
+      />,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Leases & Agreements' }));
+    expect(await screen.findByText(/Dambulla Verified Canal Plot/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Approve Lease' }));
+    await waitFor(() => {
+      expect(snapshot.agreements[0]?.status).toBe('active');
+    });
+  }, 15000);
+
+  it('deduplicates Active Plots (1 plot with 4 active crops) while listing all 4 crops under My Active Crops', async () => {
+    const snapshot = buildSnapshot();
+    const singlePlot = { ...snapshot.plots[0]!, id: PLOT_VERIFIED_ID, title: 'Multi-Crop Block A' };
+    const baseCrop = snapshot.crops[0]!;
+    snapshot.plots = [singlePlot];
+    snapshot.agreements = [];
+    snapshot.crops = [
+      {
+        ...baseCrop,
+        id: '50000000-0000-4000-8000-000000000911',
+        landId: PLOT_VERIFIED_ID,
+        plotTitle: singlePlot.title,
+        cropName: 'Paddy',
+        variety: 'Bg 352',
+        plantedExtent: 1.0,
+      },
+      {
+        ...baseCrop,
+        id: '50000000-0000-4000-8000-000000000912',
+        landId: PLOT_VERIFIED_ID,
+        plotTitle: singlePlot.title,
+        cropName: 'Maize',
+        variety: 'Pacific 999',
+        plantedExtent: 0.5,
+      },
+      {
+        ...baseCrop,
+        id: '50000000-0000-4000-8000-000000000913',
+        landId: PLOT_VERIFIED_ID,
+        plotTitle: singlePlot.title,
+        cropName: 'Chilli',
+        variety: 'MICH HY1',
+        plantedExtent: 0.5,
+      },
+      {
+        ...baseCrop,
+        id: '50000000-0000-4000-8000-000000000914',
+        landId: PLOT_VERIFIED_ID,
+        plotTitle: singlePlot.title,
+        cropName: 'Big Onion',
+        variety: 'Dambulla Red',
+        plantedExtent: 0.5,
+      },
+    ];
+    mockCroplandFetch(snapshot);
+
+    render(
+      <CroplandRoleWorkspace
+        user={dualRoleUser}
+        roles={['farmer']}
+        activeRole="farmer"
+        onSwitchRole={vi.fn()}
+        onLogout={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Listed Plots' })).toBeInTheDocument();
+    expect(screen.getByText('4 Crops')).toBeInTheDocument();
+    expect(screen.getByText('4 crops')).toBeInTheDocument();
+    expect(screen.getByText('(4 active crops)')).toBeInTheDocument();
+    expect(screen.getByText('Paddy (Bg 352)')).toBeInTheDocument();
+    expect(screen.getByText('Maize (Pacific 999)')).toBeInTheDocument();
+    expect(screen.getByText('Chilli (MICH HY1)')).toBeInTheDocument();
+    expect(screen.getByText('Big Onion (Dambulla Red)')).toBeInTheDocument();
+  });
 });

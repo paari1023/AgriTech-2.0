@@ -301,6 +301,7 @@ function CroplandRoleWorkspaceContent({
   }
 
   const isFarmer = activeRole === 'farmer';
+  const isNicVerified = Boolean(user.nicVerified);
   const currentPage = isFarmer ? farmerPage : landownerPage;
 
   return (
@@ -395,10 +396,19 @@ function CroplandRoleWorkspaceContent({
             ) : null}
           </div>
 
-          <span className="cropland-verified-pill">
-            <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            Verified {roleLabels[activeRole]}
-          </span>
+          {isFarmer ? (
+            <span className="cropland-verified-pill">
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              Verified {roleLabels[activeRole]}
+            </span>
+          ) : isNicVerified ? (
+            <span className="cropland-verified-pill">
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              Verified Landowner (NIC)
+            </span>
+          ) : (
+            <span className="cl-badge cl-badge-amber mt-3">NIC Verification Pending</span>
+          )}
 
           {canToggleDualRole ? (
             <div className="cropland-dual-toggle">
@@ -537,8 +547,8 @@ function CroplandRoleWorkspaceContent({
             </button>
             {notifOpen ? (
               <div className="cropland-notif-popover" role="dialog" aria-label="Workspace alerts">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#5d6658]">
-                  {isFarmer ? 'Crop Health & Harvest Alerts' : 'Incoming Lease Requests'}
+                <p className="text-xs font-semibold text-[#5d6658]">
+                  {isFarmer ? 'Crop health & harvest alerts' : 'Incoming lease requests'}
                 </p>
                 {notifications.length === 0 ? (
                   <p className="mt-2 text-xs text-[#5d6658]">All clear — no pending alerts.</p>
@@ -549,9 +559,9 @@ function CroplandRoleWorkspaceContent({
                         key={n.id}
                         type="button"
                         onClick={n.onClick}
-                        className="rounded-xl border border-[#0f4021]/10 bg-[#faf8f2] p-2.5 text-left transition hover:bg-[#edf5e7]"
+                        className="rounded-xl border border-[#0f4021]/10 bg-[#faf8f2] p-3 text-left transition-colors hover:bg-[#edf5e7]"
                       >
-                        <p className="text-xs font-bold text-[#17231a]">{n.title}</p>
+                        <p className="text-xs font-semibold text-[#17231a]">{n.title}</p>
                         <p className="mt-0.5 text-xs text-[#5d6658]">{n.message}</p>
                       </button>
                     ))}
