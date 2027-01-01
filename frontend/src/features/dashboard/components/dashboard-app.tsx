@@ -334,7 +334,11 @@ function DashboardAppInner({
     const onTargetModule =
       Boolean(subView) || isProfileView || !nextModule || nextModule === moduleKey;
     if (!onTargetModule) {
-      router.replace(`/dashboard/${nextModule}${workspaceQuery}`);
+      router.replace(
+        nextModule === 'identity'
+          ? resolveProfileHref(nextRole)
+          : `/dashboard/${nextModule}${workspaceQuery}`,
+      );
     } else if (requestedWorkspace !== nextRole) {
       const querySuffix = isProfileView ? `${workspaceQuery}&view=profile` : workspaceQuery;
       window.history.replaceState(null, '', `${expectedPath}${querySuffix}${window.location.hash}`);
@@ -355,7 +359,6 @@ function DashboardAppInner({
         const buyerPage = buyerPages.find((item) => item.id === buyerId);
         setBuyerPage(buyerPage?.id ?? 'marketplace');
       });
-                                     
     };
     syncWorkspacePage();
     window.addEventListener('hashchange', syncWorkspacePage);

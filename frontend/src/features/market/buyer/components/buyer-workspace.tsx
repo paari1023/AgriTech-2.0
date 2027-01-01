@@ -35,6 +35,7 @@ import {
 } from '@/features/market/shared/components/order-timeline';
 import {
   formatDate,
+  formatDateTime,
   formatMoney,
   formatQuantityInput,
   formatQuantityKg,
@@ -1664,8 +1665,7 @@ function BuyerWorkspaceContent({
               </p>
             </div>
           ) : (
-
-                           <div className="space-y-6">
+            <div className="space-y-6">
               {deliveries.length > 0 ? (
                 <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
                   <table className="w-full border-collapse text-left text-sm">
@@ -1804,7 +1804,6 @@ function BuyerWorkspaceContent({
                   );
                 })}
               </div>
-                 
             </div>
           )}
         </section>

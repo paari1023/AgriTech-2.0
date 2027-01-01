@@ -148,7 +148,7 @@ test.describe('authenticated dashboard', () => {
   test('redirects an unassigned module route to an assigned workspace', async ({ page }) => {
     await page.goto('/dashboard/governance');
 
-    await expect(page).toHaveURL(/\/dashboard\/identity(?:\?workspace=farmer)?$/);
+    await expect(page).toHaveURL(/\/dashboard\/logistics\?workspace=farmer&view=profile$/);
     await expect(page.getByRole('navigation', { name: 'Farmer navigation' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'My Profile' })).toBeVisible();
   });
