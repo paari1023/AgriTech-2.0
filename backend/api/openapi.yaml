@@ -513,7 +513,7 @@ paths:
                 fileDataUrl: { type: string, description: Base64 data URL (decoded payload <= 5 MB) }
       responses:
         '200': { description: Document accepted and plot automatically marked dual-verified. }
-        '400': { description: Invalid document metadata, unsupported MIME type, or malformed base64 payload. }
+        '400': { description: "Invalid document metadata, unsupported MIME type, or malformed base64 payload." }
         '403': { description: Requires landowner role and ownership of the target plot. }
         '404': { description: Plot not found. }
         '409': { description: Plot is already verified. }
