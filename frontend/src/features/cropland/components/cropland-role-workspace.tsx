@@ -261,6 +261,7 @@ function CroplandRoleWorkspaceContent({
   }
 
   const isFarmer = activeRole === 'farmer';
+  const isNicVerified = Boolean(user.nicVerified);
   const currentPage = isFarmer ? farmerPage : landownerPage;
 
   return (
@@ -369,10 +370,19 @@ function CroplandRoleWorkspaceContent({
             ) : null}
           </div>
 
-          <span className="cropland-verified-pill">
-            <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            Verified {roleLabels[activeRole]}
-          </span>
+          {isFarmer ? (
+            <span className="cropland-verified-pill">
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              Verified {roleLabels[activeRole]}
+            </span>
+          ) : isNicVerified ? (
+            <span className="cropland-verified-pill">
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              Verified Landowner (NIC)
+            </span>
+          ) : (
+            <span className="cl-badge cl-badge-amber mt-3">NIC Verification Pending</span>
+          )}
 
           {canToggleDualRole ? (
             <div className="cropland-dual-toggle">

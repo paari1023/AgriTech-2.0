@@ -75,6 +75,17 @@ func (s *Service) GetWorkspace(ctx context.Context, actor domain.Actor) (domain.
 			marketPlots = append(marketPlots, plot)
 		}
 	}
+	// Landowner-only callers should only see their own plots in snapshot.Plots
+	if actor.HasAnyRole(domain.RoleLandowner) &&
+		!actor.HasAnyRole(domain.RoleFarmer, domain.RoleLandRegistryOfficer, domain.RoleEnvironmentalOfficer, domain.RoleAgricultureOfficer) {
+		ownOnly := make([]domain.LandPlot, 0, len(plots))
+		for _, plot := range plots {
+			if plot.OwnerID == actor.UserID {
+				ownOnly = append(ownOnly, plot)
+			}
+		}
+		plots = ownOnly
+	}
 
 	agreements := make([]domain.LandAgreement, 0)
 	if actor.HasAnyRole(domain.RoleFarmer, domain.RoleLandowner, domain.RoleAgricultureOfficer, domain.RoleLandRegistryOfficer) {
@@ -150,7 +161,47 @@ func (s *Service) RegisterPlot(ctx context.Context, actor domain.Actor, in domai
 	if !regionExists {
 		return domain.LandPlot{}, domain.ValidationErrorf("Selected region profile does not exist.")
 	}
-	return s.repo.CreatePlot(ctx, actor.UserID, plot)
+	created, err := s.repo.CreatePlot(ctx, actor.UserID, plot)
+	if err != nil {
+		return domain.LandPlot{}, err
+	}
+	if created.LandRegistrationDocName != "" && created.LandOwnershipDocName != "" {
+		verified := domain.ApplyAutoVerificationIfDocumentsComplete(created, actor.UserID, s.now())
+		return s.repo.UpdatePlot(ctx, actor.UserID, verified)
+	}
+	return created, nil
+}
+
+func (s *Service) UpdatePlotDetails(ctx context.Context, actor domain.Actor, plotID string, in domain.UpdatePlotDetailsInput) (domain.LandPlot, error) {
+	if err := requireRole(actor, domain.RoleLandowner, domain.RoleFarmer); err != nil {
+		return domain.LandPlot{}, err
+	}
+	if !domain.IsValidUUID(plotID) {
+		return domain.LandPlot{}, domain.ValidationErrorf("Plot ID must be a valid UUID.")
+	}
+	plot, err := s.repo.GetPlot(ctx, actor.UserID, plotID)
+	if err != nil {
+		return domain.LandPlot{}, err
+	}
+	regions, _, err := s.repo.ListReferenceData(ctx, actor.UserID)
+	if err != nil {
+		return domain.LandPlot{}, err
+	}
+	regionExists := false
+	for _, region := range regions {
+		if region.ID == in.RegionID {
+			regionExists = true
+			break
+		}
+	}
+	if !regionExists {
+		return domain.LandPlot{}, domain.ValidationErrorf("Selected region profile does not exist.")
+	}
+	updated, err := domain.ApplyPlotDetailsUpdate(plot, actor.UserID, in, s.now())
+	if err != nil {
+		return domain.LandPlot{}, err
+	}
+	return s.repo.UpdatePlot(ctx, actor.UserID, updated)
 }
 
 func (s *Service) VerifyPlotOwnership(ctx context.Context, actor domain.Actor, plotID, decision, notes string) (domain.LandPlot, error) {
@@ -183,6 +234,24 @@ func (s *Service) VerifyPlotSuitability(ctx context.Context, actor domain.Actor,
 		return domain.LandPlot{}, err
 	}
 	updated, err := domain.ApplySuitabilityVerification(plot, actor.UserID, decision, notes, s.now())
+	if err != nil {
+		return domain.LandPlot{}, err
+	}
+	return s.repo.UpdatePlot(ctx, actor.UserID, updated)
+}
+
+func (s *Service) UploadPlotDocument(ctx context.Context, actor domain.Actor, plotID string, in domain.UploadPlotDocumentInput) (domain.LandPlot, error) {
+	if err := requireRole(actor, domain.RoleLandowner); err != nil {
+		return domain.LandPlot{}, err
+	}
+	if !domain.IsValidUUID(plotID) {
+		return domain.LandPlot{}, domain.ValidationErrorf("Plot ID must be a valid UUID.")
+	}
+	plot, err := s.repo.GetPlot(ctx, actor.UserID, plotID)
+	if err != nil {
+		return domain.LandPlot{}, err
+	}
+	updated, err := domain.ApplyPlotDocumentVerification(plot, actor.UserID, in, s.now())
 	if err != nil {
 		return domain.LandPlot{}, err
 	}

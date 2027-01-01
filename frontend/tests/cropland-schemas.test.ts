@@ -18,19 +18,18 @@ const REGION_UUID = '11111111-1111-4111-8111-111111111101';
 const PLOT_UUID = '20000000-0000-4000-8000-000000000001';
 
 describe('cropland Zod schemas', () => {
-  it('validates plot creation and rejects half-specified GPS coordinates or inverted lease months', () => {
+  it('validates plot creation with 3-line address and rejects inverted lease months', () => {
     const valid = createPlotSchema.safeParse({
       regionId: REGION_UUID,
       title: 'Kalawewa Block A',
-      parcelReference: 'ANP-2026-01',
-      deedReference: 'LR-88412',
-      locationAddress: 'Kalawewa, Anuradhapura',
+      locationAddress: 'No. 10, Canal Road, Kalawewa, Anuradhapura',
+      addressLine1: 'No. 10, Canal Road',
+      addressLine2: 'Kalawewa',
+      addressCity: 'Anuradhapura',
       extent: 4.5,
       extentUnit: 'acres',
       soilType: 'clay',
       irrigationSource: 'canal',
-      latitude: 8.3114,
-      longitude: 80.4037,
       description: 'Canal irrigated block',
       leaseRateLkr: 75000,
       minLeaseMonths: 4,
@@ -38,27 +37,22 @@ describe('cropland Zod schemas', () => {
     });
     expect(valid.success).toBe(true);
 
-    const halfCoords = createPlotSchema.safeParse({
+    const badMonths = createPlotSchema.safeParse({
       regionId: REGION_UUID,
       title: 'Kalawewa Block A',
-      parcelReference: 'ANP-2026-01',
-      deedReference: 'LR-88412',
       locationAddress: 'Kalawewa, Anuradhapura',
       extent: 4.5,
       extentUnit: 'acres',
       soilType: 'clay',
       irrigationSource: 'canal',
-      latitude: 8.3114,
-      longitude: null,
       description: '',
       leaseRateLkr: 75000,
       minLeaseMonths: 12,
       maxLeaseMonths: 6,
     });
-    expect(halfCoords.success).toBe(false);
-    if (!halfCoords.success) {
-      const paths = halfCoords.error.issues.map((i) => i.path[0]);
-      expect(paths).toContain('latitude');
+    expect(badMonths.success).toBe(false);
+    if (!badMonths.success) {
+      const paths = badMonths.error.issues.map((i) => i.path[0]);
       expect(paths).toContain('maxLeaseMonths');
     }
   });

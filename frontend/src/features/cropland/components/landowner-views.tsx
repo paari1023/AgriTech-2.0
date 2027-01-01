@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Calendar,
@@ -16,11 +16,12 @@ import {
   Plus,
   Search,
   Sprout,
-  Sun,
+  Upload,
   User,
   Users,
 } from 'lucide-react';
 import { Badge, Button, Dropdown } from '@/components/ui';
+import { GoogleAddressPicker } from '@/components/maps/google-address-picker';
 import type {
   CroplandWorkspaceSnapshot,
   ExtentUnit,
@@ -42,16 +43,78 @@ import {
   formatExtentWithUnit,
   formatPersonContact,
   formatShortDate,
-  resolveUserRegionLabel,
 } from '../lib/format';
-import { agreementDecisionSchema, createPlotSchema, plotAvailabilitySchema } from '../schemas';
-import { useDecideLeaseAgreement, useRegisterLandPlot, useSetPlotAvailability } from '../api/hooks';
+import {
+  ALLOWED_LAND_DOCUMENT_MIME_TYPES,
+  MAX_LAND_DOCUMENT_BYTES,
+  agreementDecisionSchema,
+  createPlotSchema,
+  plotAvailabilitySchema,
+  updatePlotDetailsSchema,
+  uploadPlotDocumentSchema,
+  type PlotDocumentUploadPayload,
+} from '../schemas';
+import {
+  useDecideLeaseAgreement,
+  useRegisterLandPlot,
+  useSetPlotAvailability,
+  useUpdateLandPlotDetails,
+  useUploadPlotDocument,
+} from '../api/hooks';
 import { ConfirmActionDialog } from './confirm-action-dialog';
 
 export type LandownerPageId = 'overview' | 'plots' | 'leases' | 'transactions' | 'profile';
 
 function shortLeaseCode(id: string): string {
   return `LSE-${id.slice(0, 6).toUpperCase()}`;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Could not read the selected document file.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Could not read the selected document file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function isSameUser(a: string | undefined, b: string | undefined): boolean {
+  return Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
+}
+
+function composeThreeLineAddress(
+  line1: string,
+  line2: string,
+  city: string,
+  postal: string,
+): string {
+  return [line1, line2, city, postal]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(', ');
+}
+
+function validateSelectedDocFile(file: File): string | null {
+  if (
+    !ALLOWED_LAND_DOCUMENT_MIME_TYPES.includes(
+      file.type as (typeof ALLOWED_LAND_DOCUMENT_MIME_TYPES)[number],
+    )
+  ) {
+    return 'Only PDF, JPEG, PNG, and WebP land verification files are supported.';
+  }
+  if (file.size === 0) {
+    return 'The selected document file is empty.';
+  }
+  if (file.size > MAX_LAND_DOCUMENT_BYTES) {
+    return 'Document file must be 5 MB or smaller.';
+  }
+  return null;
 }
 
 function plotVerificationLabel(plot: LandPlot): { label: string; tone: string } {
@@ -63,7 +126,9 @@ function plotVerificationLabel(plot: LandPlot): { label: string; tone: string } 
     case 'rejected':
       return { label: 'Verification Rejected', tone: 'cl-badge-rose' };
     default:
-      return { label: 'Pending Deed Review', tone: 'cl-badge-amber' };
+      return plot.landRegistrationDocName && plot.landOwnershipDocName
+        ? { label: 'Pending Verification', tone: 'cl-badge-amber' }
+        : { label: 'Upload Documents', tone: 'cl-badge-amber' };
   }
 }
 
@@ -82,13 +147,14 @@ export function LandownerOverviewView({
   onNavigate: (page: LandownerPageId) => void;
 }) {
   const ownPlots = useMemo(
-    () => snapshot.plots.filter((p) => p.ownerId === currentUserId),
+    () => snapshot.plots.filter((p) => isSameUser(p.ownerId, currentUserId)),
     [snapshot.plots, currentUserId],
   );
   const ownerAgreements = useMemo(
     () =>
       snapshot.agreements.filter(
-        (a) => a.plotOwnerId === currentUserId || ownPlots.some((plot) => plot.id === a.landId),
+        (a) =>
+          isSameUser(a.plotOwnerId, currentUserId) || ownPlots.some((plot) => plot.id === a.landId),
       ),
     [snapshot.agreements, currentUserId, ownPlots],
   );
@@ -104,7 +170,48 @@ export function LandownerOverviewView({
     () => ownPlots.filter((p) => p.verificationStatus === 'verified'),
     [ownPlots],
   );
+  const missingDocsPlots = useMemo(
+    () =>
+      ownPlots.filter(
+        (p) =>
+          p.verificationStatus !== 'verified' &&
+          p.verificationStatus !== 'rejected' &&
+          (!p.landRegistrationDocName || !p.landOwnershipDocName),
+      ),
+    [ownPlots],
+  );
+  const pendingApprovalPlots = useMemo(
+    () =>
+      ownPlots.filter(
+        (p) =>
+          p.verificationStatus !== 'verified' &&
+          p.verificationStatus !== 'rejected' &&
+          Boolean(p.landRegistrationDocName && p.landOwnershipDocName),
+      ),
+    [ownPlots],
+  );
+  const rejectedPlots = useMemo(
+    () => ownPlots.filter((p) => p.verificationStatus === 'rejected'),
+    [ownPlots],
+  );
   const pendingVerificationPlots = ownPlots.length - verifiedPlots.length;
+
+  const verificationSummarySub = useMemo(() => {
+    if (ownPlots.length === 0) return 'Register a plot to verify';
+    if (verifiedPlots.length === ownPlots.length) return 'All plots dual-verified';
+    const parts: string[] = [];
+    if (missingDocsPlots.length > 0) parts.push(`${missingDocsPlots.length} missing docs`);
+    if (pendingApprovalPlots.length > 0)
+      parts.push(`${pendingApprovalPlots.length} pending approval`);
+    if (rejectedPlots.length > 0) parts.push(`${rejectedPlots.length} rejected`);
+    return parts.join(' · ') || 'Land Registry & Environmental';
+  }, [
+    ownPlots.length,
+    verifiedPlots.length,
+    missingDocsPlots.length,
+    pendingApprovalPlots.length,
+    rejectedPlots.length,
+  ]);
 
   const recordedIncomeLkr = useMemo(
     () =>
@@ -130,10 +237,6 @@ export function LandownerOverviewView({
             and recorded lease payouts.
           </p>
         </div>
-        <span className="cl-region-pill">
-          <Sun className="h-4 w-4 text-[#d69e2e]" aria-hidden="true" />
-          {resolveUserRegionLabel(snapshot, currentUserId, 'landowner')}
-        </span>
       </div>
 
       {/* Active Lease Hero Card */}
@@ -212,11 +315,11 @@ export function LandownerOverviewView({
         <article className="cl-kpi-card">
           <p className="cl-kpi-label">Authority Verification</p>
           <p className="cl-kpi-value">
-            {ownPlots.length > 0 && verifiedPlots.length === ownPlots.length
-              ? 'Dual Verified'
+            {ownPlots.length === 0
+              ? 'No Plots Yet'
               : `${verifiedPlots.length}/${ownPlots.length} Verified`}
           </p>
-          <p className="cl-kpi-sub">Land Registry &amp; Environmental</p>
+          <p className="cl-kpi-sub">{verificationSummarySub}</p>
         </article>
       </section>
 
@@ -224,11 +327,7 @@ export function LandownerOverviewView({
       <section className="cl-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg">Recent Land Plots &amp; Lease Activity</h2>
-          <button
-            type="button"
-            className="text-xs font-semibold text-[#0f4021] hover:underline"
-            onClick={() => onNavigate('plots')}
-          >
+          <button type="button" className="cl-btn-link" onClick={() => onNavigate('plots')}>
             Manage all plots →
           </button>
         </div>
@@ -271,7 +370,8 @@ export function LandownerOverviewView({
                       onClick={() => onNavigate('plots')}
                     >
                       <td className="font-semibold text-[#17231a]">
-                        {plot.title} · {plot.parcelReference}
+                        {plot.title}
+                        {plot.parcelReference ? ` · ${plot.parcelReference}` : ''}
                       </td>
                       <td className="text-[#4a5347]">
                         {plot.locationAddress} ·{' '}
@@ -325,9 +425,11 @@ export function LandownerPlotsView({
   onNavigate: (page: LandownerPageId) => void;
 }) {
   const registerPlotMutation = useRegisterLandPlot();
+  const updatePlotDetailsMutation = useUpdateLandPlotDetails();
   const setAvailabilityMutation = useSetPlotAvailability();
+  const uploadPlotDocumentMutation = useUploadPlotDocument();
   const ownPlots = useMemo(
-    () => snapshot.plots.filter((p) => p.ownerId === currentUserId),
+    () => snapshot.plots.filter((p) => isSameUser(p.ownerId, currentUserId)),
     [snapshot.plots, currentUserId],
   );
   const activeLeases = useMemo(
@@ -338,20 +440,29 @@ export function LandownerPlotsView({
   const [showRegisterForm, setShowRegisterForm] = useState(ownPlots.length === 0);
   const [regionId, setRegionId] = useState(snapshot.regions[0]?.id ?? '');
   const [title, setTitle] = useState('');
-  const [parcelReference, setParcelReference] = useState('');
-  const [deedReference, setDeedReference] = useState('');
-  const [locationAddress, setLocationAddress] = useState('');
+  const [addressInputMode, setAddressInputMode] = useState<'address' | 'map'>('address');
+  const [addressLine1, setAddressLine1] = useState('');
+  const [addressLine2, setAddressLine2] = useState('');
+  const [addressCity, setAddressCity] = useState('');
+  const [addressPostalCode, setAddressPostalCode] = useState('');
+  const [mapAddress, setMapAddress] = useState('');
+  const [locationPlaceId, setLocationPlaceId] = useState('');
   const [extent, setExtent] = useState('2.5');
   const [extentUnit, setExtentUnit] = useState<ExtentUnit>('acres');
   const [soilType, setSoilType] = useState<SoilType>('loamy');
   const [irrigationSource, setIrrigationSource] = useState<IrrigationSource>('canal');
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
   const [leaseRateLkr, setLeaseRateLkr] = useState('65000');
   const [minLeaseMonths, setMinLeaseMonths] = useState('4');
   const [maxLeaseMonths, setMaxLeaseMonths] = useState('18');
   const [description, setDescription] = useState('');
+  const [regDocFile, setRegDocFile] = useState<File | null>(null);
+  const [ownDocFile, setOwnDocFile] = useState<File | null>(null);
+  const regDocInputRef = useRef<HTMLInputElement | null>(null);
+  const ownDocInputRef = useRef<HTMLInputElement | null>(null);
   const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<'regionId' | 'title' | 'locationAddress', string>>
+  >({});
   const [submitting, setSubmitting] = useState(false);
   const [busyPlotId, setBusyPlotId] = useState<string | null>(null);
   const [expandedPlotId, setExpandedPlotId] = useState<string | null>(null);
@@ -360,54 +471,135 @@ export function LandownerPlotsView({
   const [editMinLeaseMonths, setEditMinLeaseMonths] = useState('');
   const [editMaxLeaseMonths, setEditMaxLeaseMonths] = useState('');
   const [editTermsError, setEditTermsError] = useState('');
+  const [editingDetailsPlotId, setEditingDetailsPlotId] = useState<string | null>(null);
+  const [editRegionId, setEditRegionId] = useState('');
+  const [editTitle, setEditTitle] = useState('');
+  const [editAddressMode, setEditAddressMode] = useState<'address' | 'map'>('address');
+  const [editAddressLine1, setEditAddressLine1] = useState('');
+  const [editAddressLine2, setEditAddressLine2] = useState('');
+  const [editAddressCity, setEditAddressCity] = useState('');
+  const [editAddressPostalCode, setEditAddressPostalCode] = useState('');
+  const [editMapAddress, setEditMapAddress] = useState('');
+  const [editLocationPlaceId, setEditLocationPlaceId] = useState('');
+  const [editExtent, setEditExtent] = useState('');
+  const [editExtentUnit, setEditExtentUnit] = useState<ExtentUnit>('acres');
+  const [editSoilType, setEditSoilType] = useState<SoilType>('loamy');
+  const [editIrrigationSource, setEditIrrigationSource] = useState<IrrigationSource>('canal');
+  const [editDescription, setEditDescription] = useState('');
+  const [editRegDocFile, setEditRegDocFile] = useState<File | null>(null);
+  const [editOwnDocFile, setEditOwnDocFile] = useState<File | null>(null);
+  const editRegDocInputRef = useRef<HTMLInputElement | null>(null);
+  const editOwnDocInputRef = useRef<HTMLInputElement | null>(null);
+  const [editDetailsError, setEditDetailsError] = useState('');
   const [pendingUnlistPlot, setPendingUnlistPlot] = useState<LandPlot | null>(null);
+  const [uploadingDocsPlotId, setUploadingDocsPlotId] = useState<string | null>(null);
+  const [documentType, setDocumentType] = useState<'land_registration' | 'land_ownership'>(
+    'land_registration',
+  );
+  const [selectedDocFile, setSelectedDocFile] = useState<File | null>(null);
+  const [uploadDocError, setUploadDocError] = useState('');
+  const docFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const hasRegions = snapshot.regions.length > 0;
+  const clearFieldError = (field: 'regionId' | 'title' | 'locationAddress') => {
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+  };
+
+  async function toDocumentPayload(
+    file: File | null,
+  ): Promise<PlotDocumentUploadPayload | undefined> {
+    if (!file) return undefined;
+    const fileDataUrl = await readFileAsDataUrl(file);
+    return {
+      fileName: file.name,
+      mimeType: file.type as (typeof ALLOWED_LAND_DOCUMENT_MIME_TYPES)[number],
+      fileDataUrl,
+    };
+  }
 
   async function handleRegisterPlot(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError('');
-    const selectedRegion = regionId || snapshot.regions[0]?.id || '';
-    const parsedLat = latitude.trim() === '' ? null : Number(latitude);
-    const parsedLng = longitude.trim() === '' ? null : Number(longitude);
-    if (
-      (parsedLat !== null && Number.isNaN(parsedLat)) ||
-      (parsedLng !== null && Number.isNaN(parsedLng))
-    ) {
-      setFormError('Latitude and longitude must be valid numbers.');
+    setFieldErrors({});
+    if (!hasRegions) {
+      setFormError(
+        'Agro-ecological regions could not be loaded. Refresh the workspace before registering a plot.',
+      );
       return;
     }
-    const parsed = createPlotSchema.safeParse({
-      regionId: selectedRegion,
-      title,
-      parcelReference,
-      deedReference,
-      locationAddress,
-      extent: Number(extent),
-      extentUnit,
-      soilType,
-      irrigationSource,
-      latitude: parsedLat,
-      longitude: parsedLng,
-      description,
-      leaseRateLkr: Number(leaseRateLkr || '0'),
-      minLeaseMonths: Number(minLeaseMonths),
-      maxLeaseMonths: Number(maxLeaseMonths),
-    });
-    if (!parsed.success) {
-      setFormError(parsed.error.issues[0]?.message ?? 'Please check all land plot fields.');
+    const resolvedLocationAddress =
+      addressInputMode === 'map'
+        ? mapAddress.trim()
+        : composeThreeLineAddress(addressLine1, addressLine2, addressCity, addressPostalCode);
+
+    if (addressInputMode === 'address' && (!addressLine1.trim() || !addressCity.trim())) {
+      setFieldErrors({
+        locationAddress: 'Enter Street Address Line 1 and City / Town, or switch to Select on Map.',
+      });
+      setFormError('Enter Street Address Line 1 and City / Town, or switch to Select on Map.');
       return;
     }
+
     setSubmitting(true);
     try {
+      const landRegistrationDoc = await toDocumentPayload(regDocFile);
+      const landOwnershipDoc = await toDocumentPayload(ownDocFile);
+      const parsed = createPlotSchema.safeParse({
+        regionId,
+        title,
+        locationAddress: resolvedLocationAddress,
+        addressLine1: addressInputMode === 'address' ? addressLine1.trim() : '',
+        addressLine2: addressInputMode === 'address' ? addressLine2.trim() : '',
+        addressCity: addressInputMode === 'address' ? addressCity.trim() : '',
+        addressPostalCode: addressInputMode === 'address' ? addressPostalCode.trim() : '',
+        locationPlaceId: addressInputMode === 'map' ? locationPlaceId : '',
+        extent: Number(extent),
+        extentUnit,
+        soilType,
+        irrigationSource,
+        description,
+        leaseRateLkr: Number(leaseRateLkr || '0'),
+        minLeaseMonths: Number(minLeaseMonths),
+        maxLeaseMonths: Number(maxLeaseMonths),
+        landRegistrationDoc,
+        landOwnershipDoc,
+      });
+      if (!parsed.success) {
+        const nextFieldErrors: Partial<Record<'regionId' | 'title' | 'locationAddress', string>> =
+          {};
+        for (const issue of parsed.error.issues) {
+          const key = issue.path[0];
+          if (
+            (key === 'regionId' || key === 'title' || key === 'locationAddress') &&
+            !nextFieldErrors[key]
+          ) {
+            nextFieldErrors[key] = issue.message;
+          }
+        }
+        setFieldErrors(nextFieldErrors);
+        setFormError(parsed.error.issues[0]?.message ?? 'Please check all land plot fields.');
+        return;
+      }
       await registerPlotMutation.mutateAsync(parsed.data);
       setTitle('');
-      setParcelReference('');
-      setDeedReference('');
-      setLocationAddress('');
-      setLatitude('');
-      setLongitude('');
+      setAddressLine1('');
+      setAddressLine2('');
+      setAddressCity('');
+      setAddressPostalCode('');
+      setMapAddress('');
+      setLocationPlaceId('');
       setDescription('');
+      setRegDocFile(null);
+      setOwnDocFile(null);
+      if (regDocInputRef.current) regDocInputRef.current.value = '';
+      if (ownDocInputRef.current) ownDocInputRef.current.value = '';
+      setFieldErrors({});
       setShowRegisterForm(false);
-      onNotice('Land plot registered and queued for Land Registry & Environmental verification.');
+      onNotice(
+        landRegistrationDoc && landOwnershipDoc
+          ? 'Land plot registered with verification documents and automatically verified.'
+          : 'Land plot registered. Upload your Land Registration and Land Ownership documents to complete verification.',
+      );
       await onRefresh();
     } catch (problem) {
       onError(problem);
@@ -416,8 +608,104 @@ export function LandownerPlotsView({
     }
   }
 
+  function openEditPlotDetails(plot: LandPlot) {
+    if (editingDetailsPlotId === plot.id) {
+      setEditingDetailsPlotId(null);
+      return;
+    }
+    setEditingDetailsPlotId(plot.id);
+    setExpandedPlotId(null);
+    setEditingTermsPlotId(null);
+    setUploadingDocsPlotId(null);
+    setEditRegionId(plot.regionId);
+    setEditTitle(plot.title);
+    const hasStructured = Boolean(plot.addressLine1 || plot.addressCity);
+    setEditAddressMode(hasStructured ? 'address' : plot.locationPlaceId ? 'map' : 'address');
+    setEditAddressLine1(plot.addressLine1 || plot.locationAddress || '');
+    setEditAddressLine2(plot.addressLine2 || '');
+    setEditAddressCity(plot.addressCity || '');
+    setEditAddressPostalCode(plot.addressPostalCode || '');
+    setEditMapAddress(plot.locationAddress || '');
+    setEditLocationPlaceId(plot.locationPlaceId || '');
+    setEditExtent(String(plot.extent));
+    setEditExtentUnit(plot.extentUnit);
+    setEditSoilType(plot.soilType);
+    setEditIrrigationSource(plot.irrigationSource);
+    setEditDescription(plot.description || '');
+    setEditRegDocFile(null);
+    setEditOwnDocFile(null);
+    setEditDetailsError('');
+    if (editRegDocInputRef.current) editRegDocInputRef.current.value = '';
+    if (editOwnDocInputRef.current) editOwnDocInputRef.current.value = '';
+  }
+
+  async function handleSavePlotDetails(event: FormEvent<HTMLFormElement>, plot: LandPlot) {
+    event.preventDefault();
+    setEditDetailsError('');
+    const resolvedAddress =
+      editAddressMode === 'map'
+        ? editMapAddress.trim()
+        : composeThreeLineAddress(
+            editAddressLine1,
+            editAddressLine2,
+            editAddressCity,
+            editAddressPostalCode,
+          );
+    if (editAddressMode === 'address' && !editAddressLine1.trim()) {
+      setEditDetailsError('Enter Street Address Line 1 or switch to Select on Map.');
+      return;
+    }
+    setBusyPlotId(plot.id);
+    try {
+      const landRegistrationDoc = await toDocumentPayload(editRegDocFile);
+      const landOwnershipDoc = await toDocumentPayload(editOwnDocFile);
+      const parsed = updatePlotDetailsSchema.safeParse({
+        regionId: editRegionId,
+        title: editTitle,
+        locationAddress: resolvedAddress,
+        addressLine1: editAddressMode === 'address' ? editAddressLine1.trim() : '',
+        addressLine2: editAddressMode === 'address' ? editAddressLine2.trim() : '',
+        addressCity: editAddressMode === 'address' ? editAddressCity.trim() : '',
+        addressPostalCode: editAddressMode === 'address' ? editAddressPostalCode.trim() : '',
+        locationPlaceId: editAddressMode === 'map' ? editLocationPlaceId : '',
+        extent: Number(editExtent),
+        extentUnit: editExtentUnit,
+        soilType: editSoilType,
+        irrigationSource: editIrrigationSource,
+        description: editDescription,
+        leaseRateLkr: plot.leaseRateLkr,
+        minLeaseMonths: plot.minLeaseMonths,
+        maxLeaseMonths: plot.maxLeaseMonths,
+        landRegistrationDoc,
+        landOwnershipDoc,
+      });
+      if (!parsed.success) {
+        setEditDetailsError(parsed.error.issues[0]?.message ?? 'Please check all plot fields.');
+        return;
+      }
+      await updatePlotDetailsMutation.mutateAsync({ plotId: plot.id, payload: parsed.data });
+      setEditingDetailsPlotId(null);
+      setEditRegDocFile(null);
+      setEditOwnDocFile(null);
+      onNotice(`Updated details for "${parsed.data.title}".`);
+      await onRefresh();
+    } catch (problem) {
+      setEditDetailsError(
+        problem instanceof Error ? problem.message : 'Could not update land plot details.',
+      );
+      onError(problem);
+    } finally {
+      if (editRegDocInputRef.current) editRegDocInputRef.current.value = '';
+      if (editOwnDocInputRef.current) editOwnDocInputRef.current.value = '';
+      setBusyPlotId(null);
+    }
+  }
+
   function openEditLeaseTerms(plot: LandPlot) {
     setEditingTermsPlotId(plot.id);
+    setExpandedPlotId(null);
+    setEditingDetailsPlotId(null);
+    setUploadingDocsPlotId(null);
     setEditLeaseRateLkr(String(plot.leaseRateLkr));
     setEditMinLeaseMonths(String(plot.minLeaseMonths));
     setEditMaxLeaseMonths(String(plot.maxLeaseMonths));
@@ -477,6 +765,113 @@ export function LandownerPlotsView({
     }
   }
 
+  function resetDocFileInput() {
+    if (docFileInputRef.current) {
+      docFileInputRef.current.value = '';
+    }
+  }
+
+  function openUploadDocuments(plotId: string) {
+    setUploadingDocsPlotId((prev) => (prev === plotId ? null : plotId));
+    setExpandedPlotId(null);
+    setEditingDetailsPlotId(null);
+    setEditingTermsPlotId(null);
+    setDocumentType('land_registration');
+    setSelectedDocFile(null);
+    setUploadDocError('');
+    resetDocFileInput();
+  }
+
+  function handleDocFileChange(event: ChangeEvent<HTMLInputElement>) {
+    setUploadDocError('');
+    const file = event.target.files?.[0] ?? null;
+    if (!file) {
+      setSelectedDocFile(null);
+      return;
+    }
+    if (
+      !ALLOWED_LAND_DOCUMENT_MIME_TYPES.includes(
+        file.type as (typeof ALLOWED_LAND_DOCUMENT_MIME_TYPES)[number],
+      )
+    ) {
+      setSelectedDocFile(null);
+      setUploadDocError('Only PDF, JPEG, PNG, and WebP land verification files are supported.');
+      resetDocFileInput();
+      return;
+    }
+    if (file.size === 0) {
+      setSelectedDocFile(null);
+      setUploadDocError('The selected document file is empty.');
+      resetDocFileInput();
+      return;
+    }
+    if (file.size > MAX_LAND_DOCUMENT_BYTES) {
+      setSelectedDocFile(null);
+      setUploadDocError('Document file must be 5 MB or smaller.');
+      resetDocFileInput();
+      return;
+    }
+    setSelectedDocFile(file);
+  }
+
+  async function handleUploadPlotDocument(event: FormEvent<HTMLFormElement>, plot: LandPlot) {
+    event.preventDefault();
+    setUploadDocError('');
+    if (!selectedDocFile) {
+      setUploadDocError('Select a Title Deed or Survey Plan file (PDF, JPG, PNG, or WebP).');
+      return;
+    }
+    if (
+      !ALLOWED_LAND_DOCUMENT_MIME_TYPES.includes(
+        selectedDocFile.type as (typeof ALLOWED_LAND_DOCUMENT_MIME_TYPES)[number],
+      )
+    ) {
+      setUploadDocError('Only PDF, JPEG, PNG, and WebP land verification files are supported.');
+      setSelectedDocFile(null);
+      resetDocFileInput();
+      return;
+    }
+    if (selectedDocFile.size > MAX_LAND_DOCUMENT_BYTES) {
+      setUploadDocError('Document file must be 5 MB or smaller.');
+      setSelectedDocFile(null);
+      resetDocFileInput();
+      return;
+    }
+    setBusyPlotId(plot.id);
+    try {
+      const fileDataUrl = await readFileAsDataUrl(selectedDocFile);
+      const parsed = uploadPlotDocumentSchema.safeParse({
+        documentType,
+        fileName: selectedDocFile.name,
+        mimeType: selectedDocFile.type,
+        fileDataUrl,
+      });
+      if (!parsed.success) {
+        setUploadDocError(
+          parsed.error.issues[0]?.message ?? 'Please select a valid verification document.',
+        );
+        return;
+      }
+      await uploadPlotDocumentMutation.mutateAsync({ plotId: plot.id, payload: parsed.data });
+      setUploadingDocsPlotId(null);
+      setSelectedDocFile(null);
+      onNotice(
+        `Land documents uploaded for "${plot.title}". Land Registry and Environmental verification are now approved.`,
+      );
+      await onRefresh();
+    } catch (problem) {
+      setUploadDocError(
+        problem instanceof Error
+          ? problem.message
+          : 'Could not upload land verification documents.',
+      );
+      onError(problem);
+    } finally {
+      resetDocFileInput();
+      setBusyPlotId(null);
+    }
+  }
+
   return (
     <div className="grid gap-5">
       <div className="cl-page-header">
@@ -513,6 +908,13 @@ export function LandownerPlotsView({
               Close
             </button>
           </div>
+          {!hasRegions ? (
+            <p className="cl-alert-box" role="alert">
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              No agro-ecological regions are available. Refresh the workspace or try again before
+              registering a land plot.
+            </p>
+          ) : null}
           {formError ? (
             <p className="cl-alert-box" role="alert">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -520,63 +922,170 @@ export function LandownerPlotsView({
             </p>
           ) : null}
           <form
+            noValidate
             className="grid gap-3.5 md:grid-cols-3"
             onSubmit={(e) => void handleRegisterPlot(e)}
           >
-            <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
-              Agro-Ecological Region
-              <select
-                className="cl-select"
-                value={regionId || snapshot.regions[0]?.id || ''}
-                onChange={(e) => setRegionId(e.target.value)}
-              >
-                {snapshot.regions.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.regionName} ({r.season})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
-              Plot Title
-              <input
-                className="cl-input"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Kalawewa Left Bank Block B"
-                required
-              />
-            </label>
-            <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
-              Parcel Reference
-              <input
-                className="cl-input"
-                value={parcelReference}
-                onChange={(e) => setParcelReference(e.target.value)}
-                placeholder="PLT-204"
-                required
-              />
-            </label>
-            <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
-              Title Deed Reference
-              <input
-                className="cl-input"
-                value={deedReference}
-                onChange={(e) => setDeedReference(e.target.value)}
-                placeholder="LR-NC-88412"
-                required
-              />
-            </label>
-            <label className="grid gap-1 text-xs font-semibold text-[#0f4021] md:col-span-2">
-              Location Address
-              <input
-                className="cl-input"
-                value={locationAddress}
-                onChange={(e) => setLocationAddress(e.target.value)}
-                placeholder="Galnewa, Anuradhapura"
-                required
-              />
-            </label>
+            <div className="grid gap-1">
+              <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                Agro-Ecological Region
+                <select
+                  className="cl-select"
+                  value={regionId}
+                  onChange={(e) => {
+                    setRegionId(e.target.value);
+                    clearFieldError('regionId');
+                  }}
+                  required
+                  disabled={!hasRegions}
+                  aria-invalid={Boolean(fieldErrors.regionId)}
+                  aria-describedby={fieldErrors.regionId ? 'plot-region-error' : undefined}
+                >
+                  <option value="">Select an agro-ecological region</option>
+                  {snapshot.regions.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.regionName} ({r.season})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {fieldErrors.regionId ? (
+                <span
+                  id="plot-region-error"
+                  className="text-[11px] font-medium text-[#8d3e24]"
+                  role="alert"
+                >
+                  {fieldErrors.regionId}
+                </span>
+              ) : null}
+            </div>
+            <div className="grid gap-1 md:col-span-2">
+              <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                Plot Title
+                <input
+                  className="cl-input"
+                  value={title}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    clearFieldError('title');
+                  }}
+                  placeholder="Kalawewa Left Bank Block B"
+                  required
+                  aria-invalid={Boolean(fieldErrors.title)}
+                  aria-describedby={fieldErrors.title ? 'plot-title-error' : undefined}
+                />
+              </label>
+              {fieldErrors.title ? (
+                <span
+                  id="plot-title-error"
+                  className="text-[11px] font-medium text-[#8d3e24]"
+                  role="alert"
+                >
+                  {fieldErrors.title}
+                </span>
+              ) : null}
+            </div>
+            <div className="grid gap-2.5 rounded-2xl border border-[#0f4021]/10 bg-[#faf8f2] p-3.5 md:col-span-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#0f4021]">Location Address *</span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className={addressInputMode === 'address' ? 'cl-btn-primary' : 'cl-btn-outline'}
+                    onClick={() => {
+                      setAddressInputMode('address');
+                      clearFieldError('locationAddress');
+                    }}
+                  >
+                    Enter Address
+                  </button>
+                  <button
+                    type="button"
+                    className={addressInputMode === 'map' ? 'cl-btn-primary' : 'cl-btn-outline'}
+                    onClick={() => {
+                      setAddressInputMode('map');
+                      clearFieldError('locationAddress');
+                    }}
+                  >
+                    Select on Map
+                  </button>
+                </div>
+              </div>
+              {addressInputMode === 'address' ? (
+                <div className="grid gap-3 md:grid-cols-3">
+                  <label className="grid gap-1 text-xs font-semibold text-[#0f4021] md:col-span-3">
+                    Street Address Line 1 *
+                    <input
+                      className="cl-input"
+                      value={addressLine1}
+                      onChange={(e) => {
+                        setAddressLine1(e.target.value);
+                        clearFieldError('locationAddress');
+                      }}
+                      placeholder="Lot / parcel number, village, or road name"
+                      required
+                      aria-invalid={Boolean(fieldErrors.locationAddress)}
+                      aria-describedby={
+                        fieldErrors.locationAddress ? 'plot-location-error' : undefined
+                      }
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                    Address Line 2 (Optional)
+                    <input
+                      className="cl-input"
+                      value={addressLine2}
+                      onChange={(e) => setAddressLine2(e.target.value)}
+                      placeholder="Grama Niladhari / DS division"
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                    City / Town *
+                    <input
+                      className="cl-input"
+                      value={addressCity}
+                      onChange={(e) => {
+                        setAddressCity(e.target.value);
+                        clearFieldError('locationAddress');
+                      }}
+                      placeholder="e.g. Anuradhapura, Dambulla"
+                      required
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                    Postal Code (Optional)
+                    <input
+                      className="cl-input"
+                      value={addressPostalCode}
+                      onChange={(e) => setAddressPostalCode(e.target.value)}
+                      placeholder="e.g. 50000"
+                    />
+                  </label>
+                </div>
+              ) : (
+                <GoogleAddressPicker
+                  id="plot-register-map-location"
+                  label="Search Location on Map *"
+                  value={mapAddress}
+                  placeholder="Search land plot address in Sri Lanka..."
+                  showMapPin
+                  onChange={(next) => {
+                    setMapAddress(next.address);
+                    setLocationPlaceId(next.placeId ?? '');
+                    clearFieldError('locationAddress');
+                  }}
+                />
+              )}
+              {fieldErrors.locationAddress ? (
+                <span
+                  id="plot-location-error"
+                  className="text-[11px] font-medium text-[#8d3e24]"
+                  role="alert"
+                >
+                  {fieldErrors.locationAddress}
+                </span>
+              ) : null}
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
                 Extent
@@ -665,32 +1174,68 @@ export function LandownerPlotsView({
                 onChange={(e) => setMaxLeaseMonths(e.target.value)}
               />
             </label>
-            <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
-              Latitude (Optional)
-              <input
-                type="number"
-                step="any"
-                min="-90"
-                max="90"
-                className="cl-input"
-                value={latitude}
-                onChange={(e) => setLatitude(e.target.value)}
-                placeholder="8.3114"
-              />
-            </label>
-            <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
-              Longitude (Optional)
-              <input
-                type="number"
-                step="any"
-                min="-180"
-                max="180"
-                className="cl-input"
-                value={longitude}
-                onChange={(e) => setLongitude(e.target.value)}
-                placeholder="80.4037"
-              />
-            </label>
+            <div className="grid gap-3 rounded-2xl border border-[#0f4021]/10 bg-[#faf8f2] p-3.5 md:col-span-3 md:grid-cols-2">
+              <div className="md:col-span-2">
+                <p className="text-xs font-semibold text-[#0f4021]">
+                  Verification Documents (Optional on registration — upload both to auto-verify)
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#5d6658]">
+                  Accepted formats: PDF, JPG, PNG, or WebP (max 5 MB each).
+                </p>
+              </div>
+              <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                Land Registration Document
+                <input
+                  ref={regDocInputRef}
+                  type="file"
+                  accept=".pdf,image/jpeg,image/png,image/webp"
+                  aria-label="Land Registration Document"
+                  className="cl-input"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    if (!file) {
+                      setRegDocFile(null);
+                      return;
+                    }
+                    const err = validateSelectedDocFile(file);
+                    if (err) {
+                      setFormError(err);
+                      setRegDocFile(null);
+                      if (regDocInputRef.current) regDocInputRef.current.value = '';
+                      return;
+                    }
+                    setFormError('');
+                    setRegDocFile(file);
+                  }}
+                />
+              </label>
+              <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                Land Ownership Document
+                <input
+                  ref={ownDocInputRef}
+                  type="file"
+                  accept=".pdf,image/jpeg,image/png,image/webp"
+                  aria-label="Land Ownership Document"
+                  className="cl-input"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    if (!file) {
+                      setOwnDocFile(null);
+                      return;
+                    }
+                    const err = validateSelectedDocFile(file);
+                    if (err) {
+                      setFormError(err);
+                      setOwnDocFile(null);
+                      if (ownDocInputRef.current) ownDocInputRef.current.value = '';
+                      return;
+                    }
+                    setFormError('');
+                    setOwnDocFile(file);
+                  }}
+                />
+              </label>
+            </div>
             <label className="grid gap-1 text-xs font-semibold text-[#0f4021] md:col-span-3">
               Plot Description &amp; Boundary Notes (Optional)
               <textarea
@@ -702,7 +1247,7 @@ export function LandownerPlotsView({
               />
             </label>
             <div className="flex justify-end md:col-span-3">
-              <button type="submit" disabled={submitting} className="cl-btn-primary">
+              <button type="submit" disabled={submitting || !hasRegions} className="cl-btn-primary">
                 {submitting ? 'Registering…' : 'Register Land Plot'}
               </button>
             </div>
@@ -723,11 +1268,27 @@ export function LandownerPlotsView({
           const remainingExtent = Math.max(0, Number((plot.extent - leasedExtent).toFixed(2)));
           const isExpanded = expandedPlotId === plot.id;
           const isEditingTerms = editingTermsPlotId === plot.id;
+          const isEditingDetails = editingDetailsPlotId === plot.id;
+          const isUploadingDocs = uploadingDocsPlotId === plot.id;
           return (
-            <article key={plot.id} className="cl-card grid gap-3.5">
+            <article
+              key={plot.id}
+              className="cl-card grid cursor-pointer gap-3.5 transition-colors hover:border-[#0f4021]/30"
+              onClick={(event) => {
+                const target = event.target as HTMLElement | null;
+                if (target?.closest('button, a, input, select, textarea, form, label')) {
+                  return;
+                }
+                setEditingDetailsPlotId(null);
+                setEditingTermsPlotId(null);
+                setUploadingDocsPlotId(null);
+                setExpandedPlotId((prev) => (prev === plot.id ? null : plot.id));
+              }}
+            >
               <div>
                 <h3 className="text-lg font-bold text-[#17231a]">
-                  {plot.title} · {plot.parcelReference}
+                  {plot.title}
+                  {plot.parcelReference ? ` · ${plot.parcelReference}` : ''}
                 </h3>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5d6658]">
                   <span className="inline-flex items-center gap-1">
@@ -808,7 +1369,7 @@ export function LandownerPlotsView({
                   {isVerified ? (
                     <p className="text-base text-[#17231a]">
                       Rate:{' '}
-                      <strong className="font-extrabold">
+                      <strong className="font-semibold tabular-nums">
                         LKR {Math.round(plot.leaseRateLkr).toLocaleString()} / season
                       </strong>
                     </p>
@@ -823,6 +1384,20 @@ export function LandownerPlotsView({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {!isVerified ? (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => openUploadDocuments(plot.id)}
+                    >
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      {isUploadingDocs ? 'Close Upload' : 'Upload Land Documents'}
+                    </Button>
+                  ) : null}
+                  <Button variant="outline" size="sm" onClick={() => openEditPlotDetails(plot)}>
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    {isEditingDetails ? 'Close Edit' : 'Edit Details'}
+                  </Button>
                   {isVerified ? (
                     <Button
                       variant="outline"
@@ -843,17 +1418,342 @@ export function LandownerPlotsView({
                     >
                       View Lease Details
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="cl-btn-outline"
-                      onClick={() => setExpandedPlotId(isExpanded ? null : plot.id)}
-                    >
-                      {isVerified ? 'Plot Details' : 'Verification Details'}
-                    </button>
-                  )}
+                  ) : null}
                 </div>
               </div>
+
+              {isUploadingDocs && !isVerified ? (
+                <form
+                  className="grid gap-3 rounded-2xl border border-[#0f4021]/15 bg-[#faf8f2] p-4 sm:grid-cols-2"
+                  onSubmit={(e) => void handleUploadPlotDocument(e, plot)}
+                >
+                  <div className="sm:col-span-2">
+                    <p className="text-sm font-semibold text-[#0f4021]">
+                      Upload Land Verification Documents
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#5d6658]">
+                      Upload your Title Deed or Survey Plan (PDF, JPG, PNG, or WebP, max 5 MB) to
+                      complete Land Registry and Environmental verification for &ldquo;{plot.title}
+                      &rdquo;.
+                    </p>
+                  </div>
+                  {uploadDocError ? (
+                    <p className="cl-alert-box sm:col-span-2" role="alert">
+                      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {uploadDocError}
+                    </p>
+                  ) : null}
+                  <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                    Document Type
+                    <select
+                      className="cl-select"
+                      value={documentType}
+                      onChange={(e) =>
+                        setDocumentType(e.target.value as 'land_registration' | 'land_ownership')
+                      }
+                      disabled={busyPlotId === plot.id}
+                    >
+                      <option value="land_registration">Land Registration Document</option>
+                      <option value="land_ownership">Land Ownership Document</option>
+                    </select>
+                  </label>
+                  <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                    Verification File (PDF / Image, max 5 MB)
+                    <input
+                      ref={docFileInputRef}
+                      type="file"
+                      accept=".pdf,image/jpeg,image/png,image/webp"
+                      aria-label="Land verification document file"
+                      className="cl-input"
+                      onChange={handleDocFileChange}
+                      disabled={busyPlotId === plot.id}
+                    />
+                  </label>
+                  {selectedDocFile ? (
+                    <p className="text-xs text-[#3a4439] sm:col-span-2">
+                      Selected: <strong>{selectedDocFile.name}</strong> (
+                      {(selectedDocFile.size / 1024).toFixed(1)} KB)
+                    </p>
+                  ) : null}
+                  <div className="flex justify-end gap-2 sm:col-span-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setUploadingDocsPlotId(null);
+                        setSelectedDocFile(null);
+                        setUploadDocError('');
+                        resetDocFileInput();
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" size="sm" disabled={busyPlotId === plot.id}>
+                      {busyPlotId === plot.id ? 'Uploading & Verifying…' : 'Upload & Verify Plot'}
+                    </Button>
+                  </div>
+                </form>
+              ) : null}
+
+              {isEditingDetails ? (
+                <form
+                  className="grid gap-3 rounded-2xl border border-[#0f4021]/15 bg-[#faf8f2] p-4 md:grid-cols-3"
+                  onSubmit={(e) => void handleSavePlotDetails(e, plot)}
+                >
+                  <div className="md:col-span-3">
+                    <p className="text-sm font-semibold text-[#0f4021]">Edit Land Plot Details</p>
+                    <p className="mt-0.5 text-xs text-[#5d6658]">
+                      Update plot details, location address, or replace verification documents.
+                    </p>
+                  </div>
+                  {editDetailsError ? (
+                    <p className="cl-alert-box md:col-span-3" role="alert">
+                      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {editDetailsError}
+                    </p>
+                  ) : null}
+                  <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                    Agro-Ecological Region
+                    <select
+                      className="cl-select"
+                      value={editRegionId}
+                      onChange={(e) => setEditRegionId(e.target.value)}
+                      required
+                    >
+                      {snapshot.regions.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.regionName} ({r.season})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="grid gap-1 text-xs font-semibold text-[#0f4021] md:col-span-2">
+                    Plot Title
+                    <input
+                      className="cl-input"
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <div className="grid gap-2.5 rounded-xl border border-[#0f4021]/10 bg-white p-3 md:col-span-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#0f4021]">Location Address</span>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          className={
+                            editAddressMode === 'address' ? 'cl-btn-primary' : 'cl-btn-outline'
+                          }
+                          onClick={() => setEditAddressMode('address')}
+                        >
+                          Enter Address
+                        </button>
+                        <button
+                          type="button"
+                          className={
+                            editAddressMode === 'map' ? 'cl-btn-primary' : 'cl-btn-outline'
+                          }
+                          onClick={() => setEditAddressMode('map')}
+                        >
+                          Select on Map
+                        </button>
+                      </div>
+                    </div>
+                    {editAddressMode === 'address' ? (
+                      <div className="grid gap-2.5 md:grid-cols-3">
+                        <label className="grid gap-1 text-xs font-semibold text-[#0f4021] md:col-span-3">
+                          Street Address Line 1 *
+                          <input
+                            className="cl-input"
+                            value={editAddressLine1}
+                            onChange={(e) => setEditAddressLine1(e.target.value)}
+                            required
+                          />
+                        </label>
+                        <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                          Address Line 2 (Optional)
+                          <input
+                            className="cl-input"
+                            value={editAddressLine2}
+                            onChange={(e) => setEditAddressLine2(e.target.value)}
+                          />
+                        </label>
+                        <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                          City / Town
+                          <input
+                            className="cl-input"
+                            value={editAddressCity}
+                            onChange={(e) => setEditAddressCity(e.target.value)}
+                          />
+                        </label>
+                        <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                          Postal Code (Optional)
+                          <input
+                            className="cl-input"
+                            value={editAddressPostalCode}
+                            onChange={(e) => setEditAddressPostalCode(e.target.value)}
+                          />
+                        </label>
+                      </div>
+                    ) : (
+                      <GoogleAddressPicker
+                        id={`edit-plot-map-${plot.id}`}
+                        label="Search Location on Map *"
+                        value={editMapAddress}
+                        placeholder="Search land plot address in Sri Lanka..."
+                        showMapPin
+                        onChange={(next) => {
+                          setEditMapAddress(next.address);
+                          setEditLocationPlaceId(next.placeId ?? '');
+                        }}
+                      />
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                      Extent
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0.1"
+                        className="cl-input"
+                        value={editExtent}
+                        onChange={(e) => setEditExtent(e.target.value)}
+                        required
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                      Unit
+                      <select
+                        className="cl-select"
+                        value={editExtentUnit}
+                        onChange={(e) => setEditExtentUnit(e.target.value as ExtentUnit)}
+                      >
+                        {Object.entries(EXTENT_UNIT_LABELS).map(([k, lbl]) => (
+                          <option key={k} value={k}>
+                            {lbl}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                    Soil Type
+                    <select
+                      className="cl-select"
+                      value={editSoilType}
+                      onChange={(e) => setEditSoilType(e.target.value as SoilType)}
+                    >
+                      {Object.entries(SOIL_TYPE_LABELS).map(([k, lbl]) => (
+                        <option key={k} value={k}>
+                          {lbl}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                    Irrigation Source
+                    <select
+                      className="cl-select"
+                      value={editIrrigationSource}
+                      onChange={(e) => setEditIrrigationSource(e.target.value as IrrigationSource)}
+                    >
+                      {Object.entries(IRRIGATION_LABELS).map(([k, lbl]) => (
+                        <option key={k} value={k}>
+                          {lbl}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="grid gap-2.5 rounded-xl border border-[#0f4021]/10 bg-white p-3 md:col-span-3 md:grid-cols-2">
+                    <div className="md:col-span-2">
+                      <p className="text-xs font-semibold text-[#0f4021]">
+                        Verification Documents (Upload or Replace)
+                      </p>
+                    </div>
+                    <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                      Land Registration Document{' '}
+                      <span className="font-normal text-[#5d6658]">
+                        ({plot.landRegistrationDocName || 'Not uploaded'})
+                      </span>
+                      <input
+                        ref={editRegDocInputRef}
+                        type="file"
+                        accept=".pdf,image/jpeg,image/png,image/webp"
+                        aria-label="Edit Land Registration Document"
+                        className="cl-input"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] ?? null;
+                          if (!file) {
+                            setEditRegDocFile(null);
+                            return;
+                          }
+                          const err = validateSelectedDocFile(file);
+                          if (err) {
+                            setEditDetailsError(err);
+                            setEditRegDocFile(null);
+                            if (editRegDocInputRef.current) editRegDocInputRef.current.value = '';
+                            return;
+                          }
+                          setEditDetailsError('');
+                          setEditRegDocFile(file);
+                        }}
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
+                      Land Ownership Document{' '}
+                      <span className="font-normal text-[#5d6658]">
+                        ({plot.landOwnershipDocName || 'Not uploaded'})
+                      </span>
+                      <input
+                        ref={editOwnDocInputRef}
+                        type="file"
+                        accept=".pdf,image/jpeg,image/png,image/webp"
+                        aria-label="Edit Land Ownership Document"
+                        className="cl-input"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] ?? null;
+                          if (!file) {
+                            setEditOwnDocFile(null);
+                            return;
+                          }
+                          const err = validateSelectedDocFile(file);
+                          if (err) {
+                            setEditDetailsError(err);
+                            setEditOwnDocFile(null);
+                            if (editOwnDocInputRef.current) editOwnDocInputRef.current.value = '';
+                            return;
+                          }
+                          setEditDetailsError('');
+                          setEditOwnDocFile(file);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <label className="grid gap-1 text-xs font-semibold text-[#0f4021] md:col-span-3">
+                    Plot Description &amp; Boundary Notes
+                    <textarea
+                      rows={2}
+                      className="cl-textarea"
+                      value={editDescription}
+                      onChange={(e) => setEditDescription(e.target.value)}
+                    />
+                  </label>
+                  <div className="flex justify-end gap-2 md:col-span-3">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setEditingDetailsPlotId(null)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" size="sm" disabled={busyPlotId === plot.id}>
+                      {busyPlotId === plot.id ? 'Saving…' : 'Save Plot Details'}
+                    </Button>
+                  </div>
+                </form>
+              ) : null}
 
               {isEditingTerms ? (
                 <form
@@ -912,33 +1812,94 @@ export function LandownerPlotsView({
                 </form>
               ) : null}
 
-              {isExpanded ? (
-                <div className="grid gap-2 rounded-2xl border border-[#0f4021]/10 bg-[#faf8f2] p-4 text-xs text-[#3a4439] sm:grid-cols-2">
-                  <div>
-                    <strong>Deed Reference:</strong> {plot.deedReference}
+              {isExpanded && !isEditingDetails && !isEditingTerms && !isUploadingDocs ? (
+                <div className="grid gap-4 rounded-2xl border border-[#0f4021]/15 bg-[#faf8f2] p-4 text-xs text-[#3a4439]">
+                  {/* Read-only Plot Details Section */}
+                  <div className="grid gap-2.5">
+                    <p className="text-sm font-semibold text-[#0f4021]">Land Plot Details</p>
+                    <dl className="grid gap-2.5 rounded-xl border border-[#0f4021]/10 bg-white p-3.5 sm:grid-cols-3">
+                      <div>
+                        <dt className="font-semibold text-[#0f4021]">Agro-Ecological Region</dt>
+                        <dd className="mt-0.5">{plot.regionName || 'Registered Region'}</dd>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <dt className="font-semibold text-[#0f4021]">Location Address</dt>
+                        <dd className="mt-0.5">{plot.locationAddress}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold text-[#0f4021]">Extent</dt>
+                        <dd className="mt-0.5">
+                          {formatExtentWithUnit(plot.extent, plot.extentUnit)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold text-[#0f4021]">Soil Type</dt>
+                        <dd className="mt-0.5">
+                          {SOIL_TYPE_LABELS[plot.soilType] || plot.soilType}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold text-[#0f4021]">Irrigation Source</dt>
+                        <dd className="mt-0.5">
+                          {IRRIGATION_LABELS[plot.irrigationSource] || plot.irrigationSource}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold text-[#0f4021]">Land Registration Document</dt>
+                        <dd className="mt-0.5">{plot.landRegistrationDocName || 'Not uploaded'}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold text-[#0f4021]">Land Ownership Document</dt>
+                        <dd className="mt-0.5">{plot.landOwnershipDocName || 'Not uploaded'}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold text-[#0f4021]">Registered On</dt>
+                        <dd className="mt-0.5">{formatShortDate(plot.createdAt)}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold text-[#0f4021]">Land Registry Review</dt>
+                        <dd className="mt-0.5">
+                          {formatStatusBadge(plot.ownershipStatus)}
+                          {plot.ownershipNotes ? ` — ${plot.ownershipNotes}` : ''}
+                        </dd>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <dt className="font-semibold text-[#0f4021]">Environmental Review</dt>
+                        <dd className="mt-0.5">
+                          {formatStatusBadge(plot.suitabilityStatus)}
+                          {plot.suitabilityNotes ? ` — ${plot.suitabilityNotes}` : ''}
+                        </dd>
+                      </div>
+                      {plot.description ? (
+                        <div className="sm:col-span-3">
+                          <dt className="font-semibold text-[#0f4021]">
+                            Description &amp; Boundary Notes
+                          </dt>
+                          <dd className="mt-0.5">{plot.description}</dd>
+                        </div>
+                      ) : null}
+                    </dl>
                   </div>
-                  <div>
-                    <strong>Region:</strong> {plot.regionName || 'Registered Region'}
-                  </div>
-                  {plot.latitude != null && plot.longitude != null ? (
-                    <div>
-                      <strong>Coordinates:</strong> {plot.latitude.toFixed(4)},{' '}
-                      {plot.longitude.toFixed(4)}
-                    </div>
-                  ) : null}
-                  {plot.description ? (
-                    <div>
-                      <strong>Description:</strong> {plot.description}
-                    </div>
-                  ) : null}
-                  <div>
-                    <strong>Land Registry Review:</strong> {formatStatusBadge(plot.ownershipStatus)}{' '}
-                    {plot.ownershipNotes ? `— ${plot.ownershipNotes}` : ''}
-                  </div>
-                  <div>
-                    <strong>Environmental Review:</strong>{' '}
-                    {formatStatusBadge(plot.suitabilityStatus)}{' '}
-                    {plot.suitabilityNotes ? `— ${plot.suitabilityNotes}` : ''}
+
+                  {/* Read-only Lease Terms Section */}
+                  <div className="grid gap-2.5">
+                    <p className="text-sm font-semibold text-[#0f4021]">Lease Terms</p>
+                    <dl className="grid gap-2.5 rounded-xl border border-[#0f4021]/10 bg-white p-3.5 sm:grid-cols-3">
+                      <div>
+                        <dt className="font-semibold text-[#0f4021]">Lease Rate</dt>
+                        <dd className="mt-0.5 font-medium text-[#17231a]">
+                          LKR {Math.round(plot.leaseRateLkr).toLocaleString()} / season
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold text-[#0f4021]">Minimum Lease Months</dt>
+                        <dd className="mt-0.5">{plot.minLeaseMonths} months</dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold text-[#0f4021]">Maximum Lease Months</dt>
+                        <dd className="mt-0.5">{plot.maxLeaseMonths} months</dd>
+                      </div>
+                    </dl>
                   </div>
                 </div>
               ) : null}
@@ -1050,10 +2011,6 @@ export function LandownerLeasesView({
             Review incoming farmer lease requests and manage active cultivation tenures.
           </p>
         </div>
-        <span className="cl-region-pill">
-          <Sun className="h-4 w-4 text-[#d69e2e]" aria-hidden="true" />
-          {resolveUserRegionLabel(snapshot, currentUserId, 'landowner')}
-        </span>
       </div>
 
       {/* Filter Tabs (Mockup 5) */}
@@ -1346,10 +2303,6 @@ export function LandownerTransactionsView({
             Track recorded lease income, held escrow funds, and completed payouts in LKR.
           </p>
         </div>
-        <span className="cl-region-pill">
-          <Sun className="h-4 w-4 text-[#d69e2e]" aria-hidden="true" />
-          {resolveUserRegionLabel(snapshot, currentUserId, 'landowner')}
-        </span>
       </div>
 
       {/* Main Card: Lease Earnings & Payout Ledger (Mockup 6) */}

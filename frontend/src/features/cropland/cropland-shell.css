@@ -25,8 +25,7 @@
   --cl-ink: #17231a;
   --cl-muted: #5d6658;
   min-height: 100svh;
-  background:
-    radial-gradient(circle at 82% 8%, rgb(243 231 196 / 45%), transparent 34%), var(--cl-bg);
+  background: var(--cl-bg);
   color: var(--cl-ink);
   font-family: var(--font-inter), Inter, sans-serif;
   font-size: 14px;
@@ -63,7 +62,7 @@
 .cropland-shell h3 {
   margin: 0;
   font-family: var(--font-inter), Inter, sans-serif;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--cl-ink);
 }
 
@@ -77,10 +76,10 @@
   z-index: 40;
   inset: 0 auto 0 0;
   display: flex;
-  width: 274px;
+  width: 272px;
   flex-direction: column;
   overflow-y: auto;
-  padding: 20px 18px 20px;
+  padding: 20px 16px;
   border-right: 1px solid var(--cl-line);
   background: var(--cl-sidebar-bg);
 }
@@ -90,7 +89,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 2px 4px;
+  padding: 4px;
 }
 
 .cropland-brand {
@@ -104,28 +103,28 @@
 
 .cropland-sidebar-close {
   display: none;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   place-items: center;
   border: 1px solid var(--cl-line-strong);
-  border-radius: 999px;
+  border-radius: 10px;
   background: #ffffff;
   color: var(--cl-forest);
 }
 
 .cropland-user-card {
-  margin-top: 18px;
-  padding: 15px;
+  margin-top: 16px;
+  padding: 16px;
   border: 1px solid var(--cl-line);
-  border-radius: 20px;
+  border-radius: 16px;
   background: #ffffff;
-  box-shadow: 0 8px 24px rgb(15 64 33 / 4%);
+  box-shadow: 0 1px 2px rgb(15 64 33 / 4%);
 }
 
 .cropland-user-top {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -138,14 +137,14 @@
   border-radius: 999px;
   background: #d8e9b6;
   color: var(--cl-forest);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 14px;
 }
 
 .cropland-avatar-sm {
   width: 32px;
   height: 32px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .cropland-user-meta {
@@ -158,8 +157,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--cl-ink);
 }
 
@@ -167,21 +166,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--cl-muted);
 }
 
 .cropland-switcher {
   position: relative;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .cropland-switcher-label {
   display: block;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--cl-muted);
 }
 
@@ -191,16 +188,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 7px;
-  padding: 8px 14px;
+  margin-top: 8px;
+  padding: 8px 12px;
   border: 1px solid var(--cl-line-strong);
-  border-radius: 999px;
+  border-radius: 10px;
   background: #fffdf8;
   color: var(--cl-ink);
   text-align: left;
   transition:
     border-color 150ms ease,
-    background 150ms ease;
+    background-color 150ms ease;
 }
 
 .cropland-switcher-btn:hover {
@@ -210,20 +207,18 @@
 
 .cropland-switcher-text {
   display: grid;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .cropland-switcher-text small {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 500;
   color: var(--cl-muted);
 }
 
 .cropland-switcher-text strong {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--cl-forest);
 }
 
@@ -237,9 +232,9 @@
   gap: 2px;
   padding: 6px;
   border: 1px solid var(--cl-line-strong);
-  border-radius: 16px;
+  border-radius: 12px;
   background: #ffffff;
-  box-shadow: 0 18px 40px rgb(15 64 33 / 14%);
+  box-shadow: 0 12px 28px rgb(15 64 33 / 10%);
 }
 
 .cropland-switcher-option {
@@ -247,14 +242,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 11px;
+  padding: 8px 12px;
   border: 0;
-  border-radius: 11px;
+  border-radius: 8px;
   background: transparent;
   color: var(--cl-ink);
   text-align: left;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .cropland-switcher-option:hover,
@@ -266,21 +261,21 @@
 .cropland-verified-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   margin-top: 12px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 8px;
   background: #e6f3e3;
   color: #1f5c2d;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .cropland-dual-toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--cl-line);
@@ -329,11 +324,9 @@
 }
 
 .cropland-nav-label {
-  margin: 20px 8px 8px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
+  margin: 24px 8px 8px;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--cl-muted);
 }
 
@@ -347,16 +340,16 @@
   width: 100%;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 10px;
   background: transparent;
   color: #2f3b31;
   font-size: 13.5px;
   font-weight: 500;
   text-align: left;
   transition:
-    background 150ms ease,
+    background-color 150ms ease,
     color 150ms ease;
 }
 
@@ -372,8 +365,8 @@
 }
 
 .cropland-nav-btn svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
   flex: 0 0 auto;
 }
 
@@ -385,18 +378,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  margin-left: 274px;
+  gap: 16px;
+  margin-left: 272px;
   padding: 12px 32px;
   border-bottom: 1px solid var(--cl-line);
-  background: rgb(250 246 236 / 90%);
-  backdrop-filter: blur(10px);
+  background: rgb(250 246 236 / 92%);
+  backdrop-filter: blur(8px);
 }
 
 .cropland-topbar-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -406,7 +399,7 @@
   height: 36px;
   place-items: center;
   border: 1px solid var(--cl-line-strong);
-  border-radius: 999px;
+  border-radius: 10px;
   background: #ffffff;
   color: var(--cl-forest);
 }
@@ -414,11 +407,10 @@
 .cropland-workspace-tag {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--cl-ink);
 }
 
@@ -432,12 +424,12 @@
 .cropland-status-chip {
   display: inline-flex;
   align-items: center;
-  padding: 3px 10px;
-  border-radius: 999px;
+  padding: 4px 10px;
+  border-radius: 8px;
   background: #e6f3e3;
   color: #1f5c2d;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .cropland-topbar-right {
@@ -453,19 +445,19 @@
 .cropland-bell-btn {
   position: relative;
   display: grid;
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   place-items: center;
   border: 1px solid var(--cl-line-strong);
-  border-radius: 999px;
+  border-radius: 10px;
   background: #ffffff;
   color: var(--cl-ink);
 }
 
 .cropland-bell-badge {
   position: absolute;
-  top: -3px;
-  right: -3px;
+  top: -4px;
+  right: -4px;
   display: grid;
   min-width: 18px;
   height: 18px;
@@ -475,7 +467,8 @@
   background: #4e9a27;
   color: #ffffff;
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .cropland-notif-popover {
@@ -483,33 +476,33 @@
   top: calc(100% + 8px);
   right: 0;
   z-index: 60;
-  width: 310px;
-  padding: 14px;
+  width: 312px;
+  padding: 16px;
   border: 1px solid var(--cl-line-strong);
-  border-radius: 18px;
+  border-radius: 14px;
   background: #ffffff;
-  box-shadow: 0 18px 40px rgb(15 64 33 / 15%);
+  box-shadow: 0 12px 28px rgb(15 64 33 / 10%);
 }
 
 .cropland-topbar-user {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
 }
 
 .cropland-logout-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 16px;
+  gap: 8px;
+  padding: 8px 14px;
   border: 1px solid var(--cl-line-strong);
-  border-radius: 999px;
+  border-radius: 10px;
   background: #ffffff;
   color: var(--cl-ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   transition:
-    background 150ms ease,
+    background-color 150ms ease,
     border-color 150ms ease;
 }
 
@@ -521,9 +514,9 @@
 /* ---------- Main Workspace ---------- */
 .cropland-main-wrap {
   display: flex;
-  min-height: calc(100svh - 63px);
+  min-height: calc(100svh - 60px);
   flex-direction: column;
-  margin-left: 274px;
+  margin-left: 272px;
 }
 
 .cropland-main {
@@ -549,7 +542,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 22px;
+  margin-bottom: 20px;
 }
 
 .cl-page-subtitle {
@@ -558,33 +551,19 @@
   color: var(--cl-muted);
 }
 
-.cl-region-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 14px;
-  border: 1px solid var(--cl-line);
-  border-radius: 999px;
-  background: #ffffff;
-  color: var(--cl-ink);
-  font-size: 12.5px;
-  font-weight: 600;
-  box-shadow: 0 4px 12px rgb(15 64 33 / 4%);
-}
-
 .cl-btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 20px;
+  padding: 10px 18px;
   border: 1px solid var(--cl-forest);
-  border-radius: 999px;
+  border-radius: 10px;
   background: var(--cl-forest);
   color: #fbf8ef;
   font-size: 13px;
   font-weight: 600;
-  transition: background 150ms ease;
+  transition: background-color 150ms ease;
 }
 
 .cl-btn-primary:hover:not(:disabled) {
@@ -601,15 +580,15 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 9px 18px;
+  padding: 9px 16px;
   border: 1px solid var(--cl-line-strong);
-  border-radius: 999px;
+  border-radius: 10px;
   background: #ffffff;
   color: var(--cl-forest);
   font-size: 13px;
   font-weight: 600;
   transition:
-    background 150ms ease,
+    background-color 150ms ease,
     border-color 150ms ease;
 }
 
@@ -623,33 +602,66 @@
   cursor: not-allowed;
 }
 
+.cl-btn-link {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #d6dfd0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--cl-forest);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.cl-btn-link:hover:not(:disabled) {
+  border-color: var(--cl-forest);
+  background: #edf5e7;
+}
+
+.cl-btn-link:focus-visible {
+  outline: 2px solid var(--cl-forest);
+  outline-offset: 2px;
+}
+
+.cl-btn-link:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .cl-hero-card {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 20px;
   padding: 20px 24px;
   border: 1px solid var(--cl-sage-border);
-  border-radius: 18px;
-  background: linear-gradient(135deg, #eef6ea 0%, #e7f2e3 100%);
+  border-radius: 16px;
+  background: var(--cl-sage-bg);
 }
 
 .cl-hero-eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
   color: #216131;
 }
 
 .cl-hero-title {
   margin-top: 6px;
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--cl-ink);
 }
 
@@ -662,29 +674,30 @@
 .cl-kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 18px;
+  gap: 16px;
+  margin-top: 16px;
 }
 
 .cl-kpi-card {
-  padding: 18px 20px;
+  padding: 20px;
   border: 1px solid var(--cl-line);
   border-radius: 16px;
   background: var(--cl-card);
-  box-shadow: 0 4px 16px rgb(15 64 33 / 3%);
+  box-shadow: 0 1px 2px rgb(15 64 33 / 4%);
 }
 
 .cl-kpi-label {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--cl-muted);
 }
 
 .cl-kpi-value {
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: 24px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
   color: var(--cl-ink);
 }
 
@@ -695,17 +708,17 @@
 }
 
 .cl-card {
-  padding: 22px 24px;
+  padding: 24px;
   border: 1px solid var(--cl-line);
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--cl-card);
-  box-shadow: 0 4px 18px rgb(15 64 33 / 3%);
+  box-shadow: 0 1px 2px rgb(15 64 33 / 4%);
 }
 
 .cl-table-wrap {
   width: 100%;
   overflow-x: auto;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 .cl-table {
@@ -716,7 +729,7 @@
 }
 
 .cl-table th {
-  padding: 10px 12px;
+  padding: 12px;
   border-bottom: 1px solid var(--cl-line);
   font-size: 12px;
   font-weight: 600;
@@ -728,6 +741,7 @@
   padding: 14px 12px;
   border-bottom: 1px solid rgb(15 64 33 / 6%);
   vertical-align: middle;
+  font-variant-numeric: tabular-nums;
 }
 
 .cl-table tbody tr:last-child td {
@@ -736,7 +750,7 @@
 
 .cl-table tbody tr.cl-clickable-row {
   cursor: pointer;
-  transition: background 120ms ease;
+  transition: background-color 120ms ease;
 }
 
 .cl-table tbody tr.cl-clickable-row:hover {
@@ -746,11 +760,11 @@
 .cl-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 11px;
-  border-radius: 999px;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -791,14 +805,13 @@
   height: 100%;
   border-radius: 999px;
   background: #1b5e2e;
-  transition: width 300ms ease;
 }
 
 .cl-alert-box {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 11px 14px;
+  gap: 8px;
+  padding: 12px 16px;
   border: 1px solid var(--cl-amber-border);
   border-radius: 12px;
   background: var(--cl-amber-bg);
@@ -810,16 +823,16 @@
 .cl-dropzone {
   display: grid;
   place-items: center;
-  gap: 6px;
-  padding: 28px 18px;
+  gap: 8px;
+  padding: 24px 16px;
   border: 1.5px dashed rgb(15 64 33 / 24%);
-  border-radius: 16px;
+  border-radius: 14px;
   background: #f8f5ec;
   text-align: center;
   cursor: pointer;
   transition:
     border-color 150ms ease,
-    background 150ms ease;
+    background-color 150ms ease;
 }
 
 .cl-dropzone:hover,
@@ -834,7 +847,7 @@
   width: 100%;
   padding: 9px 12px;
   border: 1px solid var(--cl-line-strong);
-  border-radius: 11px;
+  border-radius: 10px;
   background: #fffdf8;
   color: var(--cl-ink);
   font-size: 13.5px;

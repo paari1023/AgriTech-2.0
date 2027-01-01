@@ -118,7 +118,7 @@ test.describe('Cropland workspace vertical workflows', () => {
           updatedAt: '2026-12-01T00:00:00Z',
         },
       ],
-      agreements: [],
+      agreements: [] as Array<Record<string, unknown>>,
       plans: [
         {
           id: PLAN_ID,
@@ -242,13 +242,102 @@ test.describe('Cropland workspace vertical workflows', () => {
       }),
     );
 
-    await page.route('**/api/cropland/crops/*/observations', (route) =>
-      route.fulfill({
+    let savedObservations: unknown[] = [];
+    await page.route('**/api/cropland/crops/*/observations', (route) => {
+      if (route.request().method() === 'POST') {
+        const createdObs = {
+          id: 'obs-e2e-1',
+          cropId: CROP_ID,
+          recordedBy: farmerUser.id,
+          observedDate: '2027-03-18T00:00:00Z',
+          stageObserved: 'maturation',
+          imagePath: '',
+          leafDiscoloration: 'none',
+          lesionCoveragePct: 0,
+          canopyVigorPct: 92,
+          issueType: 'healthy',
+          severity: 'none',
+          aiDetectionScore: 0.96,
+          recommendedAction: 'Canopy healthy — ready for harvest preparation.',
+          notes: '',
+        };
+        savedObservations = [createdObs];
+        return route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            observation: createdObs,
+            crop: workspaceState.crops[0],
+          }),
+        });
+      }
+      return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ observations: [] }),
-      }),
-    );
+        body: JSON.stringify({ observations: savedObservations }),
+      });
+    });
+
+    await page.route('**/api/cropland/agreements', (route) => {
+      if (route.request().method() === 'POST') {
+        const body = route.request().postDataJSON() as {
+          landId?: string;
+          agreementType?: string;
+          requestedExtent?: number;
+          leaseMonths?: number;
+          startDate?: string;
+          proposedCrop?: string;
+          fixedAmountLkr?: number;
+          profitSharePercentage?: number;
+        };
+        const createdAgreement = {
+          id: '30000000-0000-4000-8000-000000000599',
+          landId: body.landId ?? MARKET_PLOT_ID,
+          plotTitle: 'Kalawewa Lease Parcel',
+          parcelReference: 'ANP-KW-88',
+          plotOwnerId: '10000000-0000-4000-8000-000000000999',
+          extentUnit: 'acres',
+          farmerId: farmerUser.id,
+          agreementType: body.agreementType ?? 'fixed_lease',
+          requestedExtent: body.requestedExtent ?? 2,
+          leaseMonths: body.leaseMonths ?? 6,
+          startDate: body.startDate ?? '2027-02-01',
+          endDate: '2027-08-01',
+          proposedCrop: body.proposedCrop ?? 'Paddy',
+          description: '',
+          status: 'pending',
+          profitSharePercentage: body.profitSharePercentage ?? 0,
+          fixedAmountLkr: body.fixedAmountLkr ?? 50000,
+          ownerNotes: '',
+          createdAt: '2027-01-01T10:00:00Z',
+          updatedAt: '2027-01-01T10:00:00Z',
+        };
+        workspaceState.agreements = [createdAgreement];
+        return route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({ agreement: createdAgreement }),
+        });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.route('**/api/cropland/crops', (route) => {
+      if (route.request().method() === 'POST') {
+        return route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            crop: {
+              ...workspaceState.crops[0],
+              id: '50000000-0000-4000-8000-000000000509',
+              growthStage: 'germination',
+            },
+          }),
+        });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
 
     await page.route('**/api/cropland/crops/*/tasks', (route) =>
       route.fulfill({
@@ -314,13 +403,51 @@ test.describe('Cropland workspace vertical workflows', () => {
       }),
     );
 
+    let savedHarvests: unknown[] = [];
     await page.route('**/api/cropland/crops/*/harvests', (route) => {
       if (route.request().method() === 'POST') {
+        const createdHarvest = {
+          id: '60000000-0000-4000-8000-000000000501',
+          cropId: CROP_ID,
+          recordedBy: farmerUser.id,
+          batchReference: 'HRV-M26-10',
+          predictedQtyKg: 6600,
+          actualQtyKg: 6750,
+          lossQtyKg: 50,
+          harvestDate: '2027-03-21',
+          qualityGrade: 'A',
+          surplusQtyKg: 100,
+          harvestStatus: 'completed',
+          unit: 'kg',
+          notes: 'Clean morning harvest with low moisture.',
+          createdAt: '2027-03-21T00:00:00Z',
+        };
+        savedHarvests = [createdHarvest];
         return route.fulfill({
           status: 201,
           contentType: 'application/json',
           body: JSON.stringify({
-            harvest: {
+            harvest: createdHarvest,
+            crop: { ...workspaceState.crops[0], growthStage: 'harvested' },
+          }),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ harvests: savedHarvests }),
+      });
+    });
+
+    await page.route('**/api/cropland/harvests/*/passport', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          passport: {
+            passportVersion: '1.0',
+            generatedAt: '2027-03-21T09:00:00Z',
+            harvest: savedHarvests[0] ?? {
               id: '60000000-0000-4000-8000-000000000501',
               cropId: CROP_ID,
               recordedBy: farmerUser.id,
@@ -336,16 +463,50 @@ test.describe('Cropland workspace vertical workflows', () => {
               notes: '',
               createdAt: '2027-03-21T00:00:00Z',
             },
-            crop: { ...workspaceState.crops[0], growthStage: 'harvested' },
-          }),
-        });
-      }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ harvests: [] }),
-      });
-    });
+            crop: {
+              cropId: CROP_ID,
+              cropName: 'Paddy',
+              variety: 'Bg 352',
+              plantedDate: '2026-12-06',
+              expectedHarvestDate: '2027-03-21',
+              growthStage: 'harvested',
+              healthStatus: 'healthy',
+            },
+            cultivationPlan: {
+              planId: PLAN_ID,
+              title: 'Approved Maha Paddy Plan',
+              season: 'Maha',
+              approvalStatus: 'approved',
+              aiSuggestedCrop: 'Paddy',
+              aiRecommendationScore: 95,
+              revisionNumber: 1,
+            },
+            plot: {
+              plotId: OWN_PLOT_ID,
+              title: 'Own Verified Paddy Field',
+              parcelReference: 'ANP-OWN-01',
+              deedReference: 'LR-OWN-100',
+              extentUnit: 'acres',
+              ownershipStatus: 'verified',
+              suitabilityStatus: 'approved',
+              verificationStatus: 'verified',
+            },
+            inputCompliance: {
+              totalApplications: 0,
+              pesticideApplications: 0,
+              phiCompliantAtHarvest: true,
+              applications: [],
+            },
+            healthHistory: {
+              observationCount: 1,
+              maxSeverity: 'none',
+              latestCanopyVigorPct: 92,
+              readyForDownstream: true,
+            },
+          },
+        }),
+      }),
+    );
 
     const openNavItem = async (name: string) => {
       const mobile = (page.viewportSize()?.width ?? 1280) <= 820;
@@ -361,28 +522,54 @@ test.describe('Cropland workspace vertical workflows', () => {
     await page.goto('/dashboard/cropland');
 
     await expect(page.getByRole('heading', { name: 'Welcome back, Nimal!' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Listed Plots' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'My Active Crops' })).toBeVisible();
+    await expect(page.getByText('1 crop', { exact: true })).toBeVisible();
+    await expect(page.locator('.cl-region-pill')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Coming soon' })).toHaveCount(0);
     await expect(page.getByText(/Own Verified Paddy Field/).first()).toBeVisible();
 
-    // Leasing workflow
+    // Leasing & Land: Farmer browses Available Verified Land, submits a lease request, and sees My Lease Requests
     await openNavItem('Leasing & Land');
+    await expect(page.getByRole('heading', { name: 'Available Verified Land' })).toBeVisible();
     await expect(
       page.getByRole('heading', { name: 'Request a Verified Land Lease' }),
     ).toBeVisible();
+    await expect(page.getByText(/Kalawewa Lease Parcel/)).toBeVisible();
     await page.getByRole('button', { name: 'Submit Lease Request' }).click();
     await expect(page.getByText('Lease request submitted to the plot owner.')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'My Lease Requests & Active Tenures' }),
+    ).toBeVisible();
 
-    // Cultivation planning recommendation workflow
+    // Cultivation planning recommendation workflow (no Close button inside card, bottom Browse CTA intact)
     await openNavItem('Cultivation Plans');
     await page.getByRole('button', { name: 'New Cultivation Plan' }).click();
+    await expect(
+      page
+        .getByRole('region', { name: 'Cultivation plan editor' })
+        .getByRole('button', { name: 'Close' }),
+    ).toHaveCount(0);
     await expect(page.getByText('Agronomic Recommendations')).toBeVisible();
     await page.getByRole('button', { name: /Use Paddy/ }).click();
+    await expect(page.getByText('Find a Verified Land Plot to Lease')).toBeVisible();
 
-    // Crop monitoring, seasonal tasks, PHI clearance badge, AI scan, and harvest workflow
+    // Crop monitoring, seasonal tasks, PHI clearance badge, AI scan, harvest & Batch Passport workflow
     await openNavItem('Crop Growth & Harvests');
     await expect(page.getByText(/Upcoming harvest in 5 day\(s\)\./)).toBeVisible();
     await expect(page.getByTestId('phi-status-badge')).toHaveText('PHI Clear for Harvest');
     await expect(page.getByText('Pre-Harvest PHI Audit & Harvest Readiness Prep')).toBeVisible();
+
+    // Register Planted Crop form syncs extent & unit from approved plan
+    await page.getByRole('button', { name: 'Plant Crop' }).click();
+    await expect(page.getByLabel('Planted Extent (Acres)')).toHaveValue('3');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+
+    // AI Leaf Diagnostic inspection scan
+    await page.getByRole('button', { name: 'Run Diagnostic Scan' }).click();
+    await expect(page.getByText(/Diagnostic scan complete: Healthy/i)).toBeVisible();
+
+    // Record Final Harvest with confirmation dialog
     await page.getByRole('button', { name: 'Log Harvest Output' }).click();
     await page.getByPlaceholder('HRV-2027-001').fill('HRV-M26-10');
     await page.getByLabel('Actual Harvest (kg)').fill('6750');
@@ -391,6 +578,12 @@ test.describe('Cropland workspace vertical workflows', () => {
     await expect(page.getByText('Confirm Final Harvest?')).toBeVisible();
     await page.getByRole('button', { name: 'Confirm Final Harvest' }).click();
     await expect(page.getByText('Harvest batch HRV-M26-10 recorded.')).toBeVisible();
+
+    // Inspect generated Harvest Batch Passport
+    await page.getByRole('tab', { name: /Batch Passport/i }).click();
+    await page.getByRole('button', { name: /Inspect Passport · HRV-M26-10/i }).click();
+    await expect(page.getByRole('article', { name: 'Harvest Batch Passport' })).toBeVisible();
+    await expect(page.getByText(/PHI Elapsed & Compliant/i)).toBeVisible();
   });
 
   test('supports landowner plot registration, lease term editing, unlist confirmation, and lease approval/rejection', async ({
@@ -506,23 +699,51 @@ test.describe('Cropland workspace vertical workflows', () => {
       }),
     );
 
+    const PENDING_NEW_PLOT_ID = '20000000-0000-4000-8000-000000000509';
+
     await page.route('**/api/cropland/plots', (route) => {
       if (route.request().method() === 'POST') {
+        const createdPlot = {
+          ...landownerSnapshot.plots[0]!,
+          id: PENDING_NEW_PLOT_ID,
+          title: 'Kalawewa North Parcel',
+          parcelReference: 'ANP-2026-777',
+          deedReference: 'LR-NC-77700',
+          ownershipStatus: 'pending',
+          suitabilityStatus: 'pending',
+          verificationStatus: 'pending',
+          availability: false,
+        };
+        landownerSnapshot.plots = [...landownerSnapshot.plots, createdPlot];
         return route.fulfill({
           status: 201,
           contentType: 'application/json',
-          body: JSON.stringify({
-            plot: {
-              ...landownerSnapshot.plots[0],
-              id: '20000000-0000-4000-8000-000000000509',
-              title: 'Kalawewa North Parcel',
-              verificationStatus: 'pending',
-              availability: false,
-            },
-          }),
+          body: JSON.stringify({ plot: createdPlot }),
         });
       }
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.route('**/api/cropland/plots/*/documents', (route) => {
+      const payload = route.request().postDataJSON() as { fileName?: string };
+      landownerSnapshot.plots = landownerSnapshot.plots.map((plot) =>
+        plot.id === PENDING_NEW_PLOT_ID
+          ? {
+              ...plot,
+              ownershipStatus: 'verified',
+              suitabilityStatus: 'approved',
+              verificationStatus: 'verified',
+              ownershipNotes: `Verified via uploaded Title Deed (${payload.fileName ?? 'deed.pdf'})`,
+              suitabilityNotes: `Verified via uploaded Title Deed (${payload.fileName ?? 'deed.pdf'})`,
+            }
+          : plot,
+      );
+      const updatedPlot = landownerSnapshot.plots.find((plot) => plot.id === PENDING_NEW_PLOT_ID);
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ plot: updatedPlot }),
+      });
     });
 
     await page.route('**/api/cropland/plots/*/availability', (route) =>
@@ -562,20 +783,30 @@ test.describe('Cropland workspace vertical workflows', () => {
     await expect(page.getByText(/3 Hectares/)).toBeVisible();
 
     await page.getByRole('button', { name: 'Register Land Plot' }).click();
-    await page.getByLabel('Plot Title').fill('Kalawewa North Parcel');
-    await page.getByLabel('Parcel Reference').fill('ANP-2026-777');
-    await page.getByLabel('Title Deed Reference').fill('LR-NC-77700');
-    await page.getByLabel('Location Address').fill('Kalawewa');
-    await page.getByLabel('Latitude (Optional)').fill('8.0123');
-    await page.getByLabel('Longitude (Optional)').fill('80.5432');
-    await page.getByLabel(/Plot Description/i).fill('Canal irrigated paddy land.');
     const registerSection = page.getByRole('region', { name: 'Register Land Plot' });
+    await registerSection.getByLabel('Plot Title').fill('Kalawewa North Parcel');
+    await registerSection.getByLabel(/Street Address Line 1/i).fill('No. 12, Tank Bund Road');
+    await registerSection.getByLabel(/Address Line 2/i).fill('Kalawewa North');
+    await registerSection.getByLabel(/City \/ Town/i).fill('Anuradhapura');
+    await registerSection.getByLabel(/Plot Description/i).fill('Canal irrigated paddy land.');
     await registerSection.getByRole('button', { name: 'Register Land Plot' }).click();
-    await expect(
-      page.getByText(/queued for Land Registry & Environmental verification/i),
-    ).toBeVisible();
+    await expect(page.getByText(/Land plot registered/i)).toBeVisible();
 
-    await page.getByRole('button', { name: 'Edit Lease Terms' }).click();
+    // Upload land verification document on the newly pending plot to auto-verify it
+    await expect(page.getByText('Upload Documents')).toBeVisible();
+    await page.getByRole('button', { name: 'Upload Land Documents' }).click();
+    await page.getByLabel('Land verification document file').setInputFiles({
+      name: 'kalawewa-title-deed.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4 Kalawewa Title Deed'),
+    });
+    await page.getByRole('button', { name: 'Upload & Verify Plot' }).click();
+    await expect(
+      page.getByText(/Land Registry and Environmental verification are now approved/i),
+    ).toBeVisible();
+    await expect(page.getByText('Upload Documents')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Edit Lease Terms' }).first().click();
     await page.getByLabel('Lease Rate (LKR / season)').fill('62000');
     await page.getByLabel('Minimum Lease Months').fill('6');
     await page.getByLabel('Maximum Lease Months').fill('18');
