@@ -55,7 +55,9 @@ export const notificationCategoryLabels: Record<NotificationCategory, string> = 
 
 export function resolveProfileHref(activeRole?: RoleCode | string): string {
   const role = activeRole?.trim();
-  return role ? `/dashboard/identity?workspace=${encodeURIComponent(role)}` : '/dashboard/identity';
+  return role
+    ? `/dashboard/logistics?workspace=${encodeURIComponent(role)}&view=profile`
+    : '/dashboard/logistics?view=profile';
 }
 
 export function resolveNotificationsHref(activeRole?: RoleCode | string): string {

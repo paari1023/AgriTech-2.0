@@ -92,17 +92,23 @@ func (r *BuyerRepository) ListListings(
 			  AND ($5 = '' OR coalesce(nullif(btrim(listing.location), ''), '') ILIKE $6)
 			  AND ($7::numeric IS NULL OR listing.asking_price >= $7)
 			  AND ($8::numeric IS NULL OR listing.asking_price <= $8)
+			  AND ($11::uuid IS NULL OR listing.seller_id <> $11::uuid)
 			ORDER BY ` + orderBy + `
 			LIMIT $9 OFFSET $10`
 		search := filter.Query
 		category := filter.Category
 		location := filter.Location
+		var excludeSellerID *string
+		if trimmed := strings.TrimSpace(filter.ExcludeSellerID); trimmed != "" {
+			excludeSellerID = &trimmed
+		}
 		args := []any{
 			search, "%" + search + "%",
 			category, "%" + category + "%",
 			location, "%" + location + "%",
 			filter.MinPrice, filter.MaxPrice,
 			filter.PageSize, (filter.Page - 1) * filter.PageSize,
+			excludeSellerID,
 		}
 		rows, err := tx.Query(ctx, query, args...)
 		if err != nil {
@@ -519,8 +525,7 @@ func (r *BuyerRepository) ListOrders(ctx context.Context, buyerID string) (resul
 			  coalesce((o.total_amount / nullif(o.quantity, 0))::float8, 0),
 			  coalesce(o.total_amount, 0)::float8,
 			  CASE
-			    WHEN lower(coalesce(o.status, 'pending')) = 'awaiting_payment'
-			      AND o.hold_expires_at <= statement_timestamp() THEN 'expired'
+			    WHEN lower(coalesce(o.status, 'pending')) = 'expired' THEN 'awaiting_payment'
 			    ELSE lower(coalesce(o.status, 'pending'))
 			  END,
 			  coalesce(o.buyer_delivery_address, ''),
@@ -638,7 +643,6 @@ func (r *BuyerRepository) CreateOrder(
 		if err != nil {
 			return mapBuyerDBError(err)
 		}
-		const holdMinutes = 15
 		if caps.orderLocationWrite {
 			err = tx.QueryRow(ctx, `
 				INSERT INTO market.harvest_orders (
@@ -648,12 +652,12 @@ func (r *BuyerRepository) CreateOrder(
 				)
 				VALUES ($1::uuid, $2::uuid, nullif($3, '')::uuid, $4, $5, 'awaiting_payment',
 				  nullif($6, ''), nullif($7, ''), $8, $9,
-				  nullif($10, ''), statement_timestamp() + $11 * interval '1 minute')
+				  nullif($10, ''), NULL)
 				RETURNING id::text, listing_id::text, bid_id::text, order_date, hold_expires_at`,
 				listingID, buyerID, bidID, quantity, math.Round(quantity*price*100)/100,
 				strings.TrimSpace(input.DeliveryAddress), strings.TrimSpace(input.DeliveryNearestTown),
 				input.DeliveryLat, input.DeliveryLng,
-				strings.TrimSpace(input.Notes), holdMinutes,
+				strings.TrimSpace(input.Notes),
 			).Scan(&result.ID, &result.ListingID, &result.BidID, &result.CreatedAt, &result.HoldExpiresAt)
 		} else {
 			err = tx.QueryRow(ctx, `
@@ -662,15 +666,35 @@ func (r *BuyerRepository) CreateOrder(
 				  buyer_delivery_address, buyer_notes, hold_expires_at
 				)
 				VALUES ($1::uuid, $2::uuid, nullif($3, '')::uuid, $4, $5, 'awaiting_payment',
-				  nullif($6, ''), nullif($7, ''), statement_timestamp() + $8 * interval '1 minute')
+				  nullif($6, ''), nullif($7, ''), NULL)
 				RETURNING id::text, listing_id::text, bid_id::text, order_date, hold_expires_at`,
 				listingID, buyerID, bidID, quantity, math.Round(quantity*price*100)/100,
-				strings.TrimSpace(input.DeliveryAddress), strings.TrimSpace(input.Notes), holdMinutes,
+				strings.TrimSpace(input.DeliveryAddress), strings.TrimSpace(input.Notes),
 			).Scan(&result.ID, &result.ListingID, &result.BidID, &result.CreatedAt, &result.HoldExpiresAt)
 		}
 		if err != nil {
 			invalidateLocationCapabilitiesIfSchemaError(r.pool, err)
 			return mapBuyerDBError(err)
+		}
+		if caps.orderStatusHistoryWrite {
+			if _, histErr := tx.Exec(ctx, `
+				INSERT INTO market.harvest_order_status_history (order_id, status, note, actor_id)
+				VALUES ($1::uuid, 'placed', 'Order placed by buyer.', $2::uuid)`,
+				result.ID, buyerID,
+			); histErr != nil {
+				invalidateLocationCapabilitiesIfSchemaError(r.pool, histErr)
+				return mapBuyerDBError(histErr)
+			}
+			if bidID == "" {
+				if _, histErr := tx.Exec(ctx, `
+					INSERT INTO market.harvest_order_status_history (order_id, status, note, actor_id)
+					VALUES ($1::uuid, 'confirmed', 'Direct order confirmed automatically on placement.', $2::uuid)`,
+					result.ID, buyerID,
+				); histErr != nil {
+					invalidateLocationCapabilitiesIfSchemaError(r.pool, histErr)
+					return mapBuyerDBError(histErr)
+				}
+			}
 		}
 		result.Reference = result.ID
 		result.Product = details.Product
@@ -697,8 +721,7 @@ func (r *BuyerRepository) CancelOrder(ctx context.Context, buyerID, orderID stri
 		tag, err := tx.Exec(ctx, `
 			UPDATE market.harvest_orders SET status = 'cancelled'
 			WHERE id = $1::uuid AND buyer_id = $2::uuid
-			  AND lower(status) = 'awaiting_payment'
-			  AND (hold_expires_at IS NULL OR hold_expires_at > statement_timestamp())`,
+			  AND lower(status) IN ('awaiting_payment', 'expired')`,
 			orderID, buyerID)
 		if err != nil {
 			return mapBuyerDBError(err)
@@ -744,6 +767,15 @@ func (r *BuyerRepository) CreateReview(
 		}
 		if tag.RowsAffected() == 0 {
 			return domain.ErrNotFound
+		}
+		if caps, capErr := resolveLocationCapabilities(ctx, r.pool, tx); capErr == nil && caps.orderStatusHistoryWrite {
+			if _, histErr := tx.Exec(ctx, `
+				INSERT INTO market.harvest_order_status_history (order_id, status, note, actor_id)
+				VALUES ($1::uuid, 'reviewed', 'Customer submitted a review.', $2::uuid)`,
+				orderID, buyerID,
+			); histErr != nil {
+				invalidateLocationCapabilitiesIfSchemaError(r.pool, histErr)
+			}
 		}
 		return nil
 	})
@@ -874,22 +906,14 @@ func checkDemandThreshold(
 		    AND NOT EXISTS (
 		      SELECT 1 FROM market.harvest_orders order_record
 		      WHERE order_record.bid_id = bid.id
-		        AND lower(order_record.status) NOT IN ('cancelled', 'rejected', 'refunded')
-		        AND (
-		          lower(order_record.status) <> 'awaiting_payment'
-		          OR order_record.hold_expires_at > statement_timestamp()
-		        )
+		        AND lower(order_record.status) NOT IN ('cancelled', 'rejected', 'refunded', 'expired')
 		    )
 		  UNION ALL
 		  SELECT order_record.quantity
 		  FROM market.harvest_orders order_record
 		  JOIN market.market_listings listing ON listing.id = order_record.listing_id
 		  WHERE order_record.buyer_id = $1::uuid
-		    AND lower(order_record.status) NOT IN ('cancelled', 'rejected', 'refunded')
-		    AND (
-		      lower(order_record.status) <> 'awaiting_payment'
-		      OR order_record.hold_expires_at > statement_timestamp()
-		    )
+		    AND lower(order_record.status) NOT IN ('cancelled', 'rejected', 'refunded', 'expired')
 		    AND lower(coalesce(nullif(btrim(listing.product_name), ''), '')) = lower($2)
 		    AND lower(coalesce(nullif(btrim(listing.location), ''), '')) = lower($3)
 		) commitment`, buyerID, product, region, excludedBidID,

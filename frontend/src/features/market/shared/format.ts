@@ -1,5 +1,40 @@
 export type StatusTone = 'positive' | 'pending' | 'info' | 'danger' | 'neutral';
 
+export function roundQuantityKg(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round((value + Number.EPSILON) * 10) / 10;
+}
+
+export function isValidQuantityIncrement(value: number): boolean {
+  if (!Number.isFinite(value) || value <= 0) return false;
+  return Math.abs(value * 10 - Math.round(value * 10)) < 1e-6;
+}
+
+export function formatQuantityValue(value?: number | null): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  const rounded = roundQuantityKg(value);
+  return new Intl.NumberFormat('en-LK', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(rounded);
+}
+
+export function formatQuantityKg(value?: number | null): string {
+  const formatted = formatQuantityValue(value);
+  return formatted === '—' ? formatted : `${formatted} kg`;
+}
+
+export function formatQuantityInput(value: number): string {
+  return roundQuantityKg(value).toFixed(1);
+}
+
+export function calculateLineTotal(quantityKg: number, pricePerKg: number): number {
+  if (!Number.isFinite(quantityKg) || !Number.isFinite(pricePerKg)) return 0;
+  const qtyTenths = Math.round(roundQuantityKg(quantityKg) * 10);
+  const priceCents = Math.round(pricePerKg * 100);
+  return Math.round((qtyTenths * priceCents) / 10) / 100;
+}
+
 export function formatMoney(amount: number, currency = 'LKR'): string {
   return `${currency} ${new Intl.NumberFormat('en-LK', {
     maximumFractionDigits: 2,
@@ -44,9 +79,15 @@ export function formatStatusLabel(value?: string | null): string {
     declined: 'Declined',
     withdrawn: 'Withdrawn',
     awaiting_payment: 'Awaiting payment',
-    ready_for_dispatch: 'Ready for dispatch',
-    in_transit: 'In transit',
+    placed: 'Order Placed',
+    confirmed: 'Order Confirmed',
+    processing: 'Processing',
+    ready_for_pickup: 'Ready for Pickup',
+    ready_for_dispatch: 'Ready for Pickup',
+    dispatched: 'Dispatched',
+    in_transit: 'In Transit',
     delivered: 'Delivered',
+    reviewed: 'Reviewed',
     cancelled: 'Cancelled',
     rejected: 'Rejected',
     refunded: 'Refunded',
@@ -74,6 +115,7 @@ export function statusTone(value: string): StatusTone {
       'active',
       'accepted',
       'delivered',
+      'reviewed',
       'completed',
       'paid',
       'released',
@@ -89,6 +131,9 @@ export function statusTone(value: string): StatusTone {
       'pending',
       'requested',
       'awaiting_payment',
+      'placed',
+      'processing',
+      'ready_for_pickup',
       'ready_for_dispatch',
       'in_transit',
       'assigned',
@@ -97,7 +142,7 @@ export function statusTone(value: string): StatusTone {
   ) {
     return 'pending';
   }
-  if (['held', 'confirmed'].includes(lower)) {
+  if (['held', 'confirmed', 'dispatched'].includes(lower)) {
     return 'info';
   }
   if (['declined', 'cancelled', 'rejected', 'expired', 'unavailable', 'refunded'].includes(lower)) {

@@ -21,6 +21,7 @@ import {
 import { BrandLogo } from '@/components/brand-logo';
 import { Button } from '@/components/ui';
 import { AccountNavSection } from '@/features/dashboard/components/account-nav-section';
+import { TopbarProfileShortcut } from '@/features/dashboard/components/topbar-profile-shortcut';
 import { IdentityWorkspacePlaceholder } from '@/features/identity/components/workspace-placeholder';
 import { roleLabels } from '@/features/identity/constants';
 import { useUnreadNotificationCount } from '@/features/notifications/api/hooks';
@@ -31,7 +32,7 @@ import {
   resolveSettingsHref,
 } from '@/features/notifications/types';
 import { DashboardSessionProvider } from '@/lib/dashboard-session';
-import { getErrorMessage } from '@/lib/format';
+import { getErrorMessage, initialsOf } from '@/lib/format';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import type { RoleCode, UserProfile } from '@/types/auth';
 import type { CroplandWorkspaceSnapshot } from '@/types/cropland';
@@ -62,16 +63,6 @@ const EMPTY_SNAPSHOT: CroplandWorkspaceSnapshot = {
   crops: [],
   alerts: [],
 };
-
-function initialsOf(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join('');
-}
 
 const FARMER_NAV: Array<{ id: FarmerPageId; label: string; icon: typeof Home }> = [
   { id: 'overview', label: 'Overview', icon: Home },
@@ -293,20 +284,11 @@ function CroplandRoleWorkspaceContent({
 
         {/* User & Role Switcher Card */}
         <div className="cropland-user-card">
-          <button
-            type="button"
-            className="cropland-user-top"
+          <Link
+            href={resolveProfileHref(activeRole)}
+            prefetch={false}
+            className="cropland-user-top text-inherit no-underline"
             aria-label="Open your user profile"
-            onClick={() => (isFarmer ? navigateFarmer('profile') : navigateLandowner('profile'))}
-            style={{
-              width: '100%',
-              border: 0,
-              background: 'transparent',
-              padding: 0,
-              textAlign: 'left',
-              cursor: 'pointer',
-              color: 'inherit',
-            }}
           >
             <span className="cropland-avatar" aria-hidden="true">
               {initialsOf(user.name)}
@@ -315,7 +297,7 @@ function CroplandRoleWorkspaceContent({
               <strong>{user.name}</strong>
               <small>{user.mobile}</small>
             </span>
-          </button>
+          </Link>
 
           <div className="cropland-switcher" ref={switcherRef}>
             <span className="cropland-switcher-label" id="cl-switcher-caption">
@@ -440,9 +422,6 @@ function CroplandRoleWorkspaceContent({
           isProfileActive={currentPage === 'profile'}
           isSettingsActive={false}
           unreadCount={unreadCount}
-          onProfileClick={() =>
-            isFarmer ? navigateFarmer('profile') : navigateLandowner('profile')
-          }
           onLogout={onLogout}
         />
         {roles.includes('super_admin') ? (
@@ -495,21 +474,13 @@ function CroplandRoleWorkspaceContent({
           </Button>
           <NotificationBell activeRole={activeRole} />
 
-          <button
-            type="button"
-            className="cropland-topbar-user"
-            aria-label="Open your user profile"
-            onClick={() => (isFarmer ? navigateFarmer('profile') : navigateLandowner('profile'))}
-            style={{ border: 0, background: 'transparent', cursor: 'pointer', color: 'inherit' }}
-          >
-            <span className="cropland-avatar cropland-avatar-sm" aria-hidden="true">
-              {initialsOf(user.name)}
-            </span>
-            <span className="cropland-user-meta">
-              <strong>{user.name}</strong>
-              <small>{user.mobile}</small>
-            </span>
-          </button>
+          <TopbarProfileShortcut
+            variant="cropland"
+            name={user.name}
+            subtitle={user.mobile}
+            href={resolveProfileHref(activeRole)}
+            isActive={currentPage === 'profile'}
+          />
 
           <button type="button" className="cropland-logout-btn" onClick={() => void onLogout()}>
             <LogOut className="h-4 w-4" aria-hidden="true" />
@@ -558,7 +529,7 @@ function CroplandRoleWorkspaceContent({
             </section>
           ) : currentPage === 'profile' ? (
             <DashboardSessionProvider value={{ user, activeRole, roles, onSwitchRole }}>
-              <IdentityWorkspacePlaceholder />
+              <IdentityWorkspacePlaceholder onUpdated={() => void refreshWorkspace()} />
             </DashboardSessionProvider>
           ) : isFarmer ? (
             farmerPage === 'overview' ? (

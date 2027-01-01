@@ -382,12 +382,7 @@ func (r *SellerRepository) UpdateListing(
 				  SELECT sum(ord.quantity)
 				  FROM market.harvest_orders ord
 				  WHERE ord.listing_id = $1::uuid
-				    AND lower(ord.status) NOT IN ('cancelled', 'rejected', 'refunded')
-				    AND (
-				      lower(ord.status) <> 'awaiting_payment'
-				      OR ord.hold_expires_at IS NULL
-				      OR ord.hold_expires_at > statement_timestamp()
-				    )
+				    AND lower(ord.status) NOT IN ('cancelled', 'rejected', 'refunded', 'expired')
 				), 0)::float8 + coalesce((
 				  SELECT sum(bid.bid_qty)
 				  FROM market.bids bid
@@ -644,8 +639,7 @@ func (r *SellerRepository) ListOrders(ctx context.Context, sellerID string) (res
 			  coalesce((ord.total_amount / nullif(ord.quantity, 0))::float8, 0),
 			  coalesce(ord.total_amount, 0)::float8,
 			  CASE
-			    WHEN lower(coalesce(ord.status, 'pending')) = 'awaiting_payment'
-			      AND ord.hold_expires_at <= statement_timestamp() THEN 'expired'
+			    WHEN lower(coalesce(ord.status, 'pending')) = 'expired' THEN 'awaiting_payment'
 			    ELSE lower(coalesce(ord.status, 'pending'))
 			  END,
 			  coalesce(ord.buyer_delivery_address, ''),
@@ -657,10 +651,15 @@ func (r *SellerRepository) ListOrders(ctx context.Context, sellerID string) (res
 			  delivery.delivery_status,
 			  delivery.vehicle_type,
 			  delivery.pickup_time,
-			  delivery.estimated_arrival_time
+			  delivery.estimated_arrival_time,
+			  rev.id::text,
+			  rev.rating,
+			  coalesce(rev.comment, ''),
+			  rev.created_at
 			FROM market.harvest_orders ord
 			JOIN market.market_listings listing ON listing.id = ord.listing_id
 			JOIN identity.profiles buyer ON buyer.id = ord.buyer_id
+			LEFT JOIN market.seller_reviews rev ON rev.order_id = ord.id
 			LEFT JOIN LATERAL (
 			  SELECT id, delivery_status, vehicle_type, pickup_time, estimated_arrival_time
 			  FROM logistics.deliveries
@@ -682,6 +681,10 @@ func (r *SellerRepository) ListOrders(ctx context.Context, sellerID string) (res
 			var ord domain.SellerOrder
 			var harvestID *string
 			var rawListingDescription string
+			var reviewID *string
+			var reviewRating *int
+			var reviewComment string
+			var reviewCreatedAt *time.Time
 			if err := rows.Scan(
 				&ord.ID, &ord.ListingID, &harvestID, &ord.BidID, &ord.BuyerID, &ord.BuyerName,
 				&ord.BuyerContact, &ord.Product, &ord.Location, &rawListingDescription,
@@ -691,6 +694,7 @@ func (r *SellerRepository) ListOrders(ctx context.Context, sellerID string) (res
 				&ord.Notes,
 				&ord.CreatedAt, &ord.HoldExpiresAt, &ord.DeliveryID,
 				&ord.DeliveryStatus, &ord.VehicleType, &ord.PickupTime, &ord.EstimatedArrival,
+				&reviewID, &reviewRating, &reviewComment, &reviewCreatedAt,
 			); err != nil {
 				return mapBuyerDBError(err)
 			}
@@ -702,7 +706,30 @@ func (r *SellerRepository) ListOrders(ctx context.Context, sellerID string) (res
 					ord.PickupLat,
 					ord.PickupLng,
 				)
+			if reviewID != nil && *reviewID != "" && reviewRating != nil {
+				created := ord.CreatedAt
+				if reviewCreatedAt != nil {
+					created = *reviewCreatedAt
+				}
+				ord.Review = &domain.OrderReview{
+					ID:        *reviewID,
+					Rating:    *reviewRating,
+					Comment:   reviewComment,
+					CreatedAt: created,
+				}
+			}
+			isBidOrder := ord.BidID != nil && *ord.BidID != ""
+			deliveryStatusVal := ""
+			if ord.DeliveryStatus != nil {
+				deliveryStatusVal = *ord.DeliveryStatus
+			}
 			ord.Reference = "AGR-" + strings.ToUpper(ord.ID[:min(8, len(ord.ID))])
+			if domain.IsDriverOwnedDeliveryStatus(deliveryStatusVal) {
+				ord.NextAllowedStatus = ""
+			} else {
+				ord.NextAllowedStatus = domain.NextSellerOrderStatus(ord.Status, isBidOrder)
+			}
+			ord.CanUndoReadyForPickup = domain.CanUndoSellerReadyForPickup(ord.Status, deliveryStatusVal)
 			if ord.Product == "" && harvestID != nil && *harvestID != "" {
 				harvestRefs[len(result)] = *harvestID
 				harvestIDs = append(harvestIDs, *harvestID)
@@ -722,43 +749,119 @@ func (r *SellerRepository) ListOrders(ctx context.Context, sellerID string) (res
 				}
 			}
 		}
+		if caps.orderStatusHistoryRead && len(result) > 0 {
+			orderIDs := make([]string, 0, len(result))
+			for _, ord := range result {
+				orderIDs = append(orderIDs, ord.ID)
+			}
+			if historyByOrder, histErr := loadOrderStatusHistory(ctx, tx, orderIDs); histErr == nil {
+				for i := range result {
+					if events, ok := historyByOrder[result[i].ID]; ok {
+						result[i].StatusHistory = events
+					}
+				}
+			}
+		}
 		return nil
 	})
 	return result, err
+}
+
+func loadOrderStatusHistory(
+	ctx context.Context,
+	tx pgx.Tx,
+	orderIDs []string,
+) (map[string][]domain.OrderStatusHistoryEvent, error) {
+	history := make(map[string][]domain.OrderStatusHistoryEvent)
+	if len(orderIDs) == 0 {
+		return history, nil
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT h.id::text, h.order_id::text, lower(coalesce(h.status, '')),
+		  coalesce(h.note, ''), coalesce(h.actor_id::text, ''),
+		  coalesce(actor.display_name, ''), h.recorded_at
+		FROM market.harvest_order_status_history h
+		LEFT JOIN identity.profiles actor ON actor.id = h.actor_id
+		WHERE h.order_id = ANY($1::uuid[])
+		ORDER BY h.recorded_at ASC, h.id ASC`,
+		orderIDs,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var orderID string
+		var ev domain.OrderStatusHistoryEvent
+		if err := rows.Scan(
+			&ev.ID, &orderID, &ev.Status, &ev.Note, &ev.ActorID, &ev.ActorName, &ev.RecordedAt,
+		); err != nil {
+			return nil, err
+		}
+		history[orderID] = append(history[orderID], ev)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return history, nil
 }
 
 func (r *SellerRepository) UpdateOrderStatus(
 	ctx context.Context,
 	sellerID,
 	orderID,
-	nextStatus string,
+	nextStatus,
+	note string,
 ) (result domain.SellerOrder, err error) {
 	err = r.withPrincipal(ctx, sellerID, func(tx pgx.Tx) error {
 		if err := lockResource(ctx, tx, "market-order:"+orderID); err != nil {
 			return mapBuyerDBError(err)
 		}
+		caps, err := resolveLocationCapabilities(ctx, r.pool, tx)
+		if err != nil {
+			return mapBuyerDBError(err)
+		}
 		var currentStatus string
 		var sellerOwns bool
-		err := tx.QueryRow(ctx, `
+		var bidID *string
+		var currentDeliveryStatus *string
+		err = tx.QueryRow(ctx, `
 			SELECT CASE
-			    WHEN lower(ord.status) = 'awaiting_payment'
-			      AND ord.hold_expires_at <= statement_timestamp() THEN 'expired'
+			    WHEN lower(coalesce(ord.status, 'pending')) = 'expired' THEN 'awaiting_payment'
 			    ELSE lower(coalesce(ord.status, 'pending'))
 			  END,
-			  listing.seller_id = $2::uuid
+			  listing.seller_id = $2::uuid,
+			  ord.bid_id::text,
+			  delivery.delivery_status
 			FROM market.harvest_orders ord
 			JOIN market.market_listings listing ON listing.id = ord.listing_id
+			LEFT JOIN LATERAL (
+			  SELECT delivery_status
+			  FROM logistics.deliveries
+			  WHERE harvest_order_id = ord.id
+			  ORDER BY requested_date DESC NULLS LAST, id DESC
+			  LIMIT 1
+			) delivery ON true
 			WHERE ord.id = $1::uuid`,
 			orderID, sellerID,
-		).Scan(&currentStatus, &sellerOwns)
+		).Scan(&currentStatus, &sellerOwns, &bidID, &currentDeliveryStatus)
 		if err != nil {
 			return mapBuyerDBError(err)
 		}
 		if !sellerOwns {
 			return domain.ErrNotFound
 		}
-		if !domain.CanAdvanceSellerOrderStatus(currentStatus, nextStatus) {
+		isBidOrder := bidID != nil && *bidID != ""
+		deliveryStatusVal := ""
+		if currentDeliveryStatus != nil {
+			deliveryStatusVal = *currentDeliveryStatus
+		}
+		if !domain.CanTransitionSellerOrderStatus(currentStatus, nextStatus, isBidOrder, deliveryStatusVal) {
 			return domain.ErrConflict
+		}
+		resolvedNote, noteErr := domain.ResolveOrderStatusNote(currentStatus, nextStatus, note)
+		if noteErr != nil {
+			return noteErr
 		}
 		tag, err := tx.Exec(ctx, `
 			UPDATE market.harvest_orders
@@ -772,8 +875,23 @@ func (r *SellerRepository) UpdateOrderStatus(
 			return domain.ErrConflict
 		}
 
-		// Return updated order snapshot.
+		if caps.orderStatusHistoryWrite {
+			if _, histErr := tx.Exec(ctx, `
+				INSERT INTO market.harvest_order_status_history (order_id, status, note, actor_id)
+				VALUES ($1::uuid, $2, nullif($3, ''), $4::uuid)`,
+				orderID, nextStatus, resolvedNote, sellerID,
+			); histErr != nil {
+				invalidateLocationCapabilitiesIfSchemaError(r.pool, histErr)
+				return mapBuyerDBError(histErr)
+			}
+		}
+
+		// Return updated order snapshot including delivery metadata.
 		var harvestID *string
+		var reviewID *string
+		var reviewRating *int
+		var reviewComment string
+		var reviewCreatedAt *time.Time
 		err = tx.QueryRow(ctx, `
 			SELECT ord.id::text, ord.listing_id::text, listing.harvest_id::text, ord.bid_id::text,
 			  ord.buyer_id::text, buyer.display_name, coalesce(buyer.contact_no, ''),
@@ -782,13 +900,27 @@ func (r *SellerRepository) UpdateOrderStatus(
 			  ord.quantity::float8,
 			  coalesce((ord.total_amount / nullif(ord.quantity, 0))::float8, 0),
 			  ord.total_amount::float8,
-			  lower(ord.status),
+			  CASE
+			    WHEN lower(coalesce(ord.status, 'pending')) = 'expired' THEN 'awaiting_payment'
+			    ELSE lower(coalesce(ord.status, 'pending'))
+			  END,
 			  coalesce(ord.buyer_delivery_address, ''),
 			  coalesce(ord.buyer_notes, ''),
-			  ord.order_date, ord.hold_expires_at
+			  ord.order_date, ord.hold_expires_at,
+			  delivery.id::text, delivery.delivery_status, delivery.vehicle_type,
+			  delivery.pickup_time, delivery.estimated_arrival_time,
+			  rev.id::text, rev.rating, coalesce(rev.comment, ''), rev.created_at
 			FROM market.harvest_orders ord
 			JOIN market.market_listings listing ON listing.id = ord.listing_id
 			JOIN identity.profiles buyer ON buyer.id = ord.buyer_id
+			LEFT JOIN market.seller_reviews rev ON rev.order_id = ord.id
+			LEFT JOIN LATERAL (
+			  SELECT id, delivery_status, vehicle_type, pickup_time, estimated_arrival_time
+			  FROM logistics.deliveries
+			  WHERE harvest_order_id = ord.id
+			  ORDER BY requested_date DESC NULLS LAST, id DESC
+			  LIMIT 1
+			) delivery ON true
 			WHERE ord.id = $1::uuid`,
 			orderID,
 		).Scan(
@@ -796,9 +928,24 @@ func (r *SellerRepository) UpdateOrderStatus(
 			&result.BuyerName, &result.BuyerContact, &result.Product, &result.Location,
 			&result.Quantity, &result.Price, &result.Total, &result.Status,
 			&result.DeliveryAddress, &result.Notes, &result.CreatedAt, &result.HoldExpiresAt,
+			&result.DeliveryID, &result.DeliveryStatus, &result.VehicleType,
+			&result.PickupTime, &result.EstimatedArrival,
+			&reviewID, &reviewRating, &reviewComment, &reviewCreatedAt,
 		)
 		if err != nil {
 			return mapBuyerDBError(err)
+		}
+		if reviewID != nil && *reviewID != "" && reviewRating != nil {
+			created := result.CreatedAt
+			if reviewCreatedAt != nil {
+				created = *reviewCreatedAt
+			}
+			result.Review = &domain.OrderReview{
+				ID:        *reviewID,
+				Rating:    *reviewRating,
+				Comment:   reviewComment,
+				CreatedAt: created,
+			}
 		}
 		if result.Product == "" && harvestID != nil && *harvestID != "" {
 			if meta, err := loadHarvestMeta(ctx, tx, []string{*harvestID}); err == nil {
@@ -808,6 +955,21 @@ func (r *SellerRepository) UpdateOrderStatus(
 			}
 		}
 		result.Reference = "AGR-" + strings.ToUpper(result.ID[:min(8, len(result.ID))])
+		resultDeliveryStatus := ""
+		if result.DeliveryStatus != nil {
+			resultDeliveryStatus = *result.DeliveryStatus
+		}
+		if domain.IsDriverOwnedDeliveryStatus(resultDeliveryStatus) {
+			result.NextAllowedStatus = ""
+		} else {
+			result.NextAllowedStatus = domain.NextSellerOrderStatus(result.Status, result.BidID != nil && *result.BidID != "")
+		}
+		result.CanUndoReadyForPickup = domain.CanUndoSellerReadyForPickup(result.Status, resultDeliveryStatus)
+		if caps.orderStatusHistoryRead {
+			if historyByOrder, histErr := loadOrderStatusHistory(ctx, tx, []string{result.ID}); histErr == nil {
+				result.StatusHistory = historyByOrder[result.ID]
+			}
+		}
 		return nil
 	})
 	return result, err

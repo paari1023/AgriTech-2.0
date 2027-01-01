@@ -16,9 +16,10 @@ import {
 import { clsx } from 'clsx';
 import { BrandLogo } from '@/components/brand-logo';
 import { AccountNavSection } from '@/features/dashboard/components/account-nav-section';
+import { TopbarProfileShortcut } from '@/features/dashboard/components/topbar-profile-shortcut';
 import { DashboardSessionProvider } from '@/lib/dashboard-session';
 import { EnsureQueryProvider } from '@/lib/query-client';
-import { getErrorMessage } from '@/lib/format';
+import { getErrorMessage, initialsOf } from '@/lib/format';
 import { scopedModulesForRole } from '@/features/dashboard/constants';
 import { IdentityWorkspacePlaceholder } from '@/features/identity/components/workspace-placeholder';
 import { roleLabels } from '@/features/identity/constants';
@@ -64,16 +65,6 @@ function readInitialOwnerSection(): OwnerSection {
   if (typeof window === 'undefined') return 'overview';
   const param = new URLSearchParams(window.location.search).get('view');
   return isOwnerSection(param) ? param : 'overview';
-}
-
-function initialsOf(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join('');
 }
 
 export function VehicleOwnerWorkspace({
@@ -145,6 +136,8 @@ function VehicleOwnerWorkspaceContent({
       setMenuOpen(false);
       if (typeof window !== 'undefined') {
         const url = new URL(window.location.href);
+        url.pathname = '/dashboard/logistics';
+        url.searchParams.set('workspace', activeRole);
         if (next === 'overview') {
           url.searchParams.delete('view');
         } else {
@@ -153,7 +146,7 @@ function VehicleOwnerWorkspaceContent({
         window.history.pushState({ ownerSection: next }, '', url.pathname + url.search);
       }
     },
-    [],
+    [activeRole],
   );
 
   const openMobileMenu = useCallback(() => {
@@ -270,19 +263,22 @@ function VehicleOwnerWorkspaceContent({
         </div>
 
         <div className="drv-user-card">
-          <button
-            type="button"
-            className="drv-user-row"
+          <Link
+            href={resolveProfileHref(activeRole)}
+            prefetch={false}
+            className="drv-user-row text-inherit no-underline"
             aria-label="Open your user profile"
-            onClick={() => navigateSection('profile')}
-            style={{
-              width: '100%',
-              border: 0,
-              background: 'transparent',
-              padding: 0,
-              textAlign: 'left',
-              cursor: 'pointer',
-              color: 'inherit',
+            onClick={(event) => {
+              if (
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey &&
+                event.button === 0
+              ) {
+                event.preventDefault();
+                navigateSection('profile');
+              }
             }}
           >
             <span className="drv-avatar" aria-hidden="true">
@@ -292,7 +288,7 @@ function VehicleOwnerWorkspaceContent({
               <strong>{displayName}</strong>
               <small>{displayMobile}</small>
             </div>
-          </button>
+          </Link>
 
           <div className="drv-switcher" ref={switcherRef}>
             <span className="drv-switcher-label" id="owner-switcher-caption">
@@ -519,21 +515,25 @@ function VehicleOwnerWorkspaceContent({
 
         <NotificationBell activeRole={activeRole} />
 
-        <button
-          type="button"
-          className="drv-topbar-user"
-          aria-label="Open your user profile"
-          onClick={() => navigateSection('profile')}
-          style={{ border: 0, background: 'transparent', cursor: 'pointer', color: 'inherit' }}
-        >
-          <span className="drv-avatar drv-avatar-sm" aria-hidden="true">
-            {initialsOf(displayName)}
-          </span>
-          <div className="drv-topbar-user-text">
-            <span>{displayName}</span>
-            <small>{displayMobile}</small>
-          </div>
-        </button>
+        <TopbarProfileShortcut
+          variant="driver"
+          name={displayName}
+          subtitle={displayMobile}
+          href={resolveProfileHref(activeRole)}
+          isActive={section === 'profile'}
+          onClick={(event) => {
+            if (
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.shiftKey &&
+              !event.altKey &&
+              event.button === 0
+            ) {
+              event.preventDefault();
+              navigateSection('profile');
+            }
+          }}
+        />
 
         <button type="button" className="drv-logout-btn" onClick={() => void onLogout()}>
           <LogOut size={14} aria-hidden="true" />

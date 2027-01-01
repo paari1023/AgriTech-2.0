@@ -1,8 +1,6 @@
 import { api } from '@/lib/api';
 import type {
   CapacitySnapshot,
-  OperatorNotification,
-  OperatorProfile,
   ReceivingOverview,
   StockMovement,
   TransactionHistoryOverview,
@@ -152,26 +150,9 @@ export const warehouseApi = {
     );
   },
 
-  getProfile: (signal?: AbortSignal) =>
-    api.get<{ profile: OperatorProfile }>('/api/inventory/warehouse/profile', { signal }),
-
-  updateProfile: (payload: { name: string; email: string }) =>
-    api.put<{ profile: OperatorProfile }>('/api/inventory/warehouse/profile', payload),
-
   uploadDocument: (payload: { documentType: string; fileName: string }) =>
     api.post<{ document: { id: string; documentType: string; fileName: string; status: string } }>(
       '/api/inventory/warehouse/documents',
       payload,
-    ),
-
-  listNotifications: (signal?: AbortSignal) =>
-    api.get<{ notifications: OperatorNotification[] }>('/api/inventory/warehouse/notifications', {
-      signal,
-    }),
-
-  markNotificationRead: (id: string) =>
-    api.post<{ ok: boolean }>(
-      `/api/inventory/warehouse/notifications/${encodeURIComponent(id)}/read`,
-      {},
     ),
 };

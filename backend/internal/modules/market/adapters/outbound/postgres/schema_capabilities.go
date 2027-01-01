@@ -12,11 +12,13 @@ import (
 )
 
 type locationSchemaCapabilities struct {
-	listingLocationRead  bool
-	listingLocationWrite bool
-	orderLocationRead    bool
-	orderLocationWrite   bool
-	checkedAt            time.Time
+	listingLocationRead     bool
+	listingLocationWrite    bool
+	orderLocationRead       bool
+	orderLocationWrite      bool
+	orderStatusHistoryRead  bool
+	orderStatusHistoryWrite bool
+	checkedAt               time.Time
 }
 
 const schemaCapabilitiesTTL = 30 * time.Second
@@ -78,6 +80,30 @@ const detectLocationCapabilitiesQuery = `
 	      AND NOT a.attisdropped
 	      AND pg_catalog.has_column_privilege(current_user, c.oid, a.attnum, 'SELECT')
 	      AND pg_catalog.has_column_privilege(current_user, c.oid, a.attnum, 'INSERT')
+	  ),
+	  (
+	    SELECT count(*) = 6
+	    FROM pg_catalog.pg_attribute a
+	    JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+	    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+	    WHERE n.nspname = 'market'
+	      AND c.relname = 'harvest_order_status_history'
+	      AND a.attname IN ('id', 'order_id', 'status', 'note', 'actor_id', 'recorded_at')
+	      AND a.attnum > 0
+	      AND NOT a.attisdropped
+	      AND pg_catalog.has_column_privilege(current_user, c.oid, a.attnum, 'SELECT')
+	  ),
+	  (
+	    SELECT count(*) = 4
+	    FROM pg_catalog.pg_attribute a
+	    JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+	    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+	    WHERE n.nspname = 'market'
+	      AND c.relname = 'harvest_order_status_history'
+	      AND a.attname IN ('order_id', 'status', 'note', 'actor_id')
+	      AND a.attnum > 0
+	      AND NOT a.attisdropped
+	      AND pg_catalog.has_column_privilege(current_user, c.oid, a.attnum, 'INSERT')
 	  )`
 
 func resolveLocationCapabilities(
@@ -100,6 +126,8 @@ func resolveLocationCapabilities(
 		&caps.listingLocationWrite,
 		&caps.orderLocationRead,
 		&caps.orderLocationWrite,
+		&caps.orderStatusHistoryRead,
+		&caps.orderStatusHistoryWrite,
 	)
 	if err != nil {
 		return locationSchemaCapabilities{}, err

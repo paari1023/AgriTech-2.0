@@ -133,7 +133,7 @@ describe('Seller and Buyer dashboard shell integration', () => {
     expect(await screen.findByRole('heading', { name: 'Product Listings' })).toBeInTheDocument();
   });
 
-  it('keeps Seller pages including Marketplace in the sidebar and switches cleanly to Buyer', async () => {
+  it('shows Browse Marketplace without old Marketplace item in Seller sidebar and switches cleanly to Buyer', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/dashboard/market?workspace=seller');
     render(
@@ -146,13 +146,15 @@ describe('Seller and Buyer dashboard shell integration', () => {
     expect(screen.getAllByText('Amina Perera').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Switch workspace' })).toHaveTextContent('Seller');
     const sellerNavigation = screen.getByRole('navigation', { name: 'Seller navigation' });
-    expect(within(sellerNavigation).getAllByRole('link')).toHaveLength(5);
+    expect(within(sellerNavigation).getAllByRole('link')).toHaveLength(4);
+    expect(
+      within(sellerNavigation).queryByRole('link', { name: /Marketplace/i }),
+    ).not.toBeInTheDocument();
     expect(within(sellerNavigation).getByRole('link', { name: 'My Listings' })).toHaveAttribute(
       'aria-current',
       'page',
     );
     for (const [label, pageId] of [
-      ['Marketplace', 'marketplace'],
       ['My Listings', 'listings'],
       ['Buyer Bids', 'bids'],
       ['My Orders', 'dispatch'],
@@ -164,14 +166,24 @@ describe('Seller and Buyer dashboard shell integration', () => {
       );
     }
 
-    await user.click(within(sellerNavigation).getByRole('link', { name: 'Marketplace' }));
-    expect(await screen.findByRole('heading', { name: 'Shared Marketplace' })).toBeInTheDocument();
+    // Browse Marketplace appears ONLY in the My Listings topbar, left of the Notification Bell
+    const header = screen.getByRole('banner');
+    const browseButton = within(header).getByRole('button', { name: 'Browse Marketplace' });
+    const bellButton = within(header).getByRole('button', { name: /Notifications/i });
+    expect(
+      browseButton.compareDocumentPosition(bellButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
+    // Navigating away from My Listings hides Browse Marketplace
     await user.click(within(sellerNavigation).getByRole('link', { name: 'Buyer Bids' }));
     expect(await screen.findByRole('heading', { name: 'Buyer Bids' })).toBeInTheDocument();
+    expect(
+      within(header).queryByRole('button', { name: 'Browse Marketplace' }),
+    ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Switch workspace' }));
-    await user.click(screen.getByRole('option', { name: /Buyer/ }));
+    // Return to My Listings and click Browse Marketplace -> opens Buyer Marketplace for dual-role user
+    await user.click(within(sellerNavigation).getByRole('link', { name: 'My Listings' }));
+    await user.click(within(header).getByRole('button', { name: 'Browse Marketplace' }));
 
     expect(mocks.router.push).toHaveBeenLastCalledWith('/dashboard/market?workspace=buyer');
     expect(await screen.findByRole('heading', { name: 'Find fresh produce' })).toBeInTheDocument();
@@ -198,6 +210,21 @@ describe('Seller and Buyer dashboard shell integration', () => {
     expect(await screen.findByText('No bids yet')).toBeInTheDocument();
   });
 
+  it('opens Shared Marketplace directly on #seller-marketplace URL and hides topbar Browse Marketplace', async () => {
+    window.history.replaceState({}, '', '/dashboard/market?workspace=seller#seller-marketplace');
+    render(
+      <DashboardApp moduleKey="market">
+        <p>Market module placeholder</p>
+      </DashboardApp>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Shared Marketplace' })).toBeInTheDocument();
+    const header = screen.getByRole('banner');
+    expect(
+      within(header).queryByRole('button', { name: 'Browse Marketplace' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('restores the selected Buyer workspace from the dashboard URL', async () => {
     window.history.replaceState({}, '', '/dashboard/market?workspace=buyer');
     render(
@@ -212,17 +239,19 @@ describe('Seller and Buyer dashboard shell integration', () => {
     expect(mocks.router.replace).not.toHaveBeenCalled();
   });
 
-  it('keeps existing Seller module routes available outside the market workspace', async () => {
-    window.history.replaceState({}, '', '/dashboard/identity?workspace=seller');
+  it('renders shared Profile for Seller on the canonical logistics profile route with Seller sidebar intact', async () => {
+    window.history.replaceState({}, '', '/dashboard/logistics?workspace=seller&view=profile');
     render(
-      <DashboardApp moduleKey="identity">
-        <p>Identity module placeholder</p>
+      <DashboardApp moduleKey="logistics" view="profile">
+        <p>Logistics module placeholder</p>
       </DashboardApp>,
     );
 
-    expect(await screen.findByText('Identity module placeholder')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Personal & Account Information' }),
+    ).toBeInTheDocument();
     const sellerNavigation = screen.getByRole('navigation', { name: 'Seller navigation' });
-    expect(within(sellerNavigation).getAllByRole('link')).toHaveLength(5);
+    expect(within(sellerNavigation).getAllByRole('link')).toHaveLength(4);
     expect(within(sellerNavigation).getByRole('link', { name: 'My Listings' })).toHaveAttribute(
       'href',
       '/dashboard/market?workspace=seller#seller-listings',

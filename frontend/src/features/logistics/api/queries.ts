@@ -9,7 +9,6 @@ export const driverKeys = {
   tracking: () => [...driverKeys.all, 'tracking'] as const,
   earnings: (params: EarningsQueryParams = {}) => [...driverKeys.all, 'earnings', params] as const,
   profile: () => [...driverKeys.all, 'profile'] as const,
-  notifications: () => [...driverKeys.all, 'notifications'] as const,
 };
 
 export const vehicleOwnerKeys = {
@@ -20,5 +19,4 @@ export const vehicleOwnerKeys = {
   transactions: (params: OwnerTransactionsQueryParams = {}) =>
     [...vehicleOwnerKeys.all, 'transactions', params] as const,
   profile: () => [...vehicleOwnerKeys.all, 'profile'] as const,
-  notifications: () => [...vehicleOwnerKeys.all, 'notifications'] as const,
 };

@@ -1,8 +1,18 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SharedMarketplace } from '@/features/market/shared/components/shared-marketplace';
 import type { MarketplaceListing } from '@/features/market/shared/types';
+import {
+  calculateLineTotal,
+  formatQuantityKg,
+  isValidQuantityIncrement,
+  roundQuantityKg,
+} from '@/features/market/shared/format';
+import {
+  CHECKOUT_CART_STORAGE_KEY,
+  loadCheckoutCartDraft,
+} from '@/features/payment/lib/cart-handoff';
 
 const mocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
@@ -78,6 +88,7 @@ const liveListings: MarketplaceListing[] = [
 describe('SharedMarketplace', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.sessionStorage.removeItem(CHECKOUT_CART_STORAGE_KEY);
     mocks.apiGet.mockImplementation((path: string) => {
       if (path.startsWith('/api/market/listings/listing-1')) {
         return Promise.resolve({
@@ -192,12 +203,14 @@ describe('SharedMarketplace', () => {
     expect(within(ownCard).queryByRole('button', { name: /Place Bid/i })).not.toBeInTheDocument();
     expect(within(ownCard).getByRole('button', { name: /Manage listing/i })).toBeInTheDocument();
 
-    // Other seller's Direct Buy listing (seller-2): shows Add to Cart + Buy Now
+    // Other seller's Direct Buy listing (seller-2): NO Add to Cart / Buy Now on the card itself
     const otherDirectCard = screen.getByText('Red Onions').closest('article')!;
     expect(
-      within(otherDirectCard).getByRole('button', { name: /Add to Cart/i }),
-    ).toBeInTheDocument();
-    expect(within(otherDirectCard).getByRole('button', { name: /Buy Now/i })).toBeInTheDocument();
+      within(otherDirectCard).queryByRole('button', { name: /Add to Cart/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(otherDirectCard).queryByRole('button', { name: /Buy Now/i }),
+    ).not.toBeInTheDocument();
     expect(
       within(otherDirectCard).queryByRole('button', { name: /Place Bid/i }),
     ).not.toBeInTheDocument();
@@ -212,8 +225,10 @@ describe('SharedMarketplace', () => {
       within(otherBidCard).queryByRole('button', { name: /Buy Now/i }),
     ).not.toBeInTheDocument();
 
-    // Seller can reuse Add to Cart on another seller's direct-buy listing
-    await user.click(within(otherDirectCard).getByRole('button', { name: /Add to Cart/i }));
+    // Seller opens another seller's direct-buy listing dialog to add to cart
+    await user.click(otherDirectCard);
+    const directDialog = await screen.findByRole('dialog');
+    await user.click(within(directDialog).getByRole('button', { name: /Add to Cart/i }));
     expect(await screen.findByText(/Red Onions added to your cart/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Open cart with 1 items/i })).toBeInTheDocument();
   });
@@ -226,17 +241,44 @@ describe('SharedMarketplace', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('filters by location dropdown and sale type, and supports direct-buy cart checkout', async () => {
+  it('excludes own listings in buyer marketplace and keeps other sellers products visible and purchasable', async () => {
     const user = userEvent.setup();
-    render(<SharedMarketplace role="buyer" currentUserId="buyer-1" />);
+    render(<SharedMarketplace role="buyer" currentUserId="seller-1" />);
+
+    // Red Onions (seller-2) and Ceylon Cinnamon (seller-3) remain visible
+    expect(await screen.findByText('Red Onions')).toBeInTheDocument();
+    expect(screen.getByText('Ceylon Cinnamon')).toBeInTheDocument();
+    // Own listing (seller-1: Organic Carrots) is hidden in buyer marketplace
+    expect(screen.queryByText('Organic Carrots · Nuwara Eliya')).not.toBeInTheDocument();
+    expect(screen.getByText('2 listings')).toBeInTheDocument();
+
+    // Buyer marketplace request omits includeOwn=true so backend enforces exclusion
+    expect(mocks.apiGet).toHaveBeenCalledWith(
+      expect.not.stringContaining('includeOwn=true'),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+
+    // Other seller's product remains purchasable
+    await user.click(screen.getByText('Red Onions').closest('article')!);
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /Add to Cart/i }));
+    expect(await screen.findByText(/Red Onions added to your cart/i)).toBeInTheDocument();
+  });
+
+  it('filters by location dropdown and sale type, and supports address-free cart handoff to /checkout', async () => {
+    const user = userEvent.setup();
+    const onBuyNow = vi.fn();
+    render(<SharedMarketplace role="buyer" currentUserId="buyer-1" onBuyNow={onBuyNow} />);
 
     expect(await screen.findByText('Red Onions')).toBeInTheDocument();
     expect(screen.getByText('Ceylon Cinnamon')).toBeInTheDocument();
 
-    // Direct-only listing shows Add to Cart & Buy Now, not Place Bid
+    // Direct-only listing card does NOT show Add to Cart, Buy Now, or Place Bid
     const onionCard = screen.getByText('Red Onions').closest('article')!;
-    expect(within(onionCard).getByRole('button', { name: /Add to Cart/i })).toBeInTheDocument();
-    expect(within(onionCard).getByRole('button', { name: /Buy Now/i })).toBeInTheDocument();
+    expect(
+      within(onionCard).queryByRole('button', { name: /Add to Cart/i }),
+    ).not.toBeInTheDocument();
+    expect(within(onionCard).queryByRole('button', { name: /Buy Now/i })).not.toBeInTheDocument();
     expect(within(onionCard).queryByRole('button', { name: /Place Bid/i })).not.toBeInTheDocument();
 
     // Bid-only listing shows Place Bid, not Add to Cart / Buy Now
@@ -276,80 +318,111 @@ describe('SharedMarketplace', () => {
     expect(screen.getByText('Red Onions')).toBeInTheDocument();
     expect(screen.queryByText('Ceylon Cinnamon')).not.toBeInTheDocument();
 
-    // Add to Cart directly from card WITHOUT opening any delivery address form or location picker
+    // Open direct-buy card dialog and Add to Cart with quantity (no delivery address in dialog)
     const filteredOnionCard = screen.getByText('Red Onions').closest('article')!;
-    await user.click(within(filteredOnionCard).getByRole('button', { name: /Add to Cart/i }));
+    await user.click(filteredOnionCard);
+    const detailDialog = await screen.findByRole('dialog');
+    expect(within(detailDialog).queryByLabelText('Delivery address')).not.toBeInTheDocument();
+    const qtyInput = within(detailDialog).getByLabelText(/Order quantity \(kg\)/);
+    await user.clear(qtyInput);
+    await user.type(qtyInput, '3');
+    await user.click(within(detailDialog).getByRole('button', { name: /Add to Cart/i }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByText(/Red Onions added to your cart/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Open cart with 1 items/i }));
 
     const cartDialog = await screen.findByRole('dialog', { name: 'Your Marketplace Cart' });
-    await user.type(within(cartDialog).getByLabelText('Delivery address'), 'Colombo Market Bay 4');
-    await user.click(within(cartDialog).getByRole('button', { name: /Place order requests/i }));
+    // Add to Cart dialog must NOT show Saved Addresses, Delivery Address, map picker, or notes
+    expect(within(cartDialog).queryByText(/Saved addresses/i)).not.toBeInTheDocument();
+    expect(within(cartDialog).queryByLabelText(/Delivery address/i)).not.toBeInTheDocument();
+    expect(
+      within(cartDialog).queryByRole('button', { name: /Pin delivery location/i }),
+    ).not.toBeInTheDocument();
+    expect(within(cartDialog).queryByLabelText(/Delivery notes/i)).not.toBeInTheDocument();
+    expect(mocks.apiGet).not.toHaveBeenCalledWith('/api/market/orders', expect.anything());
 
-    await waitFor(() =>
-      expect(mocks.apiPost).toHaveBeenCalledWith('/api/market/orders', {
+    // Update quantity inside Cart works without delivery address
+    const cartQtyInput = within(cartDialog).getByLabelText(/Quantity in kg for Red Onions/i);
+    fireEvent.change(cartQtyInput, { target: { value: '5' } });
+
+    // Proceed to Checkout hands off cart items via sessionStorage and does not submit orders directly
+    await user.click(within(cartDialog).getByRole('button', { name: /Proceed to Checkout/i }));
+    expect(mocks.apiPost).not.toHaveBeenCalledWith('/api/market/orders', expect.anything());
+    expect(onBuyNow).toHaveBeenCalledWith('/checkout?mode=order&source=cart');
+
+    const draft = loadCheckoutCartDraft();
+    expect(draft?.items).toEqual([
+      expect.objectContaining({
         listingId: 'listing-2',
-        quantityKg: 1,
-        deliveryAddress: 'Colombo Market Bay 4',
-        notes: '',
+        label: 'Red Onions',
+        quantityKg: 5,
+        pricePerKg: 320,
+        subtotalLkr: 1600,
+        pickupLocation: 'Dambulla',
       }),
-    );
+    ]);
   });
 
-  it('toggles between Seller Reviews and Order Details and requires delivery address only at Checkout', async () => {
+  it('shows quantity, Add to Cart, and Buy Now in the top hero area and hands off Buy Now to /checkout', async () => {
     const user = userEvent.setup();
-    render(<SharedMarketplace role="buyer" currentUserId="buyer-1" />);
+    const onBuyNow = vi.fn();
+    render(<SharedMarketplace role="buyer" currentUserId="buyer-1" onBuyNow={onBuyNow} />);
 
     expect(await screen.findByText('Red Onions')).toBeInTheDocument();
 
-    // Open Buy Now popup: Step 1 asks ONLY for quantity (no delivery address required to initiate Buy Now)
+    // Open direct-buy listing dialog by clicking the card
     const onionCard = screen.getByText('Red Onions').closest('article')!;
-    await user.click(within(onionCard).getByRole('button', { name: /Buy Now/i }));
+    await user.click(onionCard);
     const dialog = await screen.findByRole('dialog');
 
+    // Quantity, Add to Cart, and Buy Now live in the top hero section (above the <dl> details grid),
+    // with no delivery address form inside the dialog.
+    const directBuyBadge = within(dialog).getByText('Direct Buy', { selector: 'span' });
     const qtyInput = within(dialog).getByLabelText(/Order quantity \(kg\)/);
+    const addToCartBtn = within(dialog).getByRole('button', { name: /Add to Cart/i });
+    const buyNowBtn = within(dialog).getByRole('button', { name: /Buy Now/i });
+    const detailHeading = within(dialog).getByText('Category');
+
     expect(within(dialog).queryByLabelText('Delivery address')).not.toBeInTheDocument();
-    await user.type(qtyInput, '12');
-
-    // Initially shows "Seller Reviews"
-    const reviewsToggle = within(dialog).getByRole('tab', { name: 'Seller Reviews' });
-    await user.click(reviewsToggle);
-
-    // Once Seller Reviews is open, the same control dynamically changes to "Back"
     expect(
-      within(dialog).getByRole('heading', { name: 'Verified seller reviews' }),
-    ).toBeInTheDocument();
-    expect(within(dialog).queryByLabelText(/Order quantity \(kg\)/)).not.toBeInTheDocument();
-    expect(reviewsToggle).toHaveTextContent('Back');
-    expect(within(dialog).getAllByRole('tab', { name: 'Back' })).toHaveLength(1);
+      directBuyBadge.compareDocumentPosition(qtyInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      qtyInput.compareDocumentPosition(addToCartBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      buyNowBtn.compareDocumentPosition(detailHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
-    // Clicking "Back" returns to Order Details and restores the text to "Seller Reviews"
-    await user.click(reviewsToggle);
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(reviewsToggle).toHaveTextContent('Seller Reviews');
-    expect(within(dialog).getByLabelText(/Order quantity \(kg\)/)).toHaveValue(12);
-
-    // Proceed to Checkout step without needing a pre-saved address
-    await user.click(within(dialog).getByRole('button', { name: /Continue to Checkout/i }));
-    const addressInput = await within(dialog).findByLabelText('Delivery address');
-    const notesInput = within(dialog).getByLabelText('Delivery notes (optional)');
-    await user.type(addressInput, 'Kandy Stall 7');
-    await user.type(notesInput, 'Morning');
-    await user.click(within(dialog).getByRole('button', { name: /Confirm Order/i }));
-
-    await waitFor(() =>
-      expect(mocks.apiPost).toHaveBeenCalledWith('/api/market/orders', {
-        listingId: 'listing-2',
-        quantityKg: 12,
-        deliveryAddress: 'Kandy Stall 7',
-        notes: 'Morning',
-      }),
+    // Validates quantity bounds & 0.1 kg precision before handing off to /checkout
+    expect(qtyInput).toHaveAttribute('step', '0.1');
+    await user.clear(qtyInput);
+    await user.type(qtyInput, '1.25');
+    await user.click(buyNowBtn);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Enter quantity in 0.1 kg increments.',
     );
+    expect(onBuyNow).not.toHaveBeenCalled();
+
+    await user.clear(qtyInput);
+    await user.type(qtyInput, '999');
+    await user.click(buyNowBtn);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Only 80.0 kg available.');
+    expect(onBuyNow).not.toHaveBeenCalled();
+
+    // Valid quantity redirects to /checkout with query parameters
+    await user.clear(qtyInput);
+    await user.type(qtyInput, '12');
+    await user.click(buyNowBtn);
+
+    expect(onBuyNow).toHaveBeenCalledWith(
+      '/checkout?mode=order&ref=listing-2&product=Red+Onions&qty=12&price=320&pickup=Dambulla',
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('offers saved delivery addresses from real order history during checkout', async () => {
+  it('allows removing items from cart and does not fetch saved order addresses in cart dialog', async () => {
     const user = userEvent.setup();
     mocks.apiGet.mockImplementation((path: string) => {
       if (path === '/api/market/orders') {
@@ -379,27 +452,21 @@ describe('SharedMarketplace', () => {
     expect(await screen.findByText('Red Onions')).toBeInTheDocument();
 
     const onionCard = screen.getByText('Red Onions').closest('article')!;
-    await user.click(within(onionCard).getByRole('button', { name: /Add to Cart/i }));
+    await user.click(onionCard);
+    const detailDialog = await screen.findByRole('dialog');
+    await user.click(within(detailDialog).getByRole('button', { name: /Add to Cart/i }));
     await user.click(screen.getByRole('button', { name: /Open cart with 1 items/i }));
 
     const cartDialog = await screen.findByRole('dialog', { name: 'Your Marketplace Cart' });
-    const savedBtn = await within(cartDialog).findByRole('button', {
-      name: 'Use: Dambulla Main Warehouse',
-    });
-    await user.click(savedBtn);
-    await user.click(within(cartDialog).getByRole('button', { name: /Place order requests/i }));
+    expect(
+      within(cartDialog).queryByRole('button', { name: /Dambulla Main Warehouse/i }),
+    ).not.toBeInTheDocument();
+    expect(mocks.apiGet).not.toHaveBeenCalledWith('/api/market/orders', expect.anything());
 
-    await waitFor(() =>
-      expect(mocks.apiPost).toHaveBeenCalledWith('/api/market/orders', {
-        listingId: 'listing-2',
-        quantityKg: 1,
-        deliveryAddress: 'Dambulla Main Warehouse',
-        deliveryNearestTown: 'Dambulla',
-        deliveryLat: 7.874215,
-        deliveryLng: 80.651123,
-        notes: '',
-      }),
+    await user.click(
+      within(cartDialog).getByRole('button', { name: /Remove Red Onions from cart/i }),
     );
+    expect(within(cartDialog).getByText(/Your cart is empty/i)).toBeInTheDocument();
   });
 
   it('loads accepted bid details into Checkout without creating an order until confirmed', async () => {
@@ -478,5 +545,17 @@ describe('SharedMarketplace', () => {
 
     await user.click(screen.getByRole('button', { name: 'Refresh listings' }));
     await waitFor(() => expect(mocks.apiGet.mock.calls.length).toBeGreaterThan(initialCalls));
+  });
+
+  it('formats quantities to one decimal place and computes totals without float drift', () => {
+    expect(formatQuantityKg(1)).toBe('1.0 kg');
+    expect(formatQuantityKg(1.5)).toBe('1.5 kg');
+    expect(formatQuantityKg(10.2)).toBe('10.2 kg');
+    expect(formatQuantityKg(100)).toBe('100.0 kg');
+    expect(roundQuantityKg(0.1 + 0.2)).toBe(0.3);
+    expect(isValidQuantityIncrement(1.5)).toBe(true);
+    expect(isValidQuantityIncrement(1.25)).toBe(false);
+    expect(calculateLineTotal(1.2, 250.3)).toBe(300.36);
+    expect(calculateLineTotal(1.5, 320)).toBe(480);
   });
 });

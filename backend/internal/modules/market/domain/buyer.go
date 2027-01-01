@@ -15,15 +15,16 @@ var (
 )
 
 type ListingFilter struct {
-	Query        string
-	Category     string
-	Location     string
-	Availability string
-	MinPrice     *float64
-	MaxPrice     *float64
-	Sort         string
-	Page         int
-	PageSize     int
+	Query           string
+	Category        string
+	Location        string
+	Availability    string
+	MinPrice        *float64
+	MaxPrice        *float64
+	Sort            string
+	Page            int
+	PageSize        int
+	ExcludeSellerID string
 }
 
 type SellerReview struct {
@@ -146,6 +147,7 @@ func NormalizeFilter(filter ListingFilter) (ListingFilter, error) {
 	filter.Category = strings.TrimSpace(filter.Category)
 	filter.Location = strings.TrimSpace(filter.Location)
 	filter.Availability = strings.ToLower(strings.TrimSpace(filter.Availability))
+	filter.ExcludeSellerID = strings.TrimSpace(filter.ExcludeSellerID)
 	if len(filter.Query) > 200 || len(filter.Category) > 80 || len(filter.Location) > 100 {
 		return ListingFilter{}, ErrInvalidInput
 	}

@@ -13,6 +13,6 @@ type SellerRepository interface {
 	DeleteListing(context.Context, string, string) error
 	ListBids(context.Context, string) ([]domain.SellerBid, error)
 	ListOrders(context.Context, string) ([]domain.SellerOrder, error)
-	UpdateOrderStatus(context.Context, string, string, string) (domain.SellerOrder, error)
+	UpdateOrderStatus(context.Context, string, string, string, string) (domain.SellerOrder, error)
 	ListReviews(context.Context, string) (domain.SellerReviewsSummary, error)
 }

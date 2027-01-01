@@ -16,7 +16,9 @@ import {
   type DropdownOption,
 } from '@/components/ui';
 import { AccountNavSection } from '@/features/dashboard/components/account-nav-section';
+import { TopbarProfileShortcut } from '@/features/dashboard/components/topbar-profile-shortcut';
 import { roleLabels } from '@/features/identity/constants';
+import { useUnreadNotificationCount } from '@/features/notifications/api/hooks';
 import { NotificationBell } from '@/features/notifications/components';
 import {
   resolveNotificationsHref,
@@ -24,6 +26,7 @@ import {
   resolveSettingsHref,
 } from '@/features/notifications/types';
 import { initialsOf } from '@/lib/format';
+import { EnsureQueryProvider } from '@/lib/query-client';
 import { cn } from '@/lib/utils';
 import type { RoleCode, UserProfile } from '@/types/auth';
 import {
@@ -54,7 +57,15 @@ export type SubAdminShellProps<TTab extends string = string> = {
   children: ReactNode;
 };
 
-export function SubAdminShell<TTab extends string = string>({
+export function SubAdminShell<TTab extends string = string>(props: SubAdminShellProps<TTab>) {
+  return (
+    <EnsureQueryProvider>
+      <SubAdminShellContent {...props} />
+    </EnsureQueryProvider>
+  );
+}
+
+function SubAdminShellContent<TTab extends string = string>({
   user,
   roles,
   activeRole,
@@ -68,6 +79,8 @@ export function SubAdminShell<TTab extends string = string>({
   children,
 }: SubAdminShellProps<TTab>) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const unreadQuery = useUnreadNotificationCount();
+  const unreadCount = unreadQuery.data?.unreadCount ?? 0;
   const roleMeta = SUB_ADMIN_ROLE_META[activeRole];
   const scopeSummary = formatAssignmentScopeBadge(activeRole, user.assignments);
   const activeNav = navItems.find((item) => item.id === activeTab) ?? navItems[0];
@@ -225,6 +238,7 @@ export function SubAdminShell<TTab extends string = string>({
             settingsHref={resolveSettingsHref(activeRole)}
             isProfileActive={false}
             isSettingsActive={false}
+            unreadCount={unreadCount}
             onNavigate={() => setDrawerOpen(false)}
             onLogout={onLogout}
           />
@@ -279,6 +293,12 @@ export function SubAdminShell<TTab extends string = string>({
         <div className="flex shrink-0 items-center gap-2.5">
           {headerActions}
           <NotificationBell activeRole={activeRole} />
+          <TopbarProfileShortcut
+            variant="sub-admin"
+            name={user.name}
+            subtitle={user.mobile || user.email}
+            href={resolveProfileHref(activeRole)}
+          />
           {roleMeta.readOnly ? (
             <Badge variant="neutral" className="gap-1 border border-[#093B18]/15">
               <Lock className="h-3 w-3" aria-hidden="true" />

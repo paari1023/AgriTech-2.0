@@ -3,7 +3,9 @@ package http
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	identityhttp "github.com/paari1023/AgriTech/backend/internal/modules/identity/adapters/inbound/http"
 	"github.com/paari1023/AgriTech/backend/internal/modules/market/application"
@@ -155,6 +157,13 @@ func (h *BuyerHandler) listListings(w http.ResponseWriter, r *http.Request) {
 		filter.PageSize = parsed
 	}
 	principal, _ := identityhttp.CurrentPrincipal(r.Context())
+	includeOwn := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("includeOwn")), "true")
+	// Fail-closed default: exclude the authenticated user's own listings unless an authorized
+	// Seller explicitly requests includeOwn=true (e.g., Seller Workspace marketplace preview).
+	// Never trust frontend-supplied user or seller IDs for filtering.
+	if !(includeOwn && principalHasSellerRead(principal)) {
+		filter.ExcludeSellerID = principal.UserID
+	}
 	result, err := h.service.ListListings(r.Context(), principal.UserID, filter)
 	if err != nil {
 		writeBuyerError(w, err)
@@ -162,6 +171,10 @@ func (h *BuyerHandler) listListings(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, result)
+}
+
+func principalHasSellerRead(principal identityhttp.Principal) bool {
+	return slices.Contains(principal.Roles, "seller") || slices.Contains(principal.Permissions, "seller.market.read")
 }
 
 func (h *BuyerHandler) getListing(w http.ResponseWriter, r *http.Request) {

@@ -67,7 +67,8 @@ func (s *SellerService) UpdateOrderStatus(
 	ctx context.Context,
 	sellerID,
 	orderID,
-	status string,
+	status,
+	note string,
 ) (domain.SellerOrder, error) {
 	if strings.TrimSpace(orderID) == "" {
 		return domain.SellerOrder{}, domain.ErrInvalidInput
@@ -76,7 +77,11 @@ func (s *SellerService) UpdateOrderStatus(
 	if err != nil {
 		return domain.SellerOrder{}, err
 	}
-	return s.repository.UpdateOrderStatus(ctx, sellerID, orderID, normalizedStatus)
+	normalizedNote, err := domain.ValidateOrderStatusNote(note)
+	if err != nil {
+		return domain.SellerOrder{}, err
+	}
+	return s.repository.UpdateOrderStatus(ctx, sellerID, orderID, normalizedStatus, normalizedNote)
 }
 
 func (s *SellerService) ListReviews(ctx context.Context, sellerID string) (domain.SellerReviewsSummary, error) {

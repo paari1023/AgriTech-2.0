@@ -1,13 +1,16 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { CheckCircle2, MapPin, Package, Truck, Warehouse } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
+import { Dropdown } from '@/components/ui';
 import {
   GoogleAddressPicker,
   type SharedLocationValue,
 } from '@/components/maps/google-address-picker';
+import { api } from '@/lib/api';
 import { getCurrentUser } from '@/features/identity/services/auth-api';
+import { loadCheckoutCartDraft } from '../lib/cart-handoff';
 import { checkoutSchema } from '../schemas/checkout';
 import type {
   CheckoutItemSummary,
@@ -17,9 +20,48 @@ import type {
   StorageTypeOption,
 } from '../types/checkout';
 
+type SavedCheckoutAddress = {
+  id: string;
+  label: string;
+  addressLine1: string;
+  addressLine2: string;
+  city: string;
+  formatted: string;
+  lat?: number;
+  lng?: number;
+  isProfileDefault?: boolean;
+};
+
+type ProfileLike = {
+  name?: string;
+  fullName?: string;
+  mobile?: string;
+  phone?: string;
+  phoneNumber?: string;
+  email?: string;
+  addressLine?: string;
+  city?: string;
+  district?: string;
+};
+
+function formatProfileAddress(addressLine: string, district: string, city: string): string {
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of [addressLine, district, city]) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    parts.push(trimmed);
+  }
+  return parts.join(', ');
+}
+
 export type SharedCheckoutPageProps = {
   mode: CheckoutMode;
   referenceCode?: string;
+  source?: string;
   items?: CheckoutItemSummary[];
   pickupLocation?: string;
   initialBuyer?: {
@@ -55,6 +97,7 @@ const DELIVERY_OPTIONS: Array<{
 export function SharedCheckoutPage({
   mode,
   referenceCode,
+  source,
   items = [],
   pickupLocation: initialPickupLocation = '',
   initialBuyer,
@@ -65,51 +108,15 @@ export function SharedCheckoutPage({
   const [buyerName, setBuyerName] = useState(initialBuyer?.name ?? '');
   const [buyerPhone, setBuyerPhone] = useState(initialBuyer?.phone ?? '');
   const [buyerEmail, setBuyerEmail] = useState(initialBuyer?.email ?? '');
-  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('self_pickup');
-  const [pickupLocation] = useState(initialPickupLocation);
+  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(
+    isOrderMode ? 'delivery' : 'self_pickup',
+  );
+  const [orderItems, setOrderItems] = useState<CheckoutItemSummary[]>(items);
+  const [pickupLocation, setPickupLocation] = useState(initialPickupLocation);
   const [rentalStartDate, setRentalStartDate] = useState('');
   const [rentalDurationDays, setRentalDurationDays] = useState(1);
   const [storageDurationDays, setStorageDurationDays] = useState(7);
 
-  // Auto-fill buyer/requester details from the signed-in user profile if blank
-  useEffect(() => {
-    const controller = new AbortController();
-    void getCurrentUser(controller.signal)
-      .then((me) => {
-        const user = (
-          me as {
-            user?: {
-              name?: string;
-              fullName?: string;
-              mobile?: string;
-              phone?: string;
-              phoneNumber?: string;
-              email?: string;
-            };
-          }
-        )?.user;
-        const profile =
-          user ??
-          (me as {
-            name?: string;
-            fullName?: string;
-            mobile?: string;
-            phone?: string;
-            phoneNumber?: string;
-            email?: string;
-          });
-        const name = profile?.name || profile?.fullName || '';
-        const phone = profile?.mobile || profile?.phone || profile?.phoneNumber || '';
-        const email = profile?.email || '';
-        if (name) setBuyerName((prev) => prev || name);
-        if (phone) setBuyerPhone((prev) => prev || phone);
-        if (email) setBuyerEmail((prev) => prev || email);
-      })
-      .catch(() => {
-        // Ignore when unauthenticated or session unavailable
-      });
-    return () => controller.abort();
-  }, []);
   const [dropLocation, setDropLocation] = useState<SharedLocationValue>({ address: '' });
   const [dropInputMode, setDropInputMode] = useState<'address' | 'map'>('address');
   const [addressLine1, setAddressLine1] = useState('');
@@ -117,6 +124,12 @@ export function SharedCheckoutPage({
   const [addressCity, setAddressCity] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [landmarkNote, setLandmarkNote] = useState('');
+  const [profileAddress, setProfileAddress] = useState<SavedCheckoutAddress | null>(null);
+  const [orderSavedAddresses, setOrderSavedAddresses] = useState<SavedCheckoutAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>('custom');
+  const userEditedAddressRef = useRef(false);
+  const addressLine1Ref = useRef<HTMLInputElement | null>(null);
+
   const [vehiclePreference, setVehiclePreference] = useState('');
   const [wantsStorage, setWantsStorage] = useState(false);
   const [storageType, setStorageType] = useState<StorageTypeOption>('ambient');
@@ -126,13 +139,174 @@ export function SharedCheckoutPage({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmed, setConfirmed] = useState<CheckoutSubmission | null>(null);
 
+  // Hydrate cart items handed off from Add to Cart (/checkout?mode=order&source=cart)
+  useEffect(() => {
+    if (!isOrderMode || items.length > 0 || source !== 'cart') return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      const draft = loadCheckoutCartDraft();
+      if (!draft || draft.items.length === 0) return;
+      setOrderItems(draft.items);
+      if (!initialPickupLocation && draft.pickupLocation) {
+        setPickupLocation(draft.pickupLocation);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [initialPickupLocation, isOrderMode, items.length, source]);
+
+  // Auto-fill buyer details and default delivery address from the signed-in user profile.
+  // Never calls PUT/PATCH /api/v1/identity/profile: checkout edits apply only to this order.
+  useEffect(() => {
+    const controller = new AbortController();
+    void getCurrentUser(controller.signal)
+      .then((me) => {
+        const user = (me as { user?: ProfileLike })?.user;
+        const profile = user ?? (me as ProfileLike);
+        const name = profile?.name || profile?.fullName || '';
+        const phone = profile?.mobile || profile?.phone || profile?.phoneNumber || '';
+        const email = profile?.email || '';
+        if (name) setBuyerName((prev) => prev || name);
+        if (phone) setBuyerPhone((prev) => prev || phone);
+        if (email) setBuyerEmail((prev) => prev || email);
+
+        const addrLine = profile?.addressLine?.trim() || '';
+        const city = profile?.city?.trim() || '';
+        const district = profile?.district?.trim() || '';
+        const formatted = formatProfileAddress(addrLine, district, city);
+        if (formatted) {
+          const line1 = addrLine || city || district;
+          const line2 =
+            district &&
+            district.toLowerCase() !== city.toLowerCase() &&
+            district.toLowerCase() !== addrLine.toLowerCase()
+              ? district
+              : '';
+          const cityVal = city || (district && district !== line1 ? district : '');
+          const savedProfile: SavedCheckoutAddress = {
+            id: 'profile-default',
+            label: 'Profile Address (Default)',
+            addressLine1: line1,
+            addressLine2: line2,
+            city: cityVal,
+            formatted,
+            isProfileDefault: true,
+          };
+          setProfileAddress(savedProfile);
+          if (!userEditedAddressRef.current) {
+            setAddressLine1(line1);
+            setAddressLine2(line2);
+            setAddressCity(cityVal);
+            setPostalCode('');
+            setDropLocation({ address: formatted });
+            setSelectedAddressId('profile-default');
+          }
+        }
+      })
+      .catch(() => {
+        // Ignore when unauthenticated or session unavailable
+      });
+    return () => controller.abort();
+  }, []);
+
+  // Load real past delivery addresses from the buyer's previous orders for Saved Addresses
+  useEffect(() => {
+    if (!isOrderMode) return;
+    const controller = new AbortController();
+    void api
+      .get<{
+        items?: Array<{
+          deliveryAddress?: string;
+          deliveryNearestTown?: string;
+          deliveryLat?: number | null;
+          deliveryLng?: number | null;
+        }>;
+      }>('/api/market/orders', { signal: controller.signal })
+      .then((response) => {
+        const list = response?.items ?? [];
+        const seen = new Set<string>();
+        const saved: SavedCheckoutAddress[] = [];
+        for (const item of list) {
+          const addr = item.deliveryAddress?.trim() || '';
+          if (!addr) continue;
+          const key = addr.toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          saved.push({
+            id: `order-saved-${saved.length}`,
+            label: 'Previous Order Address',
+            addressLine1: addr,
+            addressLine2: '',
+            city: item.deliveryNearestTown?.trim() || '',
+            formatted: addr,
+            lat: typeof item.deliveryLat === 'number' ? item.deliveryLat : undefined,
+            lng: typeof item.deliveryLng === 'number' ? item.deliveryLng : undefined,
+          });
+          if (saved.length >= 3) break;
+        }
+        setOrderSavedAddresses(saved);
+      })
+      .catch(() => {
+        // Ignore when unauthenticated or unavailable in standalone tests
+      });
+    return () => controller.abort();
+  }, [isOrderMode]);
+
+  const savedAddresses = useMemo(() => {
+    const combined: SavedCheckoutAddress[] = [];
+    const seen = new Set<string>();
+    if (profileAddress) {
+      seen.add(profileAddress.formatted.toLowerCase());
+      combined.push(profileAddress);
+    }
+    for (const saved of orderSavedAddresses) {
+      const key = saved.formatted.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      combined.push(saved);
+    }
+    return combined;
+  }, [orderSavedAddresses, profileAddress]);
+
+  function selectSavedAddress(saved: SavedCheckoutAddress) {
+    userEditedAddressRef.current = true;
+    setSelectedAddressId(saved.id);
+    setDropInputMode('address');
+    setAddressLine1(saved.addressLine1);
+    setAddressLine2(saved.addressLine2);
+    setAddressCity(saved.city);
+    setPostalCode('');
+    setDropLocation({ address: saved.formatted, lat: saved.lat, lng: saved.lng });
+    if (errors.dropAddress) {
+      setErrors((prev) => ({ ...prev, dropAddress: '' }));
+    }
+  }
+
+  function handleUseCustomAddress() {
+    userEditedAddressRef.current = true;
+    setSelectedAddressId('custom');
+    setDropInputMode('address');
+    setAddressLine1('');
+    setAddressLine2('');
+    setAddressCity('');
+    setPostalCode('');
+    setDropLocation({ address: '' });
+    if (errors.dropAddress) {
+      setErrors((prev) => ({ ...prev, dropAddress: '' }));
+    }
+    window.setTimeout(() => addressLine1Ref.current?.focus(), 0);
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const composedAddress = [addressLine1, addressLine2, addressCity, postalCode]
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .join(', ');
+    const composedAddress = formatProfileAddress(
+      [addressLine1, addressLine2].filter((s) => s.trim()).join(', '),
+      addressCity,
+      postalCode,
+    );
     const effectiveDropAddress =
       dropInputMode === 'address' ? composedAddress : dropLocation.address;
 
@@ -336,7 +510,7 @@ export function SharedCheckoutPage({
           </p>
         </div>
 
-        {items.length > 0 ? (
+        {orderItems.length > 0 ? (
           <section
             aria-label="Checkout summary"
             style={{
@@ -352,7 +526,7 @@ export function SharedCheckoutPage({
               <strong>Summary</strong>
             </div>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
-              {items.map((item) => (
+              {orderItems.map((item) => (
                 <li key={item.id}>
                   {item.label}
                   {item.quantity ? ` — ${item.quantity}` : ''}
@@ -556,6 +730,78 @@ export function SharedCheckoutPage({
 
             {deliveryMethod === 'delivery' ? (
               <div style={{ display: 'grid', gap: 12, paddingTop: 6 }}>
+                {savedAddresses.length > 0 ? (
+                  <div
+                    aria-label="Saved addresses"
+                    style={{
+                      display: 'grid',
+                      gap: 8,
+                      padding: 12,
+                      borderRadius: 8,
+                      background: '#f4f8f4',
+                      border: '1px solid #d7e3d8',
+                    }}
+                  >
+                    <strong style={{ fontSize: 13.5, color: '#1b3b22' }}>Saved Addresses</strong>
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {savedAddresses.map((saved) => {
+                        const isSelected = selectedAddressId === saved.id;
+                        return (
+                          <button
+                            key={saved.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => selectSavedAddress(saved)}
+                            style={{
+                              textAlign: 'left',
+                              padding: '10px 12px',
+                              borderRadius: 8,
+                              cursor: 'pointer',
+                              border: isSelected ? '2px solid #2e7d32' : '1px solid #cbd5e1',
+                              background: isSelected ? '#e8f5e9' : '#fff',
+                              display: 'grid',
+                              gap: 2,
+                            }}
+                          >
+                            <span
+                              style={{
+                                fontSize: 12,
+                                fontWeight: 700,
+                                color: saved.isProfileDefault ? '#1f5c31' : '#46584b',
+                              }}
+                            >
+                              {saved.label}
+                            </span>
+                            <span style={{ fontSize: 13.5, color: '#1b3b22' }}>
+                              {saved.formatted}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={handleUseCustomAddress}
+                        style={{
+                          textAlign: 'left',
+                          padding: '8px 12px',
+                          borderRadius: 8,
+                          cursor: 'pointer',
+                          border:
+                            selectedAddressId === 'custom'
+                              ? '2px solid #2e7d32'
+                              : '1px dashed #94a3b8',
+                          background: '#fff',
+                          fontSize: 13,
+                          fontWeight: 600,
+                          color: '#1f5c31',
+                        }}
+                      >
+                        Enter a different address
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button
                     type="button"
@@ -604,10 +850,13 @@ export function SharedCheckoutPage({
                         Street Address Line 1 *
                       </label>
                       <input
+                        ref={addressLine1Ref}
                         id="checkout-address-line1"
                         type="text"
                         value={addressLine1}
                         onChange={(e) => {
+                          userEditedAddressRef.current = true;
+                          setSelectedAddressId('custom');
                           setAddressLine1(e.target.value);
                           if (errors.dropAddress) {
                             setErrors((prev) => ({ ...prev, dropAddress: '' }));
@@ -641,7 +890,11 @@ export function SharedCheckoutPage({
                           id="checkout-address-line2"
                           type="text"
                           value={addressLine2}
-                          onChange={(e) => setAddressLine2(e.target.value)}
+                          onChange={(e) => {
+                            userEditedAddressRef.current = true;
+                            setSelectedAddressId('custom');
+                            setAddressLine2(e.target.value);
+                          }}
                           placeholder="Apartment, floor, village, etc."
                           style={{
                             width: '100%',
@@ -664,6 +917,8 @@ export function SharedCheckoutPage({
                           type="text"
                           value={addressCity}
                           onChange={(e) => {
+                            userEditedAddressRef.current = true;
+                            setSelectedAddressId('custom');
                             setAddressCity(e.target.value);
                             if (errors.dropAddress) {
                               setErrors((prev) => ({ ...prev, dropAddress: '' }));
@@ -690,7 +945,11 @@ export function SharedCheckoutPage({
                           id="checkout-address-postal"
                           type="text"
                           value={postalCode}
-                          onChange={(e) => setPostalCode(e.target.value)}
+                          onChange={(e) => {
+                            userEditedAddressRef.current = true;
+                            setSelectedAddressId('custom');
+                            setPostalCode(e.target.value);
+                          }}
                           placeholder="e.g. 00100"
                           style={{
                             width: '100%',
@@ -710,6 +969,8 @@ export function SharedCheckoutPage({
                     placeholder="Search drop-off address in Sri Lanka..."
                     showMapPin
                     onChange={(next) => {
+                      userEditedAddressRef.current = true;
+                      setSelectedAddressId('custom');
                       setDropLocation(next);
                       if (errors.dropAddress) {
                         setErrors((prev) => ({ ...prev, dropAddress: '' }));
@@ -722,6 +983,11 @@ export function SharedCheckoutPage({
                     {errors.dropAddress}
                   </p>
                 ) : null}
+
+                <p style={{ margin: 0, fontSize: 12.5, color: '#4d6552' }}>
+                  Your saved Profile address is used by default. Editing or choosing another address
+                  applies only to this order and will not update your Profile address.
+                </p>
 
                 <div>
                   <label
@@ -756,29 +1022,22 @@ export function SharedCheckoutPage({
                   >
                     Preferred Vehicle Type *
                   </label>
-                  <select
+                  <Dropdown
                     id="checkout-vehicle-pref"
+                    fullWidth
+                    aria-label="Preferred Vehicle Type"
+                    placeholder="Select a vehicle type"
                     value={vehiclePreference}
-                    onChange={(e) => setVehiclePreference(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '8px 10px',
-                      borderRadius: 6,
-                      border: '1px solid #cbd5e1',
-                      background: '#fff',
-                    }}
-                  >
-                    <option value="">Select a vehicle type</option>
-                    <option value="Pickup Van">Pickup Van</option>
-                    <option value="Small Lorry">Small Lorry</option>
-                    <option value="Medium Lorry">Medium Lorry</option>
-                    <option value="Refrigerated Truck">Refrigerated Truck</option>
-                  </select>
-                  {errors.vehiclePreference ? (
-                    <p role="alert" style={{ margin: '4px 0 0', fontSize: 12, color: '#b91c1c' }}>
-                      {errors.vehiclePreference}
-                    </p>
-                  ) : null}
+                    onChange={setVehiclePreference}
+                    errorMessage={errors.vehiclePreference}
+                    options={[
+                      { value: '', label: 'Select a vehicle type' },
+                      { value: 'Pickup Van', label: 'Pickup Van' },
+                      { value: 'Small Lorry', label: 'Small Lorry' },
+                      { value: 'Medium Lorry', label: 'Medium Lorry' },
+                      { value: 'Refrigerated Truck', label: 'Refrigerated Truck' },
+                    ]}
+                  />
                 </div>
 
                 <div
@@ -877,22 +1136,19 @@ export function SharedCheckoutPage({
                     >
                       Preferred Storage Type
                     </label>
-                    <select
+                    <Dropdown
                       id="checkout-storage-type"
+                      fullWidth
+                      aria-label="Preferred Storage Type"
                       value={storageType}
-                      onChange={(e) => setStorageType(e.target.value as StorageTypeOption)}
-                      style={{
-                        width: '100%',
-                        padding: '8px 10px',
-                        borderRadius: 6,
-                        border: '1px solid #cbd5e1',
-                      }}
-                    >
-                      <option value="ambient">Ambient / Standard</option>
-                      <option value="cold">Cold Storage</option>
-                      <option value="dry">Dry Storage</option>
-                      <option value="controlled_atmosphere">Controlled Atmosphere</option>
-                    </select>
+                      onChange={(value) => setStorageType(value as StorageTypeOption)}
+                      options={[
+                        { value: 'ambient', label: 'Ambient / Standard' },
+                        { value: 'cold', label: 'Cold Storage' },
+                        { value: 'dry', label: 'Dry Storage' },
+                        { value: 'controlled_atmosphere', label: 'Controlled Atmosphere' },
+                      ]}
+                    />
                   </div>
 
                   <div>

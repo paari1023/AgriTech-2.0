@@ -51,18 +51,25 @@ describe('notification helpers', () => {
         { category: 'account', type: 'profile_updated', subjectRef: undefined },
         'buyer',
       ),
-    ).toBe('/dashboard/identity?workspace=buyer');
+    ).toBe('/dashboard/logistics?workspace=buyer&view=profile');
     expect(
       resolveNotificationHref({ category: 'general', type: 'notice', subjectRef: '' }, 'buyer'),
     ).toBeNull();
 
-    expect(resolveProfileHref('driver')).toBe('/dashboard/identity?workspace=driver');
+    expect(resolveProfileHref('driver')).toBe('/dashboard/logistics?workspace=driver&view=profile');
+    expect(resolveProfileHref('vehicle_owner')).toBe(
+      '/dashboard/logistics?workspace=vehicle_owner&view=profile',
+    );
+    expect(resolveProfileHref('seller')).toBe('/dashboard/logistics?workspace=seller&view=profile');
+    expect(resolveProfileHref('warehouse_operator')).toBe(
+      '/dashboard/logistics?workspace=warehouse_operator&view=profile',
+    );
     expect(resolveNotificationsHref('warehouse_operator')).toBe(
       '/dashboard/notifications?workspace=warehouse_operator',
     );
     expect(
       resolveNotificationHref({ category: 'account', type: 'profile_updated' }, 'super_admin'),
-    ).toBe('/dashboard/identity?workspace=super_admin');
+    ).toBe('/dashboard/logistics?workspace=super_admin&view=profile');
     expect(resolveNotificationHref({ category: 'logistics', type: 'job_assigned' }, 'driver')).toBe(
       '/dashboard/logistics?workspace=driver',
     );

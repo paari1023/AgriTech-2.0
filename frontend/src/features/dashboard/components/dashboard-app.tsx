@@ -40,6 +40,7 @@ import { EnvironmentalOfficerPortal } from '@/features/governance/components/env
 import { LandRegistryPortal } from '@/features/governance/components/land-registry-portal';
 import { roleLabels } from '@/features/identity/constants';
 import { useCurrentUser, useLogout, useRefreshCurrentUser } from '@/features/identity/api/hooks';
+import { IdentityWorkspacePlaceholder } from '@/features/identity/components/workspace-placeholder';
 import { WarehouseWorkspace } from '@/features/inventory/components/warehouse-workspace';
 import { DriverWorkspace } from '@/features/logistics/components/driver-workspace';
 import { VehicleOwnerWorkspace } from '@/features/logistics/components/vehicle-owner-workspace';
@@ -49,7 +50,14 @@ import { EnsureQueryProvider } from '@/lib/query-client';
 import { DashboardSessionProvider } from '@/lib/dashboard-session';
 import { useUnreadNotificationCount } from '@/features/notifications/api/hooks';
 import { NotificationBell } from '@/features/notifications/components';
+import {
+  resolveNotificationsHref,
+  resolveProfileHref,
+  resolveSettingsHref,
+} from '@/features/notifications/types';
 import { AccountNavSection } from './account-nav-section';
+import { TopbarProfileShortcut } from './topbar-profile-shortcut';
+import { initialsOf } from '@/lib/format';
 import {
   ROLE_CODES,
   type AdminAssignmentSummary,
@@ -102,12 +110,16 @@ function sidebarNavigationForRole(
   assignments?: AdminAssignmentSummary[],
 ): SidebarNavigationItem[] {
   if (role === 'seller') {
-    return sellerPages.map((page) => ({ kind: 'seller-page', page }));
+    return sellerPages
+      .filter((page) => page.id !== 'marketplace')
+      .map((page) => ({ kind: 'seller-page', page }));
   }
   if (role === 'buyer') {
     return buyerPages.map((page) => ({ kind: 'buyer-page', page }));
   }
-  return scopedModulesForRole(role, assignments).map((module) => ({ kind: 'module', module }));
+  return scopedModulesForRole(role, assignments)
+    .filter((module) => module !== 'identity')
+    .map((module) => ({ kind: 'module', module }));
 }
 
 function assignedRoles(user: UserProfile): RoleCode[] {
@@ -124,6 +136,7 @@ function resolveSessionRestore(
   user: UserProfile,
   moduleKey: DashboardModule,
   subView?: 'notifications' | 'settings',
+  isProfileView = false,
 ): SessionRestore | null {
   const availableRoles = assignedRoles(user);
   if (availableRoles.length === 0) return null;
@@ -145,16 +158,19 @@ function resolveSessionRestore(
       ? requestedWorkspace
       : undefined;
   const storedRoleForModule =
+    !isProfileView &&
+    !subView &&
     storedRoleCode &&
     (!requestedModule ||
       scopedModulesForRole(storedRoleCode, user.assignments).includes(requestedModule))
       ? storedRoleCode
       : undefined;
-  const moduleRole = requestedModule
-    ? availableRoles.find((role) =>
-        scopedModulesForRole(role, user.assignments).includes(requestedModule),
-      )
-    : undefined;
+  const moduleRole =
+    !isProfileView && !subView && requestedModule
+      ? availableRoles.find((role) =>
+          scopedModulesForRole(role, user.assignments).includes(requestedModule),
+        )
+      : undefined;
   const nextRole =
     requestedWorkspaceRole ??
     storedRoleForModule ??
@@ -169,28 +185,20 @@ function resolveSessionRestore(
   return { nextRole, nextModule, requestedWorkspace };
 }
 
-function initialsOf(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join('');
-}
-
 export function DashboardApp({
   moduleKey,
   subView,
+  view,
   children,
 }: {
   moduleKey: DashboardModule;
   subView?: 'notifications' | 'settings';
+  view?: string | null;
   children: ReactNode;
 }) {
   return (
     <EnsureQueryProvider>
-      <DashboardAppInner moduleKey={moduleKey} subView={subView}>
+      <DashboardAppInner moduleKey={moduleKey} subView={subView} view={view}>
         {children}
       </DashboardAppInner>
     </EnsureQueryProvider>
@@ -200,10 +208,12 @@ export function DashboardApp({
 function DashboardAppInner({
   moduleKey,
   subView,
+  view,
   children,
 }: {
   moduleKey: DashboardModule;
   subView?: 'notifications' | 'settings';
+  view?: string | null;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -228,19 +238,33 @@ function DashboardAppInner({
   const [menuOpen, setMenuOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
-  const [sellerPage, setSellerPage] = useState<SellerPage>('listings');
+  const [sellerPage, setSellerPage] = useState<SellerPage>(() => {
+    if (typeof window === 'undefined') return 'listings';
+    const sellerId = window.location.hash.replace(/^#seller-/, '');
+    return sellerPages.find((item) => item.id === sellerId)?.id ?? 'listings';
+  });
   const [buyerPage, setBuyerPage] = useState<BuyerPage>('marketplace');
   const switcherRef = useRef<HTMLDivElement>(null);
   const switcherButtonRef = useRef<HTMLButtonElement>(null);
   const pendingOptionFocusRef = useRef<number | null>(null);
+
+  const [urlView, setUrlView] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('view');
+  });
+  const effectiveView = view !== undefined ? view : urlView;
+  const isProfileView = !subView && moduleKey === 'logistics' && effectiveView === 'profile';
 
   const allowedModules = useMemo(
     () => (activeRole ? scopedModulesForRole(activeRole, user?.assignments) : []),
     [activeRole, user?.assignments],
   );
 
-  const activeModule =
-    activeRole && allowedModules.includes(moduleKey)
+  const activeModule = isProfileView
+    ? activeRole
+      ? 'logistics'
+      : undefined
+    : activeRole && allowedModules.includes(moduleKey)
       ? moduleKey
       : activeRole
         ? allowedModules[0]
@@ -289,7 +313,7 @@ function DashboardAppInner({
      pattern); the effect below only performs the external side effects. */
   const [sessionRestore, setSessionRestore] = useState<SessionRestore | null>(null);
   if (me && !sessionRestore && typeof window !== 'undefined') {
-    const restored = resolveSessionRestore(me.user, moduleKey, subView);
+    const restored = resolveSessionRestore(me.user, moduleKey, subView, isProfileView);
     if (restored) {
       setSessionRestore(restored);
       setActiveRole(restored.nextRole);
@@ -301,22 +325,25 @@ function DashboardAppInner({
     sessionProcessedRef.current = true;
     const { nextRole, nextModule, requestedWorkspace } = sessionRestore;
     window.sessionStorage.setItem('agritech.activeRole', nextRole);
+    if (!subView && moduleKey === 'identity') {
+      router.replace(resolveProfileHref(nextRole));
+      return;
+    }
     const workspaceQuery = `?workspace=${nextRole}`;
     const expectedPath = subView ? `/dashboard/${subView}` : `/dashboard/${moduleKey}`;
-    const onTargetModule = Boolean(subView) || !nextModule || nextModule === moduleKey;
+    const onTargetModule =
+      Boolean(subView) || isProfileView || !nextModule || nextModule === moduleKey;
     if (!onTargetModule) {
       router.replace(`/dashboard/${nextModule}${workspaceQuery}`);
     } else if (requestedWorkspace !== nextRole) {
-      window.history.replaceState(
-        null,
-        '',
-        `${expectedPath}${workspaceQuery}${window.location.hash}`,
-      );
+      const querySuffix = isProfileView ? `${workspaceQuery}&view=profile` : workspaceQuery;
+      window.history.replaceState(null, '', `${expectedPath}${querySuffix}${window.location.hash}`);
     }
-  }, [sessionRestore, router, moduleKey, subView]);
+  }, [sessionRestore, router, moduleKey, subView, isProfileView]);
 
   useEffect(() => {
     const syncWorkspacePage = () => {
+      setUrlView(new URLSearchParams(window.location.search).get('view'));
       const hash = window.location.hash;
       const sellerId = hash.replace(/^#seller-/, '');
       const sellerPage = sellerPages.find((item) => item.id === sellerId);
@@ -374,14 +401,15 @@ function DashboardAppInner({
 
   useEffect(() => {
     if (!activeRole || !activeModule) return;
-    const title =
-      activeRole === 'seller' && activeModule === 'market'
+    const title = isProfileView
+      ? 'Profile'
+      : activeRole === 'seller' && activeModule === 'market'
         ? 'Seller Workspace'
         : activeRole === 'buyer'
           ? 'Buyer Workspace'
           : moduleLabels[activeModule];
     document.title = `${title} — AgriTech ${roleLabels[activeRole]}`;
-  }, [activeModule, activeRole]);
+  }, [activeModule, activeRole, isProfileView]);
 
   /* Move focus into the menu once it has rendered (keyboard opening). */
   useEffect(() => {
@@ -396,12 +424,13 @@ function DashboardAppInner({
     (role: RoleCode) => {
       if (!roles.includes(role) || !activeRole) return;
       const isCroplandDirectRole = role === 'farmer' || role === 'landowner';
+      const roleModules = scopedModulesForRole(role, user?.assignments);
       const nextModule = isBuyerSellerRole(role)
         ? 'market'
         : isCroplandDirectRole
           ? 'cropland'
-          : scopedModulesForRole(role, user?.assignments)[0];
-      const stayingOnSameModule = nextModule === moduleKey;
+          : (roleModules.find((mod) => mod !== 'identity') ?? roleModules[0]);
+      const stayingOnSameModule = !isProfileView && !subView && nextModule === moduleKey;
       window.sessionStorage.setItem('agritech.activeRole', role);
       setError('');
       setRoleMenuOpen(false);
@@ -420,7 +449,7 @@ function DashboardAppInner({
         router.push(targetUrl);
       }
     },
-    [activeRole, moduleKey, roles, router, user?.assignments],
+    [activeRole, isProfileView, moduleKey, roles, router, subView, user?.assignments],
   );
 
   function focusWorkspaceOption(index: number) {
@@ -566,16 +595,30 @@ function DashboardAppInner({
   const isSettingsView = subView === 'settings';
   const isSellerWorkspace = activeRole === 'seller';
   const isSellerMarket =
-    !isNotificationsView && !isSettingsView && isSellerWorkspace && activeModule === 'market';
+    !isNotificationsView &&
+    !isSettingsView &&
+    !isProfileView &&
+    isSellerWorkspace &&
+    activeModule === 'market';
   const isBuyerWorkspace = activeRole === 'buyer';
   const isBuyerMarket =
-    !isNotificationsView && !isSettingsView && isBuyerWorkspace && activeModule === 'market';
-  const isIdentityModule = !isNotificationsView && !isSettingsView && activeModule === 'identity';
-  const isSharedAccountPage = isIdentityModule || isNotificationsView || isSettingsView;
-  const workspaceQuery = `?workspace=${activeRole}`;
-  const profileHref = `/dashboard/identity${workspaceQuery}`;
-  const notificationsHref = `/dashboard/notifications${workspaceQuery}`;
-  const settingsHref = `/dashboard/settings${workspaceQuery}`;
+    !isNotificationsView &&
+    !isSettingsView &&
+    !isProfileView &&
+    isBuyerWorkspace &&
+    activeModule === 'market';
+  const isProfilePage =
+    !isNotificationsView && !isSettingsView && (isProfileView || activeModule === 'identity');
+  const hasDedicatedLogisticsProfileShell =
+    isProfileView &&
+    (activeRole === 'driver' ||
+      activeRole === 'vehicle_owner' ||
+      activeRole === 'warehouse_operator');
+  const isSharedAccountPage =
+    isNotificationsView || isSettingsView || (isProfilePage && !hasDedicatedLogisticsProfileShell);
+  const profileHref = resolveProfileHref(activeRole);
+  const notificationsHref = resolveNotificationsHref(activeRole);
+  const settingsHref = resolveSettingsHref(activeRole);
 
   if (!isSharedAccountPage && activeRole === 'driver' && activeModule === 'logistics') {
     return (
@@ -736,9 +779,9 @@ function DashboardAppInner({
         <div className="user-card">
           <Link
             href={profileHref}
-            className={clsx('user-card-top user-card-link', isIdentityModule && 'active')}
+            className={clsx('user-card-top user-card-link', isProfilePage && 'active')}
             aria-label="Open your user profile"
-            aria-current={isIdentityModule ? 'page' : undefined}
+            aria-current={isProfilePage ? 'page' : undefined}
             onClick={() => {
               setMenuOpen(false);
               setRoleMenuOpen(false);
@@ -887,7 +930,7 @@ function DashboardAppInner({
 
             const { module } = item;
             const isActiveModule =
-              module === activeModule && !isNotificationsView && !isSettingsView;
+              module === activeModule && !isNotificationsView && !isSettingsView && !isProfilePage;
             return (
               <Link
                 key={module}
@@ -911,7 +954,7 @@ function DashboardAppInner({
           profileHref={profileHref}
           notificationsHref={notificationsHref}
           settingsHref={settingsHref}
-          isProfileActive={isIdentityModule}
+          isProfileActive={isProfilePage}
           isNotificationsActive={isNotificationsView}
           isSettingsActive={isSettingsView}
           unreadCount={unreadCount}
@@ -954,7 +997,7 @@ function DashboardAppInner({
             ? `${activeRoleLabel} · Settings`
             : isNotificationsView
               ? `${activeRoleLabel} · Notifications`
-              : isIdentityModule
+              : isProfilePage
                 ? `${activeRoleLabel} · Profile`
                 : isSellerMarket
                   ? 'Seller workspace'
@@ -962,21 +1005,31 @@ function DashboardAppInner({
                     ? 'Buyer workspace'
                     : `${activeModuleLabel} workspace`}
         </span>
+        {isSellerMarket && sellerPage === 'listings' ? (
+          <button
+            type="button"
+            className="topbar-browse-marketplace"
+            onClick={() => {
+              if (roles.includes('buyer')) {
+                switchRole('buyer');
+              } else {
+                setSellerPage('marketplace');
+                window.history.pushState(null, '', '#seller-marketplace');
+              }
+            }}
+          >
+            <Store aria-hidden="true" />
+            <span>Browse Marketplace</span>
+          </button>
+        ) : null}
         <NotificationBell activeRole={activeRole} onNavigate={(href) => router.push(href)} />
-        <Link
+        <TopbarProfileShortcut
+          variant="dashboard"
+          name={user.name}
+          subtitle={user.mobile}
           href={profileHref}
-          className={clsx('topbar-user topbar-user-link', isIdentityModule && 'active')}
-          aria-label="Open your user profile"
-          aria-current={isIdentityModule ? 'page' : undefined}
-        >
-          <span className="avatar avatar-small" aria-hidden="true">
-            {initialsOf(user.name)}
-          </span>
-          <span className="topbar-user-text">
-            <span>{user.name}</span>
-            <small>{user.mobile}</small>
-          </span>
-        </Link>
+          isActive={isProfilePage}
+        />
         <button className="logout" type="button" onClick={() => void logout()}>
           <LogOut aria-hidden="true" />
           <span>Log Out</span>
@@ -1035,7 +1088,7 @@ function DashboardAppInner({
                           ? 'Settings'
                           : isNotificationsView
                             ? 'Notifications'
-                            : isIdentityModule
+                            : isProfilePage
                               ? 'My Profile'
                               : activeModuleLabel}
                       </h1>
@@ -1049,7 +1102,7 @@ function DashboardAppInner({
                           Stay up to date on orders, bids, listings, deliveries, reviews, disputes,
                           and account activity across AgriTech.
                         </p>
-                      ) : isIdentityModule ? (
+                      ) : isProfilePage ? (
                         <p className="page-description">
                           View and manage your personal details, roles, and address information
                           across AgriTech.
@@ -1062,7 +1115,7 @@ function DashboardAppInner({
                       )}
                     </div>
                   </div>
-                  {children}
+                  {isProfileView ? <IdentityWorkspacePlaceholder /> : children}
                 </>
               )}
             </DashboardSessionProvider>

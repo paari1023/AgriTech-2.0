@@ -47,26 +47,6 @@ export function useWarehouseTransactions(params: TransactionListParams = {}) {
   });
 }
 
-export function useWarehouseProfile() {
-  return useQuery({
-    queryKey: warehouseKeys.profile(),
-    queryFn: ({ signal }) => warehouseApi.getProfile(signal),
-  });
-}
-
-/**
- * The notification popover only loads while open; each opening refetches so the
- * list stays as fresh as the previous manual fetch-per-open behaviour.
- */
-export function useWarehouseNotifications({ enabled = true }: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: warehouseKeys.notifications(),
-    queryFn: ({ signal }) => warehouseApi.listNotifications(signal),
-    enabled,
-    staleTime: 0,
-  });
-}
-
 /* ------------------------------------------------------------------ */
 /* Mutations                                                           */
 /* ------------------------------------------------------------------ */
@@ -137,36 +117,11 @@ export function useApproveDeallocation() {
   });
 }
 
-export function useUpdateWarehouseProfile() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: warehouseApi.updateProfile,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: warehouseKeys.profile() });
-      // The workspace header shows operator identity from the settings overview.
-      void queryClient.invalidateQueries({ queryKey: warehouseKeys.settings() });
-    },
-  });
-}
-
 export function useUploadWarehouseDocument() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: warehouseApi.uploadDocument,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: warehouseKeys.profile() });
-      void queryClient.invalidateQueries({ queryKey: warehouseKeys.settings() });
-    },
-  });
-}
-
-export function useMarkNotificationRead() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: warehouseApi.markNotificationRead,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: warehouseKeys.notifications() });
-      // The top-bar unread badge comes from the settings overview.
       void queryClient.invalidateQueries({ queryKey: warehouseKeys.settings() });
     },
   });

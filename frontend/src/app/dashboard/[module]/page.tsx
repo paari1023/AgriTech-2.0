@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { CroplandWorkspacePlaceholder } from '@/features/cropland/components/workspace-placeholder';
 import { GovernanceWorkspacePlaceholder } from '@/features/governance/components/workspace-placeholder';
 import { IdentityWorkspacePlaceholder } from '@/features/identity/components/workspace-placeholder';
@@ -9,9 +9,11 @@ import { MarketWorkspacePlaceholder } from '@/features/market/components/workspa
 import { PaymentWorkspacePlaceholder } from '@/features/payment/components/workspace-placeholder';
 import { DashboardApp } from '@/features/dashboard/components/dashboard-app';
 import { DASHBOARD_MODULES, type DashboardModule } from '@/features/dashboard/types';
+import { resolveProfileHref } from '@/features/notifications/types';
 
 type DashboardModulePageProps = {
   params: Promise<{ module: string }>;
+  searchParams?: Promise<{ view?: string; workspace?: string }>;
 };
 
 const modulePages: Record<DashboardModule, ReactNode> = {
@@ -28,9 +30,20 @@ function isDashboardModule(value: string): value is DashboardModule {
   return DASHBOARD_MODULES.some((moduleKey) => moduleKey === value);
 }
 
-export default async function DashboardModulePage({ params }: DashboardModulePageProps) {
+export default async function DashboardModulePage({
+  params,
+  searchParams,
+}: DashboardModulePageProps) {
   const { module: moduleKey } = await params;
   if (!isDashboardModule(moduleKey)) notFound();
+  const resolvedSearchParams = searchParams ? await searchParams : undefined;
+  if (moduleKey === 'identity') {
+    redirect(resolveProfileHref(resolvedSearchParams?.workspace));
+  }
 
-  return <DashboardApp moduleKey={moduleKey}>{modulePages[moduleKey]}</DashboardApp>;
+  return (
+    <DashboardApp moduleKey={moduleKey} view={resolvedSearchParams?.view ?? null}>
+      {modulePages[moduleKey]}
+    </DashboardApp>
+  );
 }

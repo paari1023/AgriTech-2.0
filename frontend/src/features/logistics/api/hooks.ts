@@ -62,15 +62,6 @@ export function useDriverProfile({ enabled = true }: { enabled?: boolean } = {})
   });
 }
 
-export function useDriverNotifications(enabled = true) {
-  return useQuery({
-    queryKey: driverKeys.notifications(),
-    queryFn: ({ signal }) => driverApi.listNotifications(signal),
-    enabled,
-    staleTime: 0,
-  });
-}
-
 function useDriverMutation<TVariables, TResult>(
   mutationFn: (variables: TVariables) => Promise<TResult>,
 ) {
@@ -151,10 +142,6 @@ export function useUpdateDriverProfile() {
   return useDriverMutation(driverApi.updateProfile);
 }
 
-export function useMarkDriverNotificationRead() {
-  return useDriverMutation(driverApi.markNotificationRead);
-}
-
 export function useVehicleOwnerOverview() {
   return useQuery({
     queryKey: vehicleOwnerKeys.overview(),
@@ -195,15 +182,6 @@ export function useOwnerProfile() {
   return useQuery({
     queryKey: vehicleOwnerKeys.profile(),
     queryFn: ({ signal }) => vehicleOwnerApi.getProfile(signal),
-  });
-}
-
-export function useOwnerNotifications(enabled = true) {
-  return useQuery({
-    queryKey: vehicleOwnerKeys.notifications(),
-    queryFn: ({ signal }) => vehicleOwnerApi.listNotifications(signal),
-    enabled,
-    staleTime: 0,
   });
 }
 
@@ -262,14 +240,6 @@ export function useCompleteRentalReturn() {
   );
 }
 
-export function useUpdateOwnerProfile() {
-  return useVehicleOwnerMutation(vehicleOwnerApi.updateProfile);
-}
-
 export function useSetActAsDriver() {
   return useVehicleOwnerMutation(vehicleOwnerApi.setActAsDriver);
-}
-
-export function useMarkOwnerNotificationRead() {
-  return useVehicleOwnerMutation(vehicleOwnerApi.markNotificationRead);
 }

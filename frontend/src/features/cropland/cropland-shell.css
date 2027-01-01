@@ -478,19 +478,6 @@
   font-weight: 700;
 }
 
-.cropland-notif-popover {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 60;
-  width: 310px;
-  padding: 14px;
-  border: 1px solid var(--cl-line-strong);
-  border-radius: 18px;
-  background: #ffffff;
-  box-shadow: 0 18px 40px rgb(15 64 33 / 15%);
-}
-
 .cropland-topbar-user {
   display: flex;
   align-items: center;

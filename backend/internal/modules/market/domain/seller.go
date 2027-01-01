@@ -105,36 +105,49 @@ type SellerBid struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+type OrderStatusHistoryEvent struct {
+	ID         string    `json:"id,omitempty"`
+	Status     string    `json:"status"`
+	Note       string    `json:"note,omitempty"`
+	ActorID    string    `json:"actorId,omitempty"`
+	ActorName  string    `json:"actorName,omitempty"`
+	RecordedAt time.Time `json:"recordedAt"`
+}
+
 type SellerOrder struct {
-	ID                  string     `json:"id"`
-	ListingID           string     `json:"listingId"`
-	BidID               *string    `json:"bidId,omitempty"`
-	Reference           string     `json:"reference"`
-	BuyerID             string     `json:"buyerId"`
-	BuyerName           string     `json:"buyerName"`
-	BuyerContact        string     `json:"buyerContact,omitempty"`
-	Product             string     `json:"product"`
-	Location            string     `json:"location,omitempty"`
-	PickupNearestTown   string     `json:"pickupNearestTown,omitempty"`
-	PickupAddress       string     `json:"pickupAddress,omitempty"`
-	PickupLat           *float64   `json:"pickupLat,omitempty"`
-	PickupLng           *float64   `json:"pickupLng,omitempty"`
-	Quantity            float64    `json:"quantityKg"`
-	Price               float64    `json:"pricePerKg"`
-	Total               float64    `json:"total"`
-	Status              string     `json:"status"`
-	DeliveryAddress     string     `json:"deliveryAddress,omitempty"`
-	DeliveryNearestTown string     `json:"deliveryNearestTown,omitempty"`
-	DeliveryLat         *float64   `json:"deliveryLat,omitempty"`
-	DeliveryLng         *float64   `json:"deliveryLng,omitempty"`
-	Notes               string     `json:"notes,omitempty"`
-	CreatedAt           time.Time  `json:"createdAt"`
-	HoldExpiresAt       *time.Time `json:"holdExpiresAt,omitempty"`
-	DeliveryID          *string    `json:"deliveryId,omitempty"`
-	DeliveryStatus      *string    `json:"deliveryStatus,omitempty"`
-	VehicleType         *string    `json:"vehicleType,omitempty"`
-	PickupTime          *time.Time `json:"pickupTime,omitempty"`
-	EstimatedArrival    *time.Time `json:"estimatedArrival,omitempty"`
+	ID                    string                    `json:"id"`
+	ListingID             string                    `json:"listingId"`
+	BidID                 *string                   `json:"bidId,omitempty"`
+	Reference             string                    `json:"reference"`
+	BuyerID               string                    `json:"buyerId"`
+	BuyerName             string                    `json:"buyerName"`
+	BuyerContact          string                    `json:"buyerContact,omitempty"`
+	Product               string                    `json:"product"`
+	Location              string                    `json:"location,omitempty"`
+	PickupNearestTown     string                    `json:"pickupNearestTown,omitempty"`
+	PickupAddress         string                    `json:"pickupAddress,omitempty"`
+	PickupLat             *float64                  `json:"pickupLat,omitempty"`
+	PickupLng             *float64                  `json:"pickupLng,omitempty"`
+	Quantity              float64                   `json:"quantityKg"`
+	Price                 float64                   `json:"pricePerKg"`
+	Total                 float64                   `json:"total"`
+	Status                string                    `json:"status"`
+	NextAllowedStatus     string                    `json:"nextAllowedStatus,omitempty"`
+	CanUndoReadyForPickup bool                      `json:"canUndoReadyForPickup,omitempty"`
+	StatusHistory         []OrderStatusHistoryEvent `json:"statusHistory,omitempty"`
+	Review                *OrderReview              `json:"review,omitempty"`
+	DeliveryAddress       string                    `json:"deliveryAddress,omitempty"`
+	DeliveryNearestTown   string                    `json:"deliveryNearestTown,omitempty"`
+	DeliveryLat           *float64                  `json:"deliveryLat,omitempty"`
+	DeliveryLng           *float64                  `json:"deliveryLng,omitempty"`
+	Notes                 string                    `json:"notes,omitempty"`
+	CreatedAt             time.Time                 `json:"createdAt"`
+	HoldExpiresAt         *time.Time                `json:"holdExpiresAt,omitempty"`
+	DeliveryID            *string                   `json:"deliveryId,omitempty"`
+	DeliveryStatus        *string                   `json:"deliveryStatus,omitempty"`
+	VehicleType           *string                   `json:"vehicleType,omitempty"`
+	PickupTime            *time.Time                `json:"pickupTime,omitempty"`
+	EstimatedArrival      *time.Time                `json:"estimatedArrival,omitempty"`
 }
 
 func NormalizeCreateSellerListing(input CreateSellerListing) (CreateSellerListing, error) {
@@ -331,25 +344,121 @@ func NormalizeUpdateSellerListing(input UpdateSellerListing) (UpdateSellerListin
 func ValidateSellerOrderStatus(nextStatus string) (string, error) {
 	status := strings.ToLower(strings.TrimSpace(nextStatus))
 	switch status {
-	case "ready_for_dispatch", "in_transit", "delivered":
+	case "confirmed", "processing", "ready_for_dispatch":
 		return status, nil
 	default:
 		return "", ErrInvalidInput
 	}
 }
 
-func CanAdvanceSellerOrderStatus(current, next string) bool {
+func CanAdvanceSellerOrderStatus(current, next string, isBidOrder bool) bool {
 	current = strings.ToLower(strings.TrimSpace(current))
 	next = strings.ToLower(strings.TrimSpace(next))
+	if current == "expired" {
+		current = "awaiting_payment"
+	}
+	switch current {
+	case "cancelled", "rejected", "refunded", "ready_for_dispatch", "ready_for_pickup",
+		"dispatched", "in_transit", "delivered", "completed", "reviewed", "closed":
+		return false
+	}
 	switch next {
+	case "confirmed":
+		return isBidOrder && (current == "awaiting_payment" || current == "pending")
+	case "processing":
+		if isBidOrder {
+			return current == "confirmed" || current == "accepted" || current == "paid"
+		}
+		return current == "awaiting_payment" ||
+			current == "pending" ||
+			current == "confirmed" ||
+			current == "accepted" ||
+			current == "paid"
 	case "ready_for_dispatch":
-		return current == "awaiting_payment" || current == "pending" || current == "confirmed" || current == "accepted"
-	case "in_transit":
-		return current == "ready_for_dispatch"
-	case "delivered":
-		return current == "in_transit"
+		return current == "processing" || current == "preparing"
 	default:
 		return false
+	}
+}
+
+func IsDriverOwnedDeliveryStatus(deliveryStatus string) bool {
+	switch strings.ToLower(strings.TrimSpace(deliveryStatus)) {
+	case "assigned", "picked_up", "dispatched", "in_transit", "arrived", "delivered", "completed":
+		return true
+	default:
+		return false
+	}
+}
+
+func CanUndoSellerReadyForPickup(current, deliveryStatus string) bool {
+	normalized := strings.ToLower(strings.TrimSpace(current))
+	if normalized != "ready_for_dispatch" && normalized != "ready_for_pickup" {
+		return false
+	}
+	return !IsDriverOwnedDeliveryStatus(deliveryStatus)
+}
+
+func CanTransitionSellerOrderStatus(current, next string, isBidOrder bool, deliveryStatus string) bool {
+	if IsDriverOwnedDeliveryStatus(deliveryStatus) {
+		return false
+	}
+	if CanUndoSellerReadyForPickup(current, deliveryStatus) &&
+		strings.ToLower(strings.TrimSpace(next)) == "processing" {
+		return true
+	}
+	return CanAdvanceSellerOrderStatus(current, next, isBidOrder)
+}
+
+func NextSellerOrderStatus(current string, isBidOrder bool) string {
+	for _, candidate := range []string{"confirmed", "processing", "ready_for_dispatch"} {
+		if CanAdvanceSellerOrderStatus(current, candidate, isBidOrder) {
+			return candidate
+		}
+	}
+	return ""
+}
+
+func ValidateOrderStatusNote(note string) (string, error) {
+	trimmed := strings.TrimSpace(note)
+	if len([]rune(trimmed)) > 300 {
+		return "", ErrInvalidInput
+	}
+	return trimmed, nil
+}
+
+func ResolveOrderStatusNote(currentStatus, nextStatus, note string) (string, error) {
+	trimmed, err := ValidateOrderStatusNote(note)
+	if err != nil {
+		return "", err
+	}
+	if trimmed != "" {
+		return trimmed, nil
+	}
+	cur := strings.ToLower(strings.TrimSpace(currentStatus))
+	nxt := strings.ToLower(strings.TrimSpace(nextStatus))
+	if (cur == "ready_for_dispatch" || cur == "ready_for_pickup") && nxt == "processing" {
+		return "Ready for Pickup undone by seller; order returned to Processing.", nil
+	}
+	return NormalizeOrderStatusNote(nextStatus, "")
+}
+
+func NormalizeOrderStatusNote(status, note string) (string, error) {
+	trimmed := strings.TrimSpace(note)
+	if len([]rune(trimmed)) > 300 {
+		return "", ErrInvalidInput
+	}
+	if trimmed != "" {
+		return trimmed, nil
+	}
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "confirmed":
+		return "Order accepted and confirmed by seller.", nil
+	case "processing":
+		return "Order processing started by seller.", nil
+	case "ready_for_dispatch":
+		return "Order marked ready for pickup by seller.", nil
+	default:
+		return "", nil
 	}
 }
 

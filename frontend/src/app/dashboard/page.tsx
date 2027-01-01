@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
 
 export default function DashboardPage() {
-  redirect('/dashboard/identity');
+  redirect('/dashboard/logistics?view=profile');
 }

@@ -1,5 +1,4 @@
 import { api } from '@/lib/api';
-import type { DriverNotification } from '@/types/driver';
 import type {
   FleetVehicle,
   OwnerProfile,
@@ -90,24 +89,10 @@ export const vehicleOwnerApi = {
   getProfile: (signal?: AbortSignal) =>
     api.get<{ profile: OwnerProfile }>('/api/logistics/vehicle-owner/profile', { signal }),
 
-  updateProfile: (payload: { name: string; email: string }) =>
-    api.put<{ profile: OwnerProfile }>('/api/logistics/vehicle-owner/profile', payload),
-
   setActAsDriver: (enabled: boolean) =>
     api.put<{ ok: boolean; alsoActAsDriver: boolean }>(
       '/api/logistics/vehicle-owner/act-as-driver',
       { enabled },
-    ),
-
-  listNotifications: (signal?: AbortSignal) =>
-    api.get<{ notifications: DriverNotification[] }>('/api/logistics/vehicle-owner/notifications', {
-      signal,
-    }),
-
-  markNotificationRead: (id: string) =>
-    api.post<{ ok: boolean }>(
-      `/api/logistics/vehicle-owner/notifications/${encodeURIComponent(id)}/read`,
-      {},
     ),
 
   listVehicleDocuments: (vehicleId: string, signal?: AbortSignal) =>

@@ -43,11 +43,19 @@ test.describe('authenticated dashboard', () => {
       }),
     );
 
-    await page.route('**/api/v1/identity/notifications/unread-count', (route) =>
+    await page.route('**/api/v1/notifications/unread-count', (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({ unreadCount: 0 }),
+      }),
+    );
+
+    await page.route('**/api/v1/notifications?*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], total: 0, unreadCount: 0, limit: 8, offset: 0 }),
       }),
     );
 
@@ -74,7 +82,7 @@ test.describe('authenticated dashboard', () => {
   }) => {
     await page.goto('/dashboard');
 
-    await expect(page).toHaveURL(/\/dashboard\/identity(?:\?workspace=farmer)?$/);
+    await expect(page).toHaveURL(/\/dashboard\/logistics\?workspace=farmer&view=profile$/);
     await expect(page.getByRole('heading', { name: 'My Profile' })).toBeVisible();
     await expect(
       page.getByRole('heading', { name: 'Personal & Account Information' }),

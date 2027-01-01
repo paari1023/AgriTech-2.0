@@ -524,6 +524,40 @@
   white-space: nowrap;
 }
 
+.dashboard-app .topbar-browse-marketplace {
+  display: inline-flex;
+  height: 36px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  border: 1px solid #093b18;
+  border-radius: 999px;
+  color: #fbfaf4;
+  background: #093b18;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    transform 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.dashboard-app .topbar-browse-marketplace svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.dashboard-app .topbar-browse-marketplace:hover {
+  background: #144528;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgb(9 59 24 / 18%);
+}
+
 .dashboard-app .logout {
   display: inline-flex;
   min-height: 40px;
@@ -998,6 +1032,12 @@
     height: 36px;
   }
 
+  .dashboard-app .topbar-browse-marketplace {
+    height: 34px;
+    padding: 0 11px;
+    font-size: 11.5px;
+  }
+
   .dashboard-app .logout {
     min-height: 37px;
     padding: 8px 13px;
@@ -1044,6 +1084,17 @@
     display: none;
   }
 
+  .dashboard-app .topbar-browse-marketplace span {
+    display: none;
+  }
+
+  .dashboard-app .topbar-browse-marketplace {
+    width: 36px;
+    height: 36px;
+    justify-content: center;
+    padding: 0;
+  }
+
   .dashboard-app .logout {
     gap: 6px;
     padding: 8px 11px;
@@ -1055,80 +1106,12 @@
   .dashboard-app .nav-item,
   .dashboard-app .workspace-switcher-button,
   .dashboard-app .switcher-chevron,
+  .dashboard-app .topbar-browse-marketplace,
   .dashboard-app .logout {
     transition: none;
   }
 
   .dashboard-app .loading-dot {
     animation: none;
-  }
-}
-
-.dashboard-app .seller-notifications {
-  position: relative;
-  flex: 0 0 auto;
-}
-
-.dashboard-app .seller-notification-button {
-  position: relative;
-  display: grid;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  border: 1px solid var(--dash-line-strong);
-  border-radius: 50%;
-  color: var(--paddy-green);
-  background: var(--dash-ivory);
-}
-
-.dashboard-app .seller-notification-button > svg {
-  width: 18px;
-  height: 18px;
-}
-
-.dashboard-app .seller-notification-button > span {
-  position: absolute;
-  top: -3px;
-  right: -2px;
-  display: grid;
-  width: 17px;
-  height: 17px;
-  place-items: center;
-  border: 2px solid var(--dash-bg);
-  border-radius: 50%;
-  color: white;
-  background: var(--leaf);
-  font-size: 9px;
-  font-weight: 700;
-}
-
-.dashboard-app .seller-notification-popover {
-  position: absolute;
-  z-index: 60;
-  top: calc(100% + 10px);
-  right: 0;
-  width: min(280px, calc(100vw - 32px));
-  padding: 15px;
-  border: 1px solid var(--dash-line-strong);
-  border-radius: 16px;
-  background: var(--dash-ivory);
-  box-shadow: 0 18px 38px rgb(39 47 28 / 16%);
-}
-
-.dashboard-app .seller-notification-popover strong {
-  color: var(--paddy-green);
-  font-size: 12px;
-}
-
-.dashboard-app .seller-notification-popover p {
-  margin-top: 9px;
-  color: var(--soil);
-  font-size: 11px;
-}
-
-@media (max-width: 760px) {
-  .dashboard-app .seller-notification-button {
-    width: 36px;
-    height: 36px;
   }
 }
