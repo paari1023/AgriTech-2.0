@@ -52,6 +52,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("PUT /api/inventory/warehouse/settings", operator(h.saveSettings))
 	mux.Handle("POST /api/inventory/warehouse/warehouses", operator(h.createWarehouse))
 	mux.Handle("GET /api/inventory/warehouse/receiving", operator(h.getReceiving))
+	mux.Handle("POST /api/inventory/warehouse/bookings/{id}/approve", operator(h.approveBooking))
+	mux.Handle("POST /api/inventory/warehouse/bookings/{id}/decline", operator(h.declineBooking))
 	mux.Handle("POST /api/inventory/warehouse/incoming/{id}/confirm-handover", operator(h.confirmHandover))
 	mux.Handle("POST /api/inventory/warehouse/receiving/goods", operator(h.recordGoodsReceived))
 	mux.Handle("POST /api/inventory/warehouse/movements", operator(h.recordMovement))
@@ -129,6 +131,36 @@ func (h *Handler) confirmHandover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.service.ConfirmHandover(r.Context(), principal.UserID, r.PathValue("id")); err != nil {
+		h.writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (h *Handler) approveBooking(w http.ResponseWriter, r *http.Request) {
+	if !h.sameOrigin(w, r) {
+		return
+	}
+	principal, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	if err := h.service.ApproveBooking(r.Context(), principal.UserID, r.PathValue("id")); err != nil {
+		h.writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (h *Handler) declineBooking(w http.ResponseWriter, r *http.Request) {
+	if !h.sameOrigin(w, r) {
+		return
+	}
+	principal, ok := h.principal(w, r)
+	if !ok {
+		return
+	}
+	if err := h.service.DeclineBooking(r.Context(), principal.UserID, r.PathValue("id")); err != nil {
 		h.writeError(w, err)
 		return
 	}
@@ -422,6 +454,8 @@ func (h *Handler) writeError(w http.ResponseWriter, err error) {
 		httpx.Error(w, http.StatusConflict, "Driver must complete delivery before handover can be confirmed.")
 	case errors.Is(err, domain.ErrDeallocationNotPending):
 		httpx.Error(w, http.StatusConflict, "This storage unit is not awaiting deallocation approval.")
+	case errors.Is(err, domain.ErrBookingNotPending):
+		httpx.Error(w, http.StatusConflict, "This storage booking is not awaiting approval.")
 	case errors.Is(err, domain.ErrInventoryNotReady):
 		if h.logger != nil {
 			h.logger.Warn("warehouse inventory schema or grant not ready", "error", err)

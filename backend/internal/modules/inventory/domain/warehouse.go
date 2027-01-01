@@ -15,6 +15,7 @@ var (
 	ErrCapacityExceeded       = errors.New("stock-in quantity exceeds available warehouse capacity")
 	ErrHandoverNotReady       = errors.New("driver must complete delivery before handover can be confirmed")
 	ErrDeallocationNotPending = errors.New("storage booking is not awaiting deallocation approval")
+	ErrBookingNotPending      = errors.New("storage booking is not awaiting approval")
 	ErrInventoryNotReady      = errors.New("warehouse operator inventory migration has not been applied yet")
 )
 
@@ -164,12 +165,28 @@ type StorageBookingSummary struct {
 	Notes                string  `json:"notes,omitempty"`
 }
 
+type IncomingStorageBooking struct {
+	ID             string     `json:"id"`
+	BookingCode    string     `json:"bookingCode"`
+	BuyerName      string     `json:"buyerName"`
+	BayCode        string     `json:"bayCode"`
+	StorageKind    string     `json:"storageKind"`
+	RequestedQtyKg float64    `json:"requestedQtyKg"`
+	AllocatedQtyKg float64    `json:"allocatedQtyKg"`
+	FromDate       *time.Time `json:"fromDate,omitempty"`
+	ToDate         *time.Time `json:"toDate,omitempty"`
+	DurationDays   int        `json:"durationDays"`
+	Status         string     `json:"status"`
+	Notes          string     `json:"notes,omitempty"`
+}
+
 type ReceivingOverview struct {
-	Warehouse          *WarehouseRecord       `json:"warehouse,omitempty"`
-	Bays               []WarehouseBay         `json:"bays"`
-	DraftReceipts      []StockMovement        `json:"draftReceipts"`
-	IncomingDeliveries []IncomingDelivery     `json:"incomingDeliveries"`
-	PlannedBooking     *StorageBookingSummary `json:"plannedBooking,omitempty"`
+	Warehouse          *WarehouseRecord         `json:"warehouse,omitempty"`
+	Bays               []WarehouseBay           `json:"bays"`
+	DraftReceipts      []StockMovement          `json:"draftReceipts"`
+	IncomingDeliveries []IncomingDelivery       `json:"incomingDeliveries"`
+	IncomingBookings   []IncomingStorageBooking `json:"incomingBookings"`
+	PlannedBooking     *StorageBookingSummary   `json:"plannedBooking,omitempty"`
 }
 
 type StorageFeeTransaction struct {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, CheckCircle2, Truck } from 'lucide-react';
+import { ArrowLeftRight, CheckCircle2, Package, Truck, XCircle } from 'lucide-react';
 import {
   Alert,
   Badge,
@@ -17,10 +17,12 @@ import {
   type DropdownOption,
 } from '@/components/ui';
 import { getErrorMessage } from '@/lib/format';
-import { formatDayMonth, formatKg } from '../constants';
+import { formatDayMonth, formatFullDate, formatKg } from '../constants';
 import { stockMovementSchema } from '../schemas';
 import {
+  useApproveStorageBooking,
   useConfirmWarehouseHandover,
+  useDeclineStorageBooking,
   useRecordStockMovement,
   useWarehouseReceiving,
 } from '../api/hooks';
@@ -59,15 +61,53 @@ function deliveryStatusMeta(
   }
 }
 
+const BOOKING_FILTER_OPTIONS: DropdownOption[] = [
+  { value: 'all', label: 'All requests' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'declined', label: 'Declined' },
+];
+
+function bookingStatusMeta(status: string): {
+  label: string;
+  variant: 'success' | 'warning' | 'danger' | 'neutral';
+} {
+  switch (status.toLowerCase()) {
+    case 'allocated':
+    case 'confirmed':
+    case 'active':
+      return { label: 'Approved & Allocated', variant: 'success' };
+    case 'rejected':
+    case 'declined':
+      return { label: 'Declined', variant: 'danger' };
+    case 'deallocation_requested':
+      return { label: 'Deallocation Requested', variant: 'warning' };
+    case 'deallocated':
+      return { label: 'Deallocated', variant: 'neutral' };
+    case 'cancelled':
+      return { label: 'Cancelled', variant: 'neutral' };
+    case 'requested':
+    case 'pending':
+    case 'planned':
+    default:
+      return { label: 'Pending Review', variant: 'warning' };
+  }
+}
+
 export function WarehouseReceivingView({ warehouseId, onChanged }: WarehouseReceivingViewProps) {
   const receivingQuery = useWarehouseReceiving(warehouseId);
   const recordMovementMutation = useRecordStockMovement();
   const confirmHandoverMutation = useConfirmWarehouseHandover();
+  const approveBookingMutation = useApproveStorageBooking();
+  const declineBookingMutation = useDeclineStorageBooking();
   const data = receivingQuery.data ?? null;
   const loading = receivingQuery.isPending;
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [confirmingDeliveryId, setConfirmingDeliveryId] = useState<string | null>(null);
+  const [approvingBookingId, setApprovingBookingId] = useState<string | null>(null);
+  const [decliningBookingId, setDecliningBookingId] = useState<string | null>(null);
+  const [bookingFilter, setBookingFilter] = useState('all');
   const [consoleOpen, setConsoleOpen] = useState(false);
 
   // Stock-in / Stock-out Console Dialog state
@@ -85,6 +125,25 @@ export function WarehouseReceivingView({ warehouseId, onChanged }: WarehouseRece
     : '';
 
   const incomingDeliveries = useMemo(() => data?.incomingDeliveries ?? [], [data]);
+  const incomingBookings = useMemo(() => data?.incomingBookings ?? [], [data]);
+  const filteredBookings = useMemo(() => {
+    if (bookingFilter === 'all') return incomingBookings;
+    return incomingBookings.filter((booking) => {
+      const s = booking.status.toLowerCase();
+      if (bookingFilter === 'pending') {
+        return s === 'requested' || s === 'pending' || s === 'planned';
+      }
+      if (bookingFilter === 'approved') {
+        return (
+          s === 'allocated' || s === 'confirmed' || s === 'active' || s === 'deallocation_requested'
+        );
+      }
+      if (bookingFilter === 'declined') {
+        return s === 'rejected' || s === 'declined';
+      }
+      return true;
+    });
+  }, [incomingBookings, bookingFilter]);
   const draftReceipts = useMemo(() => data?.draftReceipts ?? [], [data]);
 
   const incomingLotOptions = useMemo<DropdownOption[]>(() => {
@@ -127,6 +186,36 @@ export function WarehouseReceivingView({ warehouseId, onChanged }: WarehouseRece
       if (matchedDraft.commodity) setMvCommodity(matchedDraft.commodity);
       if (matchedDraft.quantityKg > 0) setMvQuantity(String(matchedDraft.quantityKg));
       if (matchedDraft.bayLabel) setMvBayLabel(matchedDraft.bayLabel);
+    }
+  }
+
+  async function handleApproveBooking(bookingId: string) {
+    setError('');
+    setFeedback('');
+    setApprovingBookingId(bookingId);
+    try {
+      await approveBookingMutation.mutateAsync(bookingId);
+      setFeedback('Buyer storage request approved and allocated.');
+      onChanged();
+    } catch (problem) {
+      setError(getErrorMessage(problem, 'Unable to approve and allocate storage booking.'));
+    } finally {
+      setApprovingBookingId(null);
+    }
+  }
+
+  async function handleDeclineBooking(bookingId: string) {
+    setError('');
+    setFeedback('');
+    setDecliningBookingId(bookingId);
+    try {
+      await declineBookingMutation.mutateAsync(bookingId);
+      setFeedback('Buyer storage request declined.');
+      onChanged();
+    } catch (problem) {
+      setError(getErrorMessage(problem, 'Unable to decline storage booking.'));
+    } finally {
+      setDecliningBookingId(null);
     }
   }
 
@@ -221,6 +310,161 @@ export function WarehouseReceivingView({ warehouseId, onChanged }: WarehouseRece
           {feedback}
         </Alert>
       ) : null}
+
+      {/* Buyer Storage Requests from Storage Finder (rows in a column) */}
+      <section
+        className="drv-card"
+        style={{ marginBottom: 20 }}
+        aria-labelledby="wh-buyer-bookings-heading"
+      >
+        <div className="drv-toolbar">
+          <div>
+            <h2 id="wh-buyer-bookings-heading" className="drv-section-title">
+              Buyer storage requests
+            </h2>
+            <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#5f6f62' }}>
+              Review storage requests submitted by buyers via Storage Finder and approve storage
+              allocation for them.
+            </p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Dropdown
+              aria-label="Filter buyer storage requests"
+              value={bookingFilter}
+              onChange={setBookingFilter}
+              options={BOOKING_FILTER_OPTIONS}
+            />
+            <Badge variant="neutral">{filteredBookings.length} requests</Badge>
+          </div>
+        </div>
+
+        {filteredBookings.length === 0 ? (
+          <div className="drv-empty" style={{ padding: '24px 12px' }}>
+            <Package size={24} aria-hidden="true" />
+            <h3>
+              {incomingBookings.length === 0
+                ? 'No buyer storage requests right now'
+                : 'No requests match this filter'}
+            </h3>
+            <p style={{ margin: 0, fontSize: 12.5 }}>
+              {incomingBookings.length === 0
+                ? 'When a buyer requests storage at this warehouse, it will appear here automatically.'
+                : 'Switch the filter above to review pending, approved, or declined requests.'}
+            </p>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
+            {filteredBookings.map((booking) => {
+              const meta = bookingStatusMeta(booking.status);
+              const normalizedStatus = booking.status.toLowerCase();
+              const isAwaitingApproval =
+                normalizedStatus === 'requested' ||
+                normalizedStatus === 'pending' ||
+                normalizedStatus === 'planned';
+              const isAllocated =
+                normalizedStatus === 'allocated' ||
+                normalizedStatus === 'confirmed' ||
+                normalizedStatus === 'active' ||
+                normalizedStatus === 'deallocation_requested';
+              const isDeclined = normalizedStatus === 'rejected' || normalizedStatus === 'declined';
+              const isApproving = approvingBookingId === booking.id;
+              const isDeclining = decliningBookingId === booking.id;
+              const isBusy = isApproving || isDeclining;
+
+              return (
+                <div
+                  key={booking.id}
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    border: '1px solid #d6e0d7',
+                    background: '#fffdf8',
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                    <strong style={{ fontSize: 14, color: '#1b281e' }}>
+                      {booking.bookingCode}
+                    </strong>
+                    <span style={{ fontSize: 12.5, color: '#5f6f62' }}>
+                      Buyer: {booking.buyerName || 'Buyer'} · {formatKg(booking.requestedQtyKg)} ·{' '}
+                      {booking.bayCode} ({booking.storageKind === 'cold' ? 'Cold' : 'Dry'})
+                      {booking.fromDate && booking.toDate
+                        ? ` · ${formatFullDate(booking.fromDate)} — ${formatFullDate(booking.toDate)}`
+                        : ` · ${booking.durationDays} days`}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {isAwaitingApproval ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => void handleApproveBooking(booking.id)}
+                        >
+                          {isApproving ? 'Approving...' : 'Approve'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => void handleDeclineBooking(booking.id)}
+                        >
+                          {isDeclining ? 'Declining...' : 'Decline'}
+                        </Button>
+                      </>
+                    ) : isAllocated ? (
+                      <>
+                        <Badge variant="success" style={{ gap: 5 }}>
+                          <CheckCircle2 size={13} aria-hidden="true" />
+                          <span>Approved</span>
+                        </Badge>
+                        {normalizedStatus !== 'deallocation_requested' ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => void handleDeclineBooking(booking.id)}
+                          >
+                            {isDeclining ? 'Declining...' : 'Decline'}
+                          </Button>
+                        ) : null}
+                      </>
+                    ) : isDeclined ? (
+                      <>
+                        <Badge variant="danger" style={{ gap: 5 }}>
+                          <XCircle size={13} aria-hidden="true" />
+                          <span>Declined</span>
+                        </Badge>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => void handleApproveBooking(booking.id)}
+                        >
+                          {isApproving ? 'Approving...' : 'Approve'}
+                        </Button>
+                      </>
+                    ) : (
+                      <Badge variant="neutral">{meta.label}</Badge>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Incoming Deliveries from Drivers (rows in a column) */}
       <section className="drv-card" aria-labelledby="wh-incoming-heading">
