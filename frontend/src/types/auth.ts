@@ -51,7 +51,6 @@ export type UserProfile = {
   accountType?: string;
   registeredAt?: string;
   status: string;
-  nicNo?: string;
   nicVerified?: boolean;
   roles: string[];
   permissions: string[];
