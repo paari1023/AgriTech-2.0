@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowUpRight, Lock, LogOut, Menu, Search, Shield, X, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Lock, Menu, Search, Shield, X, type LucideIcon } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
 import {
   Alert,
@@ -15,7 +15,14 @@ import {
   Skeleton,
   type DropdownOption,
 } from '@/components/ui';
+import { AccountNavSection } from '@/features/dashboard/components/account-nav-section';
 import { roleLabels } from '@/features/identity/constants';
+import { NotificationBell } from '@/features/notifications/components';
+import {
+  resolveNotificationsHref,
+  resolveProfileHref,
+  resolveSettingsHref,
+} from '@/features/notifications/types';
 import { initialsOf } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { RoleCode, UserProfile } from '@/types/auth';
@@ -127,7 +134,12 @@ export function SubAdminShell<TTab extends string = string>({
 
         {/* User & Scope Card */}
         <div className="space-y-3 border-b border-[#093B18]/10 px-4 py-4">
-          <div className="flex items-center gap-3">
+          <Link
+            href={resolveProfileHref(activeRole)}
+            prefetch={false}
+            className="flex items-center gap-3 rounded-lg p-1 transition-colors hover:bg-[#f3efe3]"
+            aria-label="Open your user profile"
+          >
             <span
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#093B18] text-xs font-bold text-[#FBFAF4]"
               aria-hidden="true"
@@ -138,7 +150,7 @@ export function SubAdminShell<TTab extends string = string>({
               <p className="truncate text-sm font-semibold text-[#093B18]">{user.name}</p>
               <p className="truncate text-xs text-[#5b6656]">{user.email || user.mobile}</p>
             </div>
-          </div>
+          </Link>
 
           <div className="border-[#093B18]/12 rounded-lg border bg-[#f4f7f1] px-3 py-2">
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#5b6656]">
@@ -205,6 +217,17 @@ export function SubAdminShell<TTab extends string = string>({
               );
             })}
           </nav>
+
+          <AccountNavSection
+            variant="sub-admin"
+            profileHref={resolveProfileHref(activeRole)}
+            notificationsHref={resolveNotificationsHref(activeRole)}
+            settingsHref={resolveSettingsHref(activeRole)}
+            isProfileActive={false}
+            isSettingsActive={false}
+            onNavigate={() => setDrawerOpen(false)}
+            onLogout={onLogout}
+          />
         </div>
 
         {/* Sidebar Footer */}
@@ -225,15 +248,6 @@ export function SubAdminShell<TTab extends string = string>({
             <span>Public AgriTech Home</span>
             <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full justify-start"
-            onClick={() => void onLogout()}
-          >
-            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Sign Out</span>
-          </Button>
         </div>
       </aside>
 
@@ -264,6 +278,7 @@ export function SubAdminShell<TTab extends string = string>({
 
         <div className="flex shrink-0 items-center gap-2.5">
           {headerActions}
+          <NotificationBell activeRole={activeRole} />
           {roleMeta.readOnly ? (
             <Badge variant="neutral" className="gap-1 border border-[#093B18]/15">
               <Lock className="h-3 w-3" aria-hidden="true" />
