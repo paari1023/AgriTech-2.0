@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { CroplandWorkspacePlaceholder } from '@/features/cropland/components/workspace-placeholder';
 import { GovernanceWorkspacePlaceholder } from '@/features/governance/components/workspace-placeholder';
 import { IdentityWorkspacePlaceholder } from '@/features/identity/components/workspace-placeholder';
@@ -12,6 +12,7 @@ import { DASHBOARD_MODULES, type DashboardModule } from '@/features/dashboard/ty
 
 type DashboardModulePageProps = {
   params: Promise<{ module: string }>;
+  searchParams: Promise<{ workspace?: string }>;
 };
 
 const modulePages: Record<DashboardModule, ReactNode> = {
@@ -28,9 +29,17 @@ function isDashboardModule(value: string): value is DashboardModule {
   return DASHBOARD_MODULES.some((moduleKey) => moduleKey === value);
 }
 
-export default async function DashboardModulePage({ params }: DashboardModulePageProps) {
+export default async function DashboardModulePage({
+  params,
+  searchParams,
+}: DashboardModulePageProps) {
   const { module: moduleKey } = await params;
   if (!isDashboardModule(moduleKey)) notFound();
+
+  const query = await searchParams;
+  if (moduleKey === 'logistics' && query.workspace === 'buyer') {
+    redirect('/dashboard/market?workspace=buyer#buyer-transport');
+  }
 
   return <DashboardApp moduleKey={moduleKey}>{modulePages[moduleKey]}</DashboardApp>;
 }
