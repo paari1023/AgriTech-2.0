@@ -78,6 +78,9 @@ func (s *WarehouseService) GetReceivingOverview(ctx context.Context, operatorID,
 	if res.IncomingDeliveries == nil {
 		res.IncomingDeliveries = []domain.IncomingDelivery{}
 	}
+	if res.IncomingBookings == nil {
+		res.IncomingBookings = []domain.IncomingStorageBooking{}
+	}
 	return res, nil
 }
 
@@ -90,6 +93,28 @@ func (s *WarehouseService) ConfirmHandover(ctx context.Context, operatorID, deli
 		return domain.ErrInvalidInput
 	}
 	return s.repo.ConfirmHandover(ctx, operatorID, deliveryID)
+}
+
+func (s *WarehouseService) ApproveBooking(ctx context.Context, operatorID, bookingID string) error {
+	if strings.TrimSpace(operatorID) == "" {
+		return domain.ErrForbidden
+	}
+	bookingID = strings.TrimSpace(bookingID)
+	if bookingID == "" {
+		return domain.ErrInvalidInput
+	}
+	return s.repo.ApproveBooking(ctx, operatorID, bookingID)
+}
+
+func (s *WarehouseService) DeclineBooking(ctx context.Context, operatorID, bookingID string) error {
+	if strings.TrimSpace(operatorID) == "" {
+		return domain.ErrForbidden
+	}
+	bookingID = strings.TrimSpace(bookingID)
+	if bookingID == "" {
+		return domain.ErrInvalidInput
+	}
+	return s.repo.DeclineBooking(ctx, operatorID, bookingID)
 }
 
 func (s *WarehouseService) ApproveDeallocation(ctx context.Context, operatorID, bookingID string) error {

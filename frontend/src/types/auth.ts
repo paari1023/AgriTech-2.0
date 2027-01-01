@@ -42,6 +42,14 @@ export type UserProfile = {
   name: string;
   email?: string;
   mobile: string;
+  nicNo?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  addressLine?: string;
+  city?: string;
+  district?: string;
+  accountType?: string;
+  registeredAt?: string;
   status: string;
   nicNo?: string;
   nicVerified?: boolean;

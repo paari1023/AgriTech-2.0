@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DriverWorkspace } from '@/features/logistics/components/driver-workspace';
@@ -216,6 +216,12 @@ describe('DriverWorkspace', () => {
           entries: overviewFixture.recentDeliveries,
         });
       }
+      if (url === '/api/v1/notifications/unread-count' && method === 'GET') {
+        return jsonResponse({ unreadCount: 2 });
+      }
+      if (url === '/api/v1/identity/profile' && method === 'PUT') {
+        return jsonResponse({ user: driverUser });
+      }
       if (url === '/api/logistics/driver/profile' && method === 'GET') {
         return jsonResponse({ profile: overviewFixture.driver });
       }
@@ -281,22 +287,39 @@ describe('DriverWorkspace', () => {
     ).toBeInTheDocument();
     expect(await screen.findByText('LKR 78,600')).toBeInTheDocument();
 
-    // Profile & License screen & save
-    await user.click(screen.getByRole('button', { name: /Profile & License/i }));
-    expect(
-      await screen.findByRole('heading', { name: 'Profile & License Verification' }),
-    ).toBeInTheDocument();
-    const licenceInput = await screen.findByLabelText('License Number');
+    // Profile screen opens shared UserProfileView with Driver Information & documents
+    const accountNav = screen.getByRole('navigation', { name: 'Account navigation' });
+    const accountControls = Array.from(accountNav.querySelectorAll('a, button'));
+    expect(accountControls.map((el) => el.textContent?.replace(/\d+$/, '').trim())).toEqual([
+      'Profile',
+      'Notifications',
+      'Settings',
+      'Log Out',
+    ]);
+    expect(within(accountNav).getByRole('link', { name: /Notifications/i })).toHaveAttribute(
+      'href',
+      '/dashboard/notifications?workspace=driver',
+    );
+    expect(screen.getByRole('button', { name: /Notifications \(2 unread\)/i })).toBeInTheDocument();
+    await user.click(within(accountNav).getByRole('button', { name: 'Profile' }));
+    expect(await screen.findByText('Driver Information')).toBeInTheDocument();
+    expect(await screen.findByText('License — Front Side')).toBeInTheDocument();
+    expect(await screen.findByText('License — Back Side')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit Profile' }));
+    const licenceInput = await screen.findByLabelText(/Driving license number/i);
     await user.clear(licenceInput);
     await user.type(licenceInput, 'B99988877');
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
-    expect(
-      await screen.findByText('Driver profile and commercial license details saved.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Your profile changes have been saved.')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/logistics/driver/profile',
+      expect.objectContaining({ method: 'PUT' }),
+    );
 
     // Role switcher allows jumping to another assigned role
     await user.click(screen.getByRole('button', { name: 'Switch workspace' }));
-    await user.click(screen.getByRole('option', { name: /Farmer/i }));
+    const switcherMenu = screen.getByRole('listbox', { name: 'Switch workspace' });
+    await user.click(within(switcherMenu).getByRole('option', { name: /Farmer/i }));
     expect(onSwitchRole).toHaveBeenCalledWith('farmer');
   });
 

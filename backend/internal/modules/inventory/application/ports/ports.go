@@ -14,6 +14,8 @@ type WarehouseRepository interface {
 	ConfirmHandover(ctx context.Context, operatorID, deliveryID string) error
 	RecordMovement(ctx context.Context, operatorID string, input domain.RecordMovementInput) (domain.StockMovement, error)
 	GetCapacity(ctx context.Context, operatorID, warehouseID string) (domain.CapacitySnapshot, error)
+	ApproveBooking(ctx context.Context, operatorID, bookingID string) error
+	DeclineBooking(ctx context.Context, operatorID, bookingID string) error
 	ApproveDeallocation(ctx context.Context, operatorID, bookingID string) error
 	ListPostedMovements(ctx context.Context, operatorID, warehouseID, query, movementType string) ([]domain.StockMovement, error)
 	ListTransactions(ctx context.Context, operatorID, warehouseID, query, dateRange, feeType, status string) (domain.TransactionHistoryOverview, error)

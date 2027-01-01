@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WarehouseWorkspace } from '@/features/inventory/components/warehouse-workspace';
@@ -175,6 +175,34 @@ describe('WarehouseWorkspace', () => {
           warehouse: settingsFixture.warehouse,
           bays: settingsFixture.bays,
           draftReceipts: [],
+          incomingBookings: [
+            {
+              id: 'bkg-501',
+              bookingCode: 'BKG-501',
+              buyerName: 'Lanka Fresh Buyers',
+              bayCode: 'C-01',
+              storageKind: 'cold',
+              requestedQtyKg: 600,
+              allocatedQtyKg: 0,
+              fromDate: '2026-10-22T00:00:00Z',
+              toDate: '2026-10-29T00:00:00Z',
+              durationDays: 7,
+              status: 'requested',
+            },
+            {
+              id: 'bkg-502',
+              bookingCode: 'BKG-502',
+              buyerName: 'Kandy Agro Mart',
+              bayCode: 'D-01',
+              storageKind: 'dry',
+              requestedQtyKg: 400,
+              allocatedQtyKg: 0,
+              fromDate: '2026-10-20T00:00:00Z',
+              toDate: '2026-10-24T00:00:00Z',
+              durationDays: 4,
+              status: 'rejected',
+            },
+          ],
           incomingDeliveries: [
             {
               id: 'del-1',
@@ -197,6 +225,12 @@ describe('WarehouseWorkspace', () => {
           ],
           plannedBooking: null,
         });
+      }
+      if (url === '/api/inventory/warehouse/bookings/bkg-501/approve' && method === 'POST') {
+        return jsonResponse({ ok: true });
+      }
+      if (url === '/api/inventory/warehouse/bookings/bkg-501/decline' && method === 'POST') {
+        return jsonResponse({ ok: true });
       }
       if (url === '/api/inventory/warehouse/incoming/del-2/confirm-handover' && method === 'POST') {
         return jsonResponse({ ok: true });
@@ -247,6 +281,9 @@ describe('WarehouseWorkspace', () => {
             },
           ],
         });
+      }
+      if (url === '/api/v1/notifications/unread-count' && method === 'GET') {
+        return jsonResponse({ unreadCount: 2 });
       }
       if (url.startsWith('/api/inventory/warehouse/transactions') && method === 'GET') {
         return jsonResponse({
@@ -313,6 +350,18 @@ describe('WarehouseWorkspace', () => {
     expect(await screen.findByRole('heading', { name: 'Incoming Stock' })).toBeInTheDocument();
     expect(screen.queryByText(/record goods received/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Booking & payment status/i)).not.toBeInTheDocument();
+    expect(await screen.findByText('BKG-501')).toBeInTheDocument();
+    expect(screen.getByText('BKG-502')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Record Stock' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Decline' })).toBeInTheDocument();
+    const [approvePendingBtn] = screen.getAllByRole('button', { name: 'Approve' });
+    await user.click(approvePendingBtn!);
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/inventory/warehouse/bookings/bkg-501/approve',
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
     expect(await screen.findByText('DEL-101')).toBeInTheDocument();
     expect(screen.getByText('DEL-102')).toBeInTheDocument();
 
@@ -382,6 +431,29 @@ describe('WarehouseWorkspace', () => {
     await user.click(screen.getByRole('button', { name: 'Transaction History' }));
     expect(await screen.findByRole('heading', { name: 'Transaction History' })).toBeInTheDocument();
     expect(await screen.findByText('No verified storage fee receipts')).toBeInTheDocument();
+
+    // Shared Account nav (exact 4 items in order) & unread bell badge
+    const accountNav = screen.getByRole('navigation', { name: 'Account navigation' });
+    const accountControls = Array.from(accountNav.querySelectorAll('a, button'));
+    expect(accountControls.map((el) => el.textContent?.replace(/\d+$/, '').trim())).toEqual([
+      'Profile',
+      'Notifications',
+      'Settings',
+      'Log Out',
+    ]);
+    expect(within(accountNav).getByRole('link', { name: /Notifications/i })).toHaveAttribute(
+      'href',
+      '/dashboard/notifications?workspace=warehouse_operator',
+    );
+    expect(
+      await screen.findByRole('button', { name: /Notifications \(2 unread\)/i }),
+    ).toBeInTheDocument();
+
+    // Shared Profile opens personal info only (no warehouse cards or Driver Information)
+    await user.click(within(accountNav).getByRole('button', { name: 'Profile' }));
+    expect(await screen.findByRole('button', { name: 'Edit Profile' })).toBeInTheDocument();
+    expect(screen.queryByText('Driver Information')).not.toBeInTheDocument();
+    expect(screen.queryByText('Dambulla Cold Store')).not.toBeInTheDocument();
 
     // Role switcher
     await user.click(screen.getByRole('button', { name: 'Switch workspace' }));
