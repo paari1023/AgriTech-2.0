@@ -4,7 +4,6 @@ import { useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormE
 import {
   AlertTriangle,
   Bug,
-  Calendar,
   Camera,
   CheckCircle2,
   Leaf,
@@ -12,7 +11,6 @@ import {
   Plus,
   Search,
   Sparkles,
-  Sun,
 } from 'lucide-react';
 import { Badge } from '@/components/ui';
 import type {
@@ -47,7 +45,6 @@ import {
   formatPersonContact,
   formatShortDate,
   resolveCropExtentUnit,
-  resolveUserRegionLabel,
 } from '../lib/format';
 import { prepareLeafPhotoForUpload } from '../lib/image-compression';
 import {
@@ -164,7 +161,82 @@ export function FarmerOverviewView({
     return Math.min(...activeCrops.map((c) => Math.max(0, daysUntil(c.expectedHarvestDate))));
   }, [activeCrops]);
 
-  const totalActivePlots = ownPlots.length + activeLeases.length;
+  const activeCropCountByPlotId = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const crop of activeCrops) {
+      const plotId = crop.landId || snapshot.plans.find((p) => p.id === crop.planId)?.landId || '';
+      if (!plotId) continue;
+      counts.set(plotId, (counts.get(plotId) ?? 0) + 1);
+    }
+    return counts;
+  }, [activeCrops, snapshot.plans]);
+
+  const uniqueActivePlots = useMemo(() => {
+    const byId = new Map<
+      string,
+      {
+        id: string;
+        title: string;
+        parcelReference?: string;
+        locationAddress: string;
+        extent: number;
+        extentUnit: Crop['extentUnit'];
+        ownership: 'Owned' | 'Leased';
+        ownerContact?: string;
+        cropCount: number;
+      }
+    >();
+
+    for (const plot of ownPlots) {
+      byId.set(plot.id, {
+        id: plot.id,
+        title: plot.title,
+        parcelReference: plot.parcelReference,
+        locationAddress: plot.locationAddress,
+        extent: plot.extent,
+        extentUnit: plot.extentUnit,
+        ownership: 'Owned',
+        cropCount: activeCropCountByPlotId.get(plot.id) ?? 0,
+      });
+    }
+
+    for (const agr of activeLeases) {
+      const existing = byId.get(agr.landId);
+      if (existing) {
+        if (existing.ownership === 'Leased') {
+          existing.extent = Number((existing.extent + (agr.requestedExtent || 0)).toFixed(2));
+        }
+        continue;
+      }
+      const linkedPlot = snapshot.plots.find((p) => p.id === agr.landId);
+      byId.set(agr.landId, {
+        id: agr.landId,
+        title: agr.plotTitle || linkedPlot?.title || 'Leased Plot',
+        parcelReference: agr.parcelReference || linkedPlot?.parcelReference,
+        locationAddress: linkedPlot?.locationAddress || '',
+        extent: agr.requestedExtent,
+        extentUnit: agr.extentUnit || linkedPlot?.extentUnit || 'acres',
+        ownership: 'Leased',
+        ownerContact:
+          agr.plotOwnerName || agr.plotOwnerPhone
+            ? formatPersonContact(agr.plotOwnerName, agr.plotOwnerPhone, 'Landowner')
+            : undefined,
+        cropCount: activeCropCountByPlotId.get(agr.landId) ?? 0,
+      });
+    }
+
+    return Array.from(byId.values());
+  }, [ownPlots, activeLeases, snapshot.plots, activeCropCountByPlotId]);
+
+  const uniqueOwnedCount = useMemo(
+    () => uniqueActivePlots.filter((p) => p.ownership === 'Owned').length,
+    [uniqueActivePlots],
+  );
+  const uniqueLeasedCount = useMemo(
+    () => uniqueActivePlots.filter((p) => p.ownership === 'Leased').length,
+    [uniqueActivePlots],
+  );
+  const totalActivePlots = uniqueActivePlots.length;
   const elapsedPrimaryDays = primaryCrop
     ? Math.min(primaryCrop.daysToHarvest || 110, Math.max(1, daysBetween(primaryCrop.plantedDate)))
     : 0;
@@ -179,10 +251,6 @@ export function FarmerOverviewView({
             and harvests.
           </p>
         </div>
-        <span className="cl-region-pill">
-          <Sun className="h-4 w-4 text-[#d69e2e]" aria-hidden="true" />
-          {resolveUserRegionLabel(snapshot, currentUserId, 'farmer')}
-        </span>
       </div>
 
       {/* Active Cultivation Hero Card */}
@@ -248,12 +316,13 @@ export function FarmerOverviewView({
       {/* 4 KPI Summary Cards */}
       <section className="cl-kpi-grid" aria-label="Farmer workspace summary">
         <article className="cl-kpi-card">
-          <p className="cl-kpi-label">Active Plots</p>
-          <p className="cl-kpi-value">
-            {totalActivePlots} {totalActivePlots === 1 ? 'Plot' : 'Plots'}
+          <p className="cl-kpi-label">Active Crops</p>
+          <p className="cl-kpi-value tabular-nums">
+            {activeCrops.length} {activeCrops.length === 1 ? 'Crop' : 'Crops'}
           </p>
-          <p className="cl-kpi-sub">
-            {activeLeases.length} leased · {ownPlots.length} own land
+          <p className="cl-kpi-sub tabular-nums">
+            Across {totalActivePlots} {totalActivePlots === 1 ? 'plot' : 'plots'} ·{' '}
+            {uniqueLeasedCount} leased · {uniqueOwnedCount} own land
           </p>
         </article>
         <article className="cl-kpi-card">
@@ -282,17 +351,76 @@ export function FarmerOverviewView({
         </article>
       </section>
 
-      {/* My Plots & Active Crops Table */}
+      {/* Listed Plots Card (deduplicated by plot, 1 plot -> many crops) */}
       <section className="cl-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg">My Plots &amp; Active Crops</h2>
-          <button
-            type="button"
-            className="text-xs font-semibold text-[#0f4021] hover:underline"
-            onClick={() => onNavigate('leasing')}
-          >
-            Browse verified land plots →
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg">Listed Plots</h2>
+            <span className="text-xs font-medium tabular-nums text-[#5d6658]">
+              ({uniqueLeasedCount} leased · {uniqueOwnedCount} own land)
+            </span>
+          </div>
+          <button type="button" className="cl-btn-link" onClick={() => onNavigate('leasing')}>
+            View my leases →
           </button>
+        </div>
+
+        {uniqueActivePlots.length === 0 ? (
+          <div className="mt-4 rounded-2xl border border-dashed border-[#0f4021]/20 bg-[#faf8f2] p-6 text-center">
+            <p className="font-semibold text-[#0f4021]">No active plots yet</p>
+            <p className="mt-1 text-sm text-[#5d6658]">
+              Lease a verified land plot or register your own farmland to start cultivation
+              planning.
+            </p>
+            <button
+              type="button"
+              className="cl-btn-primary mt-4"
+              onClick={() => onNavigate('leasing')}
+            >
+              Browse Available Land
+            </button>
+          </div>
+        ) : (
+          <div className="mt-4 grid gap-3">
+            {uniqueActivePlots.map((plot) => (
+              <div
+                key={plot.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#0f4021]/10 bg-[#faf8f2] px-4 py-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#17231a]">
+                    {plot.title}
+                    {plot.parcelReference ? ` · ${plot.parcelReference}` : ''}
+                  </p>
+                  <p className="mt-0.5 text-xs tabular-nums text-[#5d6658]">
+                    {plot.locationAddress ? `${plot.locationAddress} · ` : ''}
+                    {formatExtentWithUnit(plot.extent, plot.extentUnit)}
+                    {plot.ownerContact ? ` · Owner: ${plot.ownerContact}` : ''}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="cl-badge cl-badge-neutral tabular-nums">
+                    {plot.cropCount} {plot.cropCount === 1 ? 'crop' : 'crops'}
+                  </span>
+                  <Badge variant={plot.ownership === 'Owned' ? 'success' : 'warning'}>
+                    {plot.ownership}
+                  </Badge>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* My Active Crops Table */}
+      <section className="cl-card">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg">My Active Crops</h2>
+            <span className="text-xs font-medium tabular-nums text-[#5d6658]">
+              ({activeCrops.length} active {activeCrops.length === 1 ? 'crop' : 'crops'})
+            </span>
+          </div>
         </div>
 
         {farmerCrops.length === 0 && approvedPlans.length === 0 ? (
@@ -307,7 +435,7 @@ export function FarmerOverviewView({
               className="cl-btn-primary mt-4"
               onClick={() => onNavigate('plans')}
             >
-              Open Cultivation Plans
+              Add Cultivation Plan
             </button>
           </div>
         ) : (
@@ -315,11 +443,12 @@ export function FarmerOverviewView({
             <table className="cl-table">
               <thead>
                 <tr>
-                  <th>Plot / Crop</th>
+                  <th>Crop &amp; Parent Plot</th>
+                  <th>Planted Extent</th>
                   <th>Stage</th>
                   <th>Health Status</th>
-                  <th>Next Action</th>
                   <th>Harvest Window</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -327,6 +456,12 @@ export function FarmerOverviewView({
                   const elapsed = Math.max(1, daysBetween(crop.plantedDate));
                   const remaining = Math.max(0, daysUntil(crop.expectedHarvestDate));
                   const needsAction = crop.healthStatus !== 'healthy' || crop.alertLevel !== 'none';
+                  const parentPlot = snapshot.plots.find((p) => p.id === crop.landId);
+                  const cropExtentUnit = resolveCropExtentUnit(
+                    crop,
+                    snapshot.plots,
+                    snapshot.plans,
+                  );
                   return (
                     <tr
                       key={crop.id}
@@ -336,13 +471,26 @@ export function FarmerOverviewView({
                         onNavigate('monitoring');
                       }}
                     >
-                      <td className="font-semibold text-[#17231a]">
-                        {crop.plotTitle || 'Plot'} · {crop.cropName} ({crop.variety})
+                      <td>
+                        <p className="font-semibold text-[#17231a]">
+                          {crop.cropName} ({crop.variety})
+                        </p>
+                        <p className="text-xs text-[#5d6658]">
+                          {crop.plotTitle || parentPlot?.title || 'Plot'}
+                          {parentPlot?.parcelReference ? ` · ${parentPlot.parcelReference}` : ''}
+                        </p>
                       </td>
-                      <td className="text-[#4a5347]">
-                        {GROWTH_STAGE_LABELS[crop.growthStage] ||
-                          formatStatusBadge(crop.growthStage)}{' '}
-                        · Day {elapsed}
+                      <td className="whitespace-nowrap tabular-nums text-[#4a5347]">
+                        {formatExtentWithUnit(crop.plantedExtent, cropExtentUnit)}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <Badge variant="neutral">
+                          {GROWTH_STAGE_LABELS[crop.growthStage] ||
+                            formatStatusBadge(crop.growthStage)}
+                        </Badge>
+                        <span className="ml-1.5 text-xs tabular-nums text-[#5d6658]">
+                          Day {elapsed}
+                        </span>
                       </td>
                       <td>
                         {needsAction ? (
@@ -359,11 +507,21 @@ export function FarmerOverviewView({
                           </span>
                         )}
                       </td>
-                      <td className="text-[#17231a]">
-                        {crop.alertMessage || 'Routine canopy & irrigation check'}
-                      </td>
-                      <td className="whitespace-nowrap text-[#4a5347]">
+                      <td className="whitespace-nowrap tabular-nums text-[#4a5347]">
                         {formatShortDate(crop.expectedHarvestDate)} ({remaining} days)
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="cl-btn-link"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onSelectCrop(crop.id);
+                            onNavigate('monitoring');
+                          }}
+                        >
+                          Inspect
+                        </button>
                       </td>
                     </tr>
                   );
@@ -376,18 +534,37 @@ export function FarmerOverviewView({
                       className="cl-clickable-row"
                       onClick={() => onNavigate('monitoring')}
                     >
-                      <td className="font-semibold text-[#17231a]">
-                        {plan.plotTitle || 'Verified Plot'} · Field Prep
+                      <td>
+                        <p className="font-semibold text-[#17231a]">
+                          {plan.selectedCropName} ({plan.selectedVariety})
+                        </p>
+                        <p className="text-xs text-[#5d6658]">
+                          {plan.plotTitle || 'Verified Plot'} · Field Prep
+                        </p>
                       </td>
-                      <td className="text-[#4a5347]">Tilling &amp; Soil Prep</td>
+                      <td className="whitespace-nowrap tabular-nums text-[#4a5347]">
+                        {formatExtentWithUnit(plan.cultivableExtent, plan.extentUnit)}
+                      </td>
+                      <td>
+                        <Badge variant="neutral">Field Prep</Badge>
+                      </td>
                       <td>
                         <span className="cl-badge cl-badge-blue">Officer Approved</span>
                       </td>
-                      <td className="text-[#17231a]">
-                        Sowing ({plan.selectedCropName} · {plan.selectedVariety})
-                      </td>
                       <td className="whitespace-nowrap text-[#4a5347]">
                         Starts {formatShortDate(plan.plantingStartDate)}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="cl-btn-link"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onNavigate('monitoring');
+                          }}
+                        >
+                          Plant
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -477,7 +654,9 @@ export function FarmerPlansView({
     d.setDate(d.getDate() + 7);
     return d.toISOString().slice(0, 10);
   });
-  const [cultivableExtent, setCultivableExtent] = useState('2');
+  const [cultivableExtent, setCultivableExtent] = useState(() =>
+    String(Math.min(2, tenureOptions[0]?.maxExtent ?? 2)),
+  );
   const [irrigationPlan, setIrrigationPlan] = useState('');
   const [fertilizerPlan, setFertilizerPlan] = useState('');
   const [farmerNotes, setFarmerNotes] = useState('');
@@ -521,6 +700,13 @@ export function FarmerPlansView({
     setFormError('');
     if (!activeTenure) {
       setFormError('Verify an owned plot or activate a land lease before creating a plan.');
+      return;
+    }
+    const parsedExtent = Number(cultivableExtent);
+    if (parsedExtent > activeTenure.maxExtent) {
+      setFormError(
+        `Cultivable extent cannot exceed ${formatExtentWithUnit(activeTenure.maxExtent, activeTenure.unit)} for this plot.`,
+      );
       return;
     }
     const parsed = cultivationPlanSchema.safeParse({
@@ -609,16 +795,6 @@ export function FarmerPlansView({
                 submit for officer sign-off.
               </p>
             </div>
-            <button
-              type="button"
-              className="cl-btn-outline"
-              onClick={() => {
-                setShowBuilder(false);
-                setEditingPlanId(null);
-              }}
-            >
-              Close
-            </button>
           </div>
 
           {formError ? (
@@ -628,22 +804,7 @@ export function FarmerPlansView({
             </p>
           ) : null}
 
-          {tenureOptions.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#0f4021]/20 bg-[#faf8f2] p-5">
-              <p className="font-semibold text-[#0f4021]">No verified plot or active lease yet</p>
-              <p className="mt-1 text-sm text-[#5d6658]">
-                Lease a verified land plot first (or verify your own land plot) to unlock
-                cultivation planning.
-              </p>
-              <button
-                type="button"
-                className="cl-btn-primary mt-3"
-                onClick={() => onNavigate('leasing')}
-              >
-                Browse Available Land
-              </button>
-            </div>
-          ) : (
+          {tenureOptions.length > 0 ? (
             <form className="grid gap-4" onSubmit={(e) => void savePlan(e, true)}>
               <div className="grid gap-3.5 md:grid-cols-3">
                 <label className="grid gap-1 text-xs font-semibold text-[#0f4021] md:col-span-2">
@@ -651,7 +812,14 @@ export function FarmerPlansView({
                   <select
                     className="cl-select"
                     value={activeTenure?.key ?? ''}
-                    onChange={(e) => setSelectedTenureKey(e.target.value)}
+                    onChange={(e) => {
+                      const nextKey = e.target.value;
+                      setSelectedTenureKey(nextKey);
+                      const nextTenure = tenureOptions.find((item) => item.key === nextKey);
+                      if (nextTenure && Number(cultivableExtent) > nextTenure.maxExtent) {
+                        setCultivableExtent(String(nextTenure.maxExtent));
+                      }
+                    }}
                   >
                     {tenureOptions.map((item) => (
                       <option key={item.key} value={item.key}>
@@ -677,12 +845,12 @@ export function FarmerPlansView({
               </div>
 
               {recommendations.length > 0 ? (
-                <div className="rounded-2xl border border-[#4c8c3a]/25 bg-[#eef6ea] p-4">
-                  <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#1f5c2d]">
+                <div className="rounded-xl border border-[#4c8c3a]/25 bg-[#eef6ea] p-4">
+                  <p className="flex items-center gap-2 text-xs font-semibold text-[#1f5c2d]">
                     <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                     Agronomic Recommendations
                   </p>
-                  <div className="mt-2.5 flex flex-wrap gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     {recommendations.slice(0, 4).map((rec) => (
                       <button
                         key={rec.cropProfileId}
@@ -692,7 +860,7 @@ export function FarmerPlansView({
                           setSelectedCropName(rec.cropName);
                           setSelectedVariety(rec.recommendedVarieties[0] ?? 'Standard');
                         }}
-                        className="rounded-full border border-[#0f4021]/20 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0f4021] transition hover:bg-[#0f4021] hover:text-white"
+                        className="rounded-lg border border-[#0f4021]/20 bg-white px-3 py-1.5 text-xs font-medium tabular-nums text-[#0f4021] transition-colors hover:bg-[#0f4021] hover:text-white"
                       >
                         Use {rec.cropName} · Score {Math.round(rec.score)}% (
                         {Math.round(rec.expectedYieldKg).toLocaleString()} kg)
@@ -757,7 +925,7 @@ export function FarmerPlansView({
                   />
                 </label>
                 <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
-                  Cultivable Extent ({activeTenure?.unit ?? 'acres'})
+                  Cultivable Extent ({formatExtentUnit(activeTenure?.unit)})
                   <input
                     type="number"
                     step="0.1"
@@ -825,7 +993,7 @@ export function FarmerPlansView({
                 </button>
               </div>
             </form>
-          )}
+          ) : null}
         </section>
       ) : null}
 
@@ -986,7 +1154,11 @@ export function FarmerMonitoringView({
   // Plant new crop modal/drawer state
   const [showPlantForm, setShowPlantForm] = useState(false);
   const [plantPlanId, setPlantPlanId] = useState(approvedPlans[0]?.id ?? '');
-  const [plantedExtent, setPlantedExtent] = useState('2.5');
+  const selectedPlantPlan =
+    approvedPlans.find((p) => p.id === (plantPlanId || approvedPlans[0]?.id)) ?? approvedPlans[0];
+  const [plantedExtent, setPlantedExtent] = useState(() =>
+    String(approvedPlans[0]?.cultivableExtent ?? 2.5),
+  );
   const [plantedDate, setPlantedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [daysToHarvest, setDaysToHarvest] = useState('110');
 
@@ -1059,6 +1231,7 @@ export function FarmerMonitoringView({
       onError(new Error(msg));
     } finally {
       setCompressingPhoto(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   }
 
@@ -1126,12 +1299,21 @@ export function FarmerMonitoringView({
     event.preventDefault();
     const targetPlanId = plantPlanId || approvedPlans[0]?.id || '';
     const plan = approvedPlans.find((p) => p.id === targetPlanId);
+    const parsedExtent = Number(plantedExtent);
+    if (plan && parsedExtent > plan.cultivableExtent) {
+      onError(
+        new Error(
+          `Planted extent cannot exceed the approved plan limit (${formatExtentWithUnit(plan.cultivableExtent, plan.extentUnit)}).`,
+        ),
+      );
+      return;
+    }
     const parsed = createCropSchema.safeParse({
       planId: targetPlanId,
       cropProfileId: plan?.cropProfileId ?? '',
       cropName: plan?.selectedCropName ?? '',
       variety: plan?.selectedVariety ?? '',
-      plantedExtent: Number(plantedExtent),
+      plantedExtent: parsedExtent,
       plantedDate,
       daysToHarvest: Number(daysToHarvest || '0'),
     });
@@ -1179,6 +1361,18 @@ export function FarmerMonitoringView({
     event.preventDefault();
     if (!selectedCrop) return;
     setHarvestError('');
+    if (selectedCrop.growthStage === 'harvested') {
+      const msg = 'Final harvest has already been recorded for this crop.';
+      setHarvestError(msg);
+      onError(new Error(msg));
+      return;
+    }
+    if (selectedCrop.plantedDate && harvestDate < selectedCrop.plantedDate) {
+      const msg = `Harvest date cannot be earlier than the planted date (${selectedCrop.plantedDate}).`;
+      setHarvestError(msg);
+      onError(new Error(msg));
+      return;
+    }
     const parsedSurplus = surplusQtyKg.trim() === '' ? null : Number(surplusQtyKg);
     if (parsedSurplus !== null && Number.isNaN(parsedSurplus)) {
       setHarvestError('Surplus quantity must be a valid number.');
@@ -1264,15 +1458,19 @@ export function FarmerMonitoringView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="cl-region-pill">
-            <Sun className="h-4 w-4 text-[#d69e2e]" aria-hidden="true" />
-            {resolveUserRegionLabel(snapshot, currentUserId, 'farmer')}
-          </span>
           {approvedPlans.length > 0 ? (
             <button
               type="button"
               className="cl-btn-primary"
-              onClick={() => setShowPlantForm((v) => !v)}
+              onClick={() => {
+                setShowPlantForm((v) => {
+                  const next = !v;
+                  if (next && selectedPlantPlan) {
+                    setPlantedExtent(String(selectedPlantPlan.cultivableExtent));
+                  }
+                  return next;
+                });
+              }}
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Plant Crop
@@ -1299,7 +1497,14 @@ export function FarmerMonitoringView({
               <select
                 className="cl-select"
                 value={plantPlanId || approvedPlans[0]?.id || ''}
-                onChange={(e) => setPlantPlanId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setPlantPlanId(nextId);
+                  const nextPlan = approvedPlans.find((p) => p.id === nextId);
+                  if (nextPlan) {
+                    setPlantedExtent(String(nextPlan.cultivableExtent));
+                  }
+                }}
               >
                 {approvedPlans.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -1309,11 +1514,12 @@ export function FarmerMonitoringView({
               </select>
             </label>
             <label className="grid gap-1 text-xs font-semibold text-[#0f4021]">
-              Planted Extent
+              Planted Extent ({formatExtentUnit(selectedPlantPlan?.extentUnit)})
               <input
                 type="number"
                 step="0.1"
                 min="0.1"
+                max={selectedPlantPlan?.cultivableExtent}
                 className="cl-input"
                 value={plantedExtent}
                 onChange={(e) => setPlantedExtent(e.target.value)}
@@ -1436,7 +1642,7 @@ export function FarmerMonitoringView({
                 ) : null}
 
                 {/* 4-Stage Milestone Breakdown */}
-                <div className="grid gap-2.5 border-t border-[#0f4021]/10 pt-3">
+                <div className="grid gap-3 border-t border-[#0f4021]/10 pt-4">
                   {stageMilestones.map((row) => {
                     const isCurrent = row.status === 'current';
                     const isDone = row.status === 'completed';
@@ -1444,18 +1650,24 @@ export function FarmerMonitoringView({
                       <div
                         key={row.label}
                         className={`flex items-center justify-between gap-3 text-sm ${
-                          isCurrent ? 'font-bold text-[#17231a]' : 'text-[#4a5347]'
+                          isCurrent ? 'font-semibold text-[#17231a]' : 'text-[#4a5347]'
                         }`}
                       >
                         <div className="flex items-center gap-4">
-                          <span className="w-24 text-xs">{row.range}</span>
+                          <span className="w-24 text-xs tabular-nums text-[#5d6658]">
+                            {row.range}
+                          </span>
                           <span>{row.label}</span>
                         </div>
                         {isDone ? (
-                          <span className="text-xs font-semibold text-[#1f5c2d]">✓ Completed</span>
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1f5c2d]">
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            Completed
+                          </span>
                         ) : isCurrent ? (
-                          <span className="text-xs font-semibold text-[#1f5c2d]">
-                            ● Active · Day {elapsedDays}
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-[#1f5c2d]">
+                            <span className="cropland-live-dot" aria-hidden="true" />
+                            Active · Day {elapsedDays}
                           </span>
                         ) : (
                           <span className="text-xs text-[#7c8477]">Upcoming</span>
@@ -1477,6 +1689,7 @@ export function FarmerMonitoringView({
                 </button>
                 <button
                   type="button"
+                  disabled={selectedCrop.growthStage === 'harvested'}
                   className="cl-btn-outline w-full"
                   onClick={() => setShowHarvestForm((v) => !v)}
                 >
@@ -1746,6 +1959,7 @@ export function FarmerMonitoringView({
                   Harvest Date
                   <input
                     type="date"
+                    min={selectedCrop.plantedDate || undefined}
                     className="cl-input"
                     value={harvestDate}
                     onChange={(e) => setHarvestDate(e.target.value)}
@@ -1896,13 +2110,31 @@ export function FarmerLeasingView({
 }) {
   const requestLeaseMutation = useRequestLeaseAgreement();
   const withdrawLeaseMutation = useWithdrawLeaseAgreement();
-  const [selectedLandId, setSelectedLandId] = useState(snapshot.marketPlots[0]?.id ?? '');
+
+  const availableMarketPlots = useMemo(
+    () =>
+      snapshot.marketPlots.filter(
+        (p) =>
+          p.verificationStatus === 'verified' &&
+          p.availability &&
+          p.ownerId.toLowerCase() !== currentUserId.toLowerCase(),
+      ),
+    [snapshot.marketPlots, currentUserId],
+  );
+
+  const [selectedLandId, setSelectedLandId] = useState(availableMarketPlots[0]?.id ?? '');
+  const selectedMarketPlot =
+    availableMarketPlots.find((p) => p.id === selectedLandId) ?? availableMarketPlots[0];
   const [agreementType, setAgreementType] = useState<AgreementType>('fixed_lease');
-  const [requestedExtent, setRequestedExtent] = useState('1.5');
-  const [leaseMonths, setLeaseMonths] = useState('6');
+  const [requestedExtent, setRequestedExtent] = useState(
+    String(selectedMarketPlot ? Math.min(2, selectedMarketPlot.extent) : 1),
+  );
+  const [leaseMonths, setLeaseMonths] = useState(String(selectedMarketPlot?.minLeaseMonths ?? 6));
   const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [proposedCrop, setProposedCrop] = useState('Paddy');
-  const [fixedAmountLkr, setFixedAmountLkr] = useState('65000');
+  const [fixedAmountLkr, setFixedAmountLkr] = useState(
+    String(selectedMarketPlot?.leaseRateLkr || 65000),
+  );
   const [profitSharePercentage, setProfitSharePercentage] = useState('0');
   const [description, setDescription] = useState('');
   const [leaseFormError, setLeaseFormError] = useState('');
@@ -1912,13 +2144,23 @@ export function FarmerLeasingView({
   );
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
 
-  const selectedMarketPlot =
-    snapshot.marketPlots.find((p) => p.id === selectedLandId) ?? snapshot.marketPlots[0];
-
   const farmerAgreements = useMemo(
     () => snapshot.agreements.filter((a) => a.farmerId === currentUserId),
     [snapshot.agreements, currentUserId],
   );
+
+  function handleSelectPlot(plotId: string) {
+    setSelectedLandId(plotId);
+    setLeaseFormError('');
+    const chosen = availableMarketPlots.find((p) => p.id === plotId);
+    if (chosen) {
+      setRequestedExtent(String(Math.min(2, chosen.extent)));
+      setLeaseMonths(String(chosen.minLeaseMonths));
+      if (agreementType !== 'profit_share') {
+        setFixedAmountLkr(String(chosen.leaseRateLkr || 65000));
+      }
+    }
+  }
 
   function handleAgreementTypeChange(nextType: AgreementType) {
     setAgreementType(nextType);
@@ -1942,28 +2184,38 @@ export function FarmerLeasingView({
   async function submitLeaseRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLeaseFormError('');
-    const targetLandId = selectedMarketPlot?.id || '';
+    if (!selectedMarketPlot) {
+      const msg =
+        'Select a verified plot published by another landowner before requesting a lease.';
+      setLeaseFormError(msg);
+      onError(new Error(msg));
+      return;
+    }
+    if (selectedMarketPlot.ownerId.toLowerCase() === currentUserId.toLowerCase()) {
+      const msg = 'You cannot request a lease on a plot you already own.';
+      setLeaseFormError(msg);
+      onError(new Error(msg));
+      return;
+    }
     const parsedExtent = Number(requestedExtent);
     const parsedMonths = Number(leaseMonths);
-    if (selectedMarketPlot) {
-      if (parsedExtent > selectedMarketPlot.extent) {
-        const msg = `Requested extent cannot exceed plot extent (${formatExtentWithUnit(selectedMarketPlot.extent, selectedMarketPlot.extentUnit)}).`;
-        setLeaseFormError(msg);
-        onError(new Error(msg));
-        return;
-      }
-      if (
-        parsedMonths < selectedMarketPlot.minLeaseMonths ||
-        parsedMonths > selectedMarketPlot.maxLeaseMonths
-      ) {
-        const msg = `Lease duration must be between ${selectedMarketPlot.minLeaseMonths} and ${selectedMarketPlot.maxLeaseMonths} months for this plot.`;
-        setLeaseFormError(msg);
-        onError(new Error(msg));
-        return;
-      }
+    if (parsedExtent > selectedMarketPlot.extent) {
+      const msg = `Requested extent cannot exceed plot extent (${formatExtentWithUnit(selectedMarketPlot.extent, selectedMarketPlot.extentUnit)}).`;
+      setLeaseFormError(msg);
+      onError(new Error(msg));
+      return;
+    }
+    if (
+      parsedMonths < selectedMarketPlot.minLeaseMonths ||
+      parsedMonths > selectedMarketPlot.maxLeaseMonths
+    ) {
+      const msg = `Lease duration must be between ${selectedMarketPlot.minLeaseMonths} and ${selectedMarketPlot.maxLeaseMonths} months for this plot.`;
+      setLeaseFormError(msg);
+      onError(new Error(msg));
+      return;
     }
     const parsed = createAgreementSchema.safeParse({
-      landId: targetLandId,
+      landId: selectedMarketPlot.id,
       agreementType,
       requestedExtent: parsedExtent,
       leaseMonths: parsedMonths,
@@ -1999,8 +2251,8 @@ export function FarmerLeasingView({
         <div>
           <h1>Available Verified Land</h1>
           <p className="cl-page-subtitle">
-            Browse plots verified by both Land Registry and Environmental Authority and submit lease
-            proposals.
+            Browse plots verified by both Land Registry and Environmental Authority, submit lease
+            proposals, and track your active tenures.
           </p>
         </div>
       </div>
@@ -2008,78 +2260,68 @@ export function FarmerLeasingView({
       <div className="grid gap-5 lg:grid-cols-12">
         <section className="cl-card grid content-start gap-4 lg:col-span-7">
           <h2 className="text-lg">Verified Plots Open for Lease</h2>
-          {snapshot.marketPlots.length === 0 ? (
+          {availableMarketPlots.length === 0 ? (
             <p className="text-sm text-[#5d6658]">
-              No verified plots are currently published for lease.
+              No verified plots from other landowners are currently published for lease.
             </p>
           ) : (
             <div className="grid gap-3">
-              {snapshot.marketPlots.map((plot) => (
-                <article
-                  key={plot.id}
-                  className={`rounded-2xl border p-4 transition ${
-                    (selectedLandId || snapshot.marketPlots[0]?.id) === plot.id
-                      ? 'border-[#0f4021] bg-[#f3f8ef]'
-                      : 'border-[#0f4021]/10 bg-[#fffdf8]'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-bold text-[#17231a]">
-                        {plot.title} · {plot.parcelReference}
-                      </h3>
-                      <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#5d6658]">
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                          {plot.locationAddress}
-                        </span>
-                        <span>· {formatExtentWithUnit(plot.extent, plot.extentUnit)}</span>
-                        <span>· {SOIL_TYPE_LABELS[plot.soilType] || plot.soilType}</span>
-                        <span>
-                          · {IRRIGATION_LABELS[plot.irrigationSource] || plot.irrigationSource}
-                        </span>
-                      </p>
-                      <p className="mt-1 text-xs text-[#5d6658]">
-                        Owner:{' '}
-                        <strong>
-                          {formatPersonContact(
-                            plot.ownerName,
-                            plot.ownerPhone,
-                            'Verified Landowner',
-                          )}
-                        </strong>{' '}
-                        · Term: {plot.minLeaseMonths}–{plot.maxLeaseMonths} months
-                      </p>
+              {availableMarketPlots.map((plot) => {
+                const isSelected = selectedMarketPlot?.id === plot.id;
+                return (
+                  <article
+                    key={plot.id}
+                    className={`rounded-2xl border p-4 transition ${
+                      isSelected
+                        ? 'border-[#0f4021] bg-[#f3f8ef]'
+                        : 'border-[#0f4021]/10 bg-[#fffdf8]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-[#17231a]">
+                          {plot.title}
+                          {plot.parcelReference ? ` · ${plot.parcelReference}` : ''}
+                        </h3>
+                        <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#5d6658]">
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                            {plot.locationAddress}
+                          </span>
+                          <span>· {formatExtentWithUnit(plot.extent, plot.extentUnit)}</span>
+                          <span>· {SOIL_TYPE_LABELS[plot.soilType] || plot.soilType}</span>
+                          <span>
+                            · {IRRIGATION_LABELS[plot.irrigationSource] || plot.irrigationSource}
+                          </span>
+                        </p>
+                        {plot.ownerName || plot.ownerPhone ? (
+                          <p className="mt-1 text-xs text-[#5d6658]">
+                            Owner:{' '}
+                            {formatPersonContact(plot.ownerName, plot.ownerPhone, 'Landowner')}
+                          </p>
+                        ) : null}
+                      </div>
+                      <span className="cl-badge cl-badge-green">
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Dual Verified
+                      </span>
                     </div>
-                    <span className="cl-badge cl-badge-green">✓ Dual Verified</span>
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-[#0f4021]">
-                      LKR {Math.round(plot.leaseRateLkr).toLocaleString()} / season
-                    </span>
-                    <button
-                      type="button"
-                      className="cl-btn-outline"
-                      onClick={() => {
-                        setSelectedLandId(plot.id);
-                        setFixedAmountLkr(String(plot.leaseRateLkr || 65000));
-                        setRequestedExtent((prev) =>
-                          String(Math.min(Number(prev) || plot.extent, plot.extent)),
-                        );
-                        setLeaseMonths((prev) => {
-                          const current = Number(prev) || plot.minLeaseMonths;
-                          return String(
-                            Math.min(plot.maxLeaseMonths, Math.max(plot.minLeaseMonths, current)),
-                          );
-                        });
-                        setLeaseFormError('');
-                      }}
-                    >
-                      Select Plot
-                    </button>
-                  </div>
-                </article>
-              ))}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#0f4021]/10 pt-2.5 text-xs">
+                      <span className="font-semibold text-[#17231a]">
+                        LKR {Math.round(plot.leaseRateLkr).toLocaleString()} / season ·{' '}
+                        {plot.minLeaseMonths}–{plot.maxLeaseMonths} months
+                      </span>
+                      <button
+                        type="button"
+                        className={isSelected ? 'cl-btn-primary' : 'cl-btn-outline'}
+                        onClick={() => handleSelectPlot(plot.id)}
+                      >
+                        {isSelected ? 'Selected' : 'Select Plot'}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
@@ -2099,6 +2341,7 @@ export function FarmerLeasingView({
                 className="cl-select"
                 value={agreementType}
                 onChange={(e) => handleAgreementTypeChange(e.target.value as AgreementType)}
+                disabled={!selectedMarketPlot}
               >
                 {Object.entries(AGREEMENT_TYPE_LABELS).map(([k, lbl]) => (
                   <option key={k} value={k}>
@@ -2118,6 +2361,7 @@ export function FarmerLeasingView({
                   className="cl-input"
                   value={requestedExtent}
                   onChange={(e) => setRequestedExtent(e.target.value)}
+                  disabled={!selectedMarketPlot}
                   required
                 />
               </label>
@@ -2134,6 +2378,7 @@ export function FarmerLeasingView({
                   className="cl-input"
                   value={leaseMonths}
                   onChange={(e) => setLeaseMonths(e.target.value)}
+                  disabled={!selectedMarketPlot}
                   required
                 />
               </label>
@@ -2146,6 +2391,7 @@ export function FarmerLeasingView({
                   className="cl-input"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
+                  disabled={!selectedMarketPlot}
                   required
                 />
               </label>
@@ -2155,6 +2401,7 @@ export function FarmerLeasingView({
                   className="cl-input"
                   value={proposedCrop}
                   onChange={(e) => setProposedCrop(e.target.value)}
+                  disabled={!selectedMarketPlot}
                   required
                 />
               </label>
@@ -2168,6 +2415,7 @@ export function FarmerLeasingView({
                   className="cl-input"
                   value={fixedAmountLkr}
                   onChange={(e) => setFixedAmountLkr(e.target.value)}
+                  disabled={!selectedMarketPlot}
                   required
                 />
               </label>
@@ -2183,6 +2431,7 @@ export function FarmerLeasingView({
                   className="cl-input"
                   value={profitSharePercentage}
                   onChange={(e) => setProfitSharePercentage(e.target.value)}
+                  disabled={!selectedMarketPlot}
                   required
                 />
               </label>
@@ -2195,22 +2444,27 @@ export function FarmerLeasingView({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Cultivation schedule, irrigation care, or handover terms"
+                disabled={!selectedMarketPlot}
               />
             </label>
             <button
               type="submit"
-              disabled={submitting || snapshot.marketPlots.length === 0}
-              className="cl-btn-primary mt-1 w-full"
+              disabled={submitting || !selectedMarketPlot}
+              className="cl-btn-primary"
             >
-              {submitting ? 'Submitting…' : 'Submit Lease Request'}
+              {submitting ? 'Submitting Proposal…' : 'Submit Lease Request'}
             </button>
           </form>
         </section>
       </div>
 
-      {farmerAgreements.length > 0 ? (
-        <section className="cl-card grid gap-3">
-          <h2 className="text-lg">My Lease Requests &amp; Active Tenures</h2>
+      <section className="cl-card grid gap-3">
+        <h2 className="text-lg">My Lease Requests &amp; Active Tenures</h2>
+        {farmerAgreements.length === 0 ? (
+          <p className="text-sm text-[#5d6658]">
+            No lease requests or active tenures recorded yet.
+          </p>
+        ) : (
           <div className="grid gap-3">
             {farmerAgreements.map((agr) => (
               <div
@@ -2256,8 +2510,8 @@ export function FarmerLeasingView({
               </div>
             ))}
           </div>
-        </section>
-      ) : null}
+        )}
+      </section>
 
       <ConfirmActionDialog
         open={Boolean(pendingWithdrawAgreement)}
@@ -2328,10 +2582,6 @@ export function FarmerTransactionsView({
             LKR.
           </p>
         </div>
-        <span className="cl-region-pill">
-          <Calendar className="h-4 w-4 text-[#1f5c2d]" aria-hidden="true" />
-          {resolveUserRegionLabel(snapshot, currentUserId, 'farmer')}
-        </span>
       </div>
 
       <section className="cl-card grid gap-4">

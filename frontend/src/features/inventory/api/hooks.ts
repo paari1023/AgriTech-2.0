@@ -106,6 +106,30 @@ export function useConfirmWarehouseHandover() {
   });
 }
 
+export function useApproveStorageBooking() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: warehouseApi.approveBooking,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: warehouseKeys.receiving() });
+      void queryClient.invalidateQueries({ queryKey: warehouseKeys.capacity() });
+      void queryClient.invalidateQueries({ queryKey: warehouseKeys.settings() });
+    },
+  });
+}
+
+export function useDeclineStorageBooking() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: warehouseApi.declineBooking,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: warehouseKeys.receiving() });
+      void queryClient.invalidateQueries({ queryKey: warehouseKeys.capacity() });
+      void queryClient.invalidateQueries({ queryKey: warehouseKeys.settings() });
+    },
+  });
+}
+
 export function useApproveDeallocation() {
   const queryClient = useQueryClient();
   return useMutation({

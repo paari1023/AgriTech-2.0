@@ -28,7 +28,9 @@ import type {
   RecordHarvestPayload,
   RecordObservationPayload,
   ReviewPlanPayload,
+  UpdatePlotDetailsPayload,
   UpdateTaskStatusPayload,
+  UploadPlotDocumentPayload,
   VerifyOwnershipPayload,
   VerifySuitabilityPayload,
 } from '../schemas';
@@ -45,6 +47,9 @@ export const listPlots = (availableOnly = false, signal?: AbortSignal) =>
 export const registerLandPlot = (payload: CreatePlotPayload) =>
   api.post<{ plot: LandPlot }>('/api/cropland/plots', payload);
 
+export const updateLandPlotDetails = (plotId: string, payload: UpdatePlotDetailsPayload) =>
+  api.patch<{ plot: LandPlot }>(`/api/cropland/plots/${encodeURIComponent(plotId)}`, payload);
+
 export const verifyPlotOwnership = (plotId: string, payload: VerifyOwnershipPayload) =>
   api.post<{ plot: LandPlot }>(
     `/api/cropland/plots/${encodeURIComponent(plotId)}/verify-ownership`,
@@ -54,6 +59,12 @@ export const verifyPlotOwnership = (plotId: string, payload: VerifyOwnershipPayl
 export const verifyPlotSuitability = (plotId: string, payload: VerifySuitabilityPayload) =>
   api.post<{ plot: LandPlot }>(
     `/api/cropland/plots/${encodeURIComponent(plotId)}/verify-suitability`,
+    payload,
+  );
+
+export const uploadPlotDocument = (plotId: string, payload: UploadPlotDocumentPayload) =>
+  api.post<{ plot: LandPlot }>(
+    `/api/cropland/plots/${encodeURIComponent(plotId)}/documents`,
     payload,
   );
 

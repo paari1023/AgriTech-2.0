@@ -65,6 +65,8 @@ func mapInventoryPGError(err error) error {
 			return domain.ErrHandoverNotReady
 		case "AG304":
 			return domain.ErrDeallocationNotPending
+		case "AG305":
+			return domain.ErrBookingNotPending
 		case "22P02", "22023", "23514":
 			return domain.ErrInvalidInput
 		}
@@ -217,6 +219,20 @@ func (r *WarehouseRepository) ConfirmHandover(ctx context.Context, operatorID, d
 	})
 }
 
+func (r *WarehouseRepository) ApproveBooking(ctx context.Context, operatorID, bookingID string) error {
+	return r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
+		var ok bool
+		return tx.QueryRow(ctx, `SELECT inventory.approve_storage_booking($1::uuid)`, bookingID).Scan(&ok)
+	})
+}
+
+func (r *WarehouseRepository) DeclineBooking(ctx context.Context, operatorID, bookingID string) error {
+	return r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
+		var ok bool
+		return tx.QueryRow(ctx, `SELECT inventory.decline_storage_booking($1::uuid)`, bookingID).Scan(&ok)
+	})
+}
+
 func (r *WarehouseRepository) ApproveDeallocation(ctx context.Context, operatorID, bookingID string) error {
 	return r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
 		var ok bool
@@ -229,6 +245,7 @@ func (r *WarehouseRepository) GetReceivingOverview(ctx context.Context, operator
 		Bays:               []domain.WarehouseBay{},
 		DraftReceipts:      []domain.StockMovement{},
 		IncomingDeliveries: []domain.IncomingDelivery{},
+		IncomingBookings:   []domain.IncomingStorageBooking{},
 	}
 	err := r.withTx(ctx, operatorID, func(tx pgx.Tx) error {
 		wh, err := r.loadWarehouseTx(ctx, tx, operatorID, warehouseID)
@@ -256,6 +273,12 @@ func (r *WarehouseRepository) GetReceivingOverview(ctx context.Context, operator
 			return err
 		}
 		out.IncomingDeliveries = incoming
+
+		incomingBookings, err := r.loadIncomingBookingsTx(ctx, tx, wh.ID)
+		if err != nil {
+			return err
+		}
+		out.IncomingBookings = incomingBookings
 
 		bookings, err := r.loadUnconfirmedBookingsTx(ctx, tx, wh.ID, wh.WarehouseCode)
 		if err != nil {
@@ -709,6 +732,19 @@ func (r *WarehouseRepository) loadCapacityTx(ctx context.Context, tx pgx.Tx, wh 
 		return domain.CapacitySnapshot{}, err
 	}
 
+	var coldAllocatedKg, dryAllocatedKg float64
+	if err := tx.QueryRow(ctx, `
+		SELECT
+			COALESCE(SUM(CASE WHEN LOWER(COALESCE(bp.storage_kind, 'dry')) = 'cold' THEN COALESCE(NULLIF(sb.allocated_qty, 0), sb.requested_qty, 0) ELSE 0 END), 0)::double precision,
+			COALESCE(SUM(CASE WHEN LOWER(COALESCE(bp.storage_kind, 'dry')) <> 'cold' THEN COALESCE(NULLIF(sb.allocated_qty, 0), sb.requested_qty, 0) ELSE 0 END), 0)::double precision
+		FROM inventory.storage_bookings sb
+		LEFT JOIN inventory.bay_profiles bp ON bp.id = sb.bay_id
+		WHERE sb.warehouse_id = $1::uuid
+		  AND LOWER(COALESCE(sb.status, '')) IN ('allocated', 'confirmed', 'active', 'deallocation_requested')
+	`, wh.ID).Scan(&coldAllocatedKg, &dryAllocatedKg); err != nil {
+		return domain.CapacitySnapshot{}, err
+	}
+
 	if coldPostedKg < 0 {
 		coldPostedKg = 0
 	}
@@ -716,8 +752,8 @@ func (r *WarehouseRepository) loadCapacityTx(ctx context.Context, tx pgx.Tx, wh 
 		dryPostedKg = 0
 	}
 
-	coldUsedT := math.Round((coldPostedKg/1000)*10) / 10
-	dryUsedT := math.Round((dryPostedKg/1000)*10) / 10
+	coldUsedT := math.Round(((coldPostedKg+coldAllocatedKg)/1000)*100) / 100
+	dryUsedT := math.Round(((dryPostedKg+dryAllocatedKg)/1000)*100) / 100
 	coldTotalT := wh.ColdCapacityTonnes
 	dryTotalT := wh.DryCapacityTonnes
 	totalCapT := coldTotalT + dryTotalT
@@ -725,9 +761,9 @@ func (r *WarehouseRepository) loadCapacityTx(ctx context.Context, tx pgx.Tx, wh 
 		totalCapT = wh.TotalCapacityTonnes
 	}
 
-	coldAvailT := math.Max(0, math.Round((coldTotalT-coldUsedT)*10)/10)
-	dryAvailT := math.Max(0, math.Round((dryTotalT-dryUsedT)*10)/10)
-	totalUsedT := math.Round((coldUsedT+dryUsedT)*10) / 10
+	coldAvailT := math.Max(0, math.Round((coldTotalT-coldUsedT)*100)/100)
+	dryAvailT := math.Max(0, math.Round((dryTotalT-dryUsedT)*100)/100)
+	totalUsedT := math.Round((coldUsedT+dryUsedT)*100) / 100
 
 	pct := func(used, total float64) int {
 		if total <= 0 {
@@ -881,6 +917,51 @@ func (r *WarehouseRepository) loadMovementsTx(ctx context.Context, tx pgx.Tx, wa
 			return nil, err
 		}
 		items = append(items, m)
+	}
+	return items, rows.Err()
+}
+
+func (r *WarehouseRepository) loadIncomingBookingsTx(ctx context.Context, tx pgx.Tx, warehouseID string) ([]domain.IncomingStorageBooking, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT
+			sb.id::text,
+			COALESCE(NULLIF(sb.booking_code, ''), 'BKG-' || UPPER(LEFT(sb.id::text, 5))),
+			COALESCE(NULLIF(p.display_name, ''), 'Buyer'),
+			COALESCE(NULLIF(bp.bay_code, ''), NULLIF(bp.type, ''), 'General Area'),
+			COALESCE(bp.storage_kind, 'dry'),
+			COALESCE(sb.requested_qty, 0)::double precision,
+			COALESCE(sb.allocated_qty, 0)::double precision,
+			sb.from_date,
+			sb.to_date,
+			CASE WHEN sb.from_date IS NOT NULL AND sb.to_date IS NOT NULL THEN GREATEST(1, (sb.to_date - sb.from_date)) ELSE 1 END,
+			LOWER(COALESCE(sb.status, 'requested')),
+			COALESCE(sb.notes, '')
+		FROM inventory.storage_bookings sb
+		LEFT JOIN inventory.bay_profiles bp ON bp.id = sb.bay_id
+		LEFT JOIN identity.profiles p ON p.id = sb.requester_id
+		WHERE sb.warehouse_id = $1::uuid
+		ORDER BY
+			CASE WHEN LOWER(COALESCE(sb.status, 'requested')) IN ('requested', 'pending', 'planned') THEN 0 ELSE 1 END,
+			sb.created_at DESC,
+			sb.id DESC
+		LIMIT 50
+	`, warehouseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := []domain.IncomingStorageBooking{}
+	for rows.Next() {
+		var b domain.IncomingStorageBooking
+		if err := rows.Scan(
+			&b.ID, &b.BookingCode, &b.BuyerName, &b.BayCode, &b.StorageKind,
+			&b.RequestedQtyKg, &b.AllocatedQtyKg, &b.FromDate, &b.ToDate,
+			&b.DurationDays, &b.Status, &b.Notes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, b)
 	}
 	return items, rows.Err()
 }

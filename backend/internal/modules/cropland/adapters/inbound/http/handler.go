@@ -15,7 +15,11 @@ import (
 	"github.com/paari1023/AgriTech/backend/internal/shared/httpx"
 )
 
-const MaxPhotoRequestBodyBytes = 512 << 10
+const (
+	MaxPhotoRequestBodyBytes    = 512 << 10
+	MaxDocumentRequestBodyBytes = 7 << 20  // Allows up to 5 MB file encoded as base64 JSON payload
+	MaxMultiDocRequestBodyBytes = 14 << 20 // Allows two 5 MB documents encoded as base64 JSON payload
+)
 
 type SecurityBoundary interface {
 	Authenticate(http.Handler) http.Handler
@@ -44,8 +48,10 @@ func (h *Handler) Register(mux *http.ServeMux) {
 
 	mux.Handle("GET /api/cropland/plots", h.read(h.listPlots))
 	mux.Handle("POST /api/cropland/plots", h.mutate(h.registerPlot, domain.RoleLandowner, domain.RoleFarmer))
+	mux.Handle("PATCH /api/cropland/plots/{plotId}", h.mutate(h.updatePlotDetails, domain.RoleLandowner, domain.RoleFarmer))
 	mux.Handle("POST /api/cropland/plots/{plotId}/verify-ownership", h.mutate(h.verifyOwnership, domain.RoleLandRegistryOfficer))
 	mux.Handle("POST /api/cropland/plots/{plotId}/verify-suitability", h.mutate(h.verifySuitability, domain.RoleEnvironmentalOfficer))
+	mux.Handle("POST /api/cropland/plots/{plotId}/documents", h.mutate(h.uploadPlotDocument, domain.RoleLandowner))
 	mux.Handle("POST /api/cropland/plots/{plotId}/availability", h.mutate(h.setPlotAvailability, domain.RoleLandowner, domain.RoleFarmer))
 	mux.Handle("GET /api/cropland/plots/{plotId}/recommendations", h.read(h.recommendPlotCrops))
 	mux.Handle("GET /api/cropland/plots/{plotId}/soil-readings", h.read(h.listPlotSoilReadings))
@@ -106,14 +112,14 @@ func allowedMethodsForPath(path string) string {
 			return "POST"
 		}
 	case 2:
-		if parts[0] == "plans" && parts[1] != "" {
+		if (parts[0] == "plans" || parts[0] == "plots") && parts[1] != "" {
 			return "PATCH"
 		}
 	case 3:
 		switch parts[0] {
 		case "plots":
 			switch parts[2] {
-			case "verify-ownership", "verify-suitability", "availability":
+			case "verify-ownership", "verify-suitability", "documents", "availability":
 				return "POST"
 			case "recommendations":
 				return "GET"
@@ -229,47 +235,113 @@ func (h *Handler) registerPlot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		RegionID         string   `json:"regionId"`
-		Title            string   `json:"title"`
-		ParcelReference  string   `json:"parcelReference"`
-		DeedReference    string   `json:"deedReference"`
-		LocationAddress  string   `json:"locationAddress"`
-		Extent           float64  `json:"extent"`
-		ExtentUnit       string   `json:"extentUnit"`
-		SoilType         string   `json:"soilType"`
-		IrrigationSource string   `json:"irrigationSource"`
-		Latitude         *float64 `json:"latitude"`
-		Longitude        *float64 `json:"longitude"`
-		Description      string   `json:"description"`
-		LeaseRateLKR     float64  `json:"leaseRateLkr"`
-		MinLeaseMonths   int      `json:"minLeaseMonths"`
-		MaxLeaseMonths   int      `json:"maxLeaseMonths"`
+		RegionID            string                     `json:"regionId"`
+		Title               string                     `json:"title"`
+		ParcelReference     string                     `json:"parcelReference"`
+		DeedReference       string                     `json:"deedReference"`
+		LocationAddress     string                     `json:"locationAddress"`
+		AddressLine1        string                     `json:"addressLine1"`
+		AddressLine2        string                     `json:"addressLine2"`
+		AddressCity         string                     `json:"addressCity"`
+		AddressPostalCode   string                     `json:"addressPostalCode"`
+		LocationPlaceID     string                     `json:"locationPlaceId"`
+		Extent              float64                    `json:"extent"`
+		ExtentUnit          string                     `json:"extentUnit"`
+		SoilType            string                     `json:"soilType"`
+		IrrigationSource    string                     `json:"irrigationSource"`
+		Description         string                     `json:"description"`
+		LeaseRateLKR        float64                    `json:"leaseRateLkr"`
+		MinLeaseMonths      int                        `json:"minLeaseMonths"`
+		MaxLeaseMonths      int                        `json:"maxLeaseMonths"`
+		LandRegistrationDoc *domain.PlotDocumentUpload `json:"landRegistrationDoc"`
+		LandOwnershipDoc    *domain.PlotDocumentUpload `json:"landOwnershipDoc"`
 	}
-	if !decodeJSON(w, r, &body, httpx.MaxBodyBytes) {
+	if !decodeJSON(w, r, &body, MaxMultiDocRequestBodyBytes) {
 		return
 	}
 	plot, err := h.service.RegisterPlot(r.Context(), actor, domain.CreatePlotInput{
-		RegionID:         body.RegionID,
-		Title:            body.Title,
-		ParcelReference:  body.ParcelReference,
-		DeedReference:    body.DeedReference,
-		LocationAddress:  body.LocationAddress,
-		Extent:           body.Extent,
-		ExtentUnit:       body.ExtentUnit,
-		SoilType:         body.SoilType,
-		IrrigationSource: body.IrrigationSource,
-		Latitude:         body.Latitude,
-		Longitude:        body.Longitude,
-		Description:      body.Description,
-		LeaseRateLKR:     body.LeaseRateLKR,
-		MinLeaseMonths:   body.MinLeaseMonths,
-		MaxLeaseMonths:   body.MaxLeaseMonths,
+		RegionID:            body.RegionID,
+		Title:               body.Title,
+		ParcelReference:     body.ParcelReference,
+		DeedReference:       body.DeedReference,
+		LocationAddress:     body.LocationAddress,
+		AddressLine1:        body.AddressLine1,
+		AddressLine2:        body.AddressLine2,
+		AddressCity:         body.AddressCity,
+		AddressPostalCode:   body.AddressPostalCode,
+		LocationPlaceID:     body.LocationPlaceID,
+		Extent:              body.Extent,
+		ExtentUnit:          body.ExtentUnit,
+		SoilType:            body.SoilType,
+		IrrigationSource:    body.IrrigationSource,
+		Description:         body.Description,
+		LeaseRateLKR:        body.LeaseRateLKR,
+		MinLeaseMonths:      body.MinLeaseMonths,
+		MaxLeaseMonths:      body.MaxLeaseMonths,
+		LandRegistrationDoc: body.LandRegistrationDoc,
+		LandOwnershipDoc:    body.LandOwnershipDoc,
 	})
 	if err != nil {
 		h.writeError(w, err)
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{"plot": plot})
+}
+
+func (h *Handler) updatePlotDetails(w http.ResponseWriter, r *http.Request) {
+	actor, ok := actorFromRequest(r)
+	if !ok {
+		httpx.Error(w, http.StatusUnauthorized, "Authentication is required.")
+		return
+	}
+	var body struct {
+		RegionID            string                     `json:"regionId"`
+		Title               string                     `json:"title"`
+		LocationAddress     string                     `json:"locationAddress"`
+		AddressLine1        string                     `json:"addressLine1"`
+		AddressLine2        string                     `json:"addressLine2"`
+		AddressCity         string                     `json:"addressCity"`
+		AddressPostalCode   string                     `json:"addressPostalCode"`
+		LocationPlaceID     string                     `json:"locationPlaceId"`
+		Extent              float64                    `json:"extent"`
+		ExtentUnit          string                     `json:"extentUnit"`
+		SoilType            string                     `json:"soilType"`
+		IrrigationSource    string                     `json:"irrigationSource"`
+		Description         string                     `json:"description"`
+		LeaseRateLKR        float64                    `json:"leaseRateLkr"`
+		MinLeaseMonths      int                        `json:"minLeaseMonths"`
+		MaxLeaseMonths      int                        `json:"maxLeaseMonths"`
+		LandRegistrationDoc *domain.PlotDocumentUpload `json:"landRegistrationDoc"`
+		LandOwnershipDoc    *domain.PlotDocumentUpload `json:"landOwnershipDoc"`
+	}
+	if !decodeJSON(w, r, &body, MaxMultiDocRequestBodyBytes) {
+		return
+	}
+	plot, err := h.service.UpdatePlotDetails(r.Context(), actor, r.PathValue("plotId"), domain.UpdatePlotDetailsInput{
+		RegionID:            body.RegionID,
+		Title:               body.Title,
+		LocationAddress:     body.LocationAddress,
+		AddressLine1:        body.AddressLine1,
+		AddressLine2:        body.AddressLine2,
+		AddressCity:         body.AddressCity,
+		AddressPostalCode:   body.AddressPostalCode,
+		LocationPlaceID:     body.LocationPlaceID,
+		Extent:              body.Extent,
+		ExtentUnit:          body.ExtentUnit,
+		SoilType:            body.SoilType,
+		IrrigationSource:    body.IrrigationSource,
+		Description:         body.Description,
+		LeaseRateLKR:        body.LeaseRateLKR,
+		MinLeaseMonths:      body.MinLeaseMonths,
+		MaxLeaseMonths:      body.MaxLeaseMonths,
+		LandRegistrationDoc: body.LandRegistrationDoc,
+		LandOwnershipDoc:    body.LandOwnershipDoc,
+	})
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"plot": plot})
 }
 
 func (h *Handler) verifyOwnership(w http.ResponseWriter, r *http.Request) {
@@ -307,6 +379,34 @@ func (h *Handler) verifySuitability(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plot, err := h.service.VerifyPlotSuitability(r.Context(), actor, r.PathValue("plotId"), body.Decision, body.Notes)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"plot": plot})
+}
+
+func (h *Handler) uploadPlotDocument(w http.ResponseWriter, r *http.Request) {
+	actor, ok := actorFromRequest(r)
+	if !ok {
+		httpx.Error(w, http.StatusUnauthorized, "Authentication is required.")
+		return
+	}
+	var body struct {
+		DocumentType string `json:"documentType"`
+		FileName     string `json:"fileName"`
+		MimeType     string `json:"mimeType"`
+		FileDataURL  string `json:"fileDataUrl"`
+	}
+	if !decodeJSON(w, r, &body, MaxDocumentRequestBodyBytes) {
+		return
+	}
+	plot, err := h.service.UploadPlotDocument(r.Context(), actor, r.PathValue("plotId"), domain.UploadPlotDocumentInput{
+		DocumentType: body.DocumentType,
+		FileName:     body.FileName,
+		MimeType:     body.MimeType,
+		FileDataURL:  body.FileDataURL,
+	})
 	if err != nil {
 		h.writeError(w, err)
 		return
@@ -877,6 +977,7 @@ func (h *Handler) writeError(w http.ResponseWriter, err error) {
 	case errors.Is(err, domain.ErrValidation):
 		httpx.Error(w, http.StatusBadRequest, domain.UserMessage(err))
 	case errors.Is(err, domain.ErrSchemaNotReady):
+		h.logger.Error("cropland schema not ready", "error", err)
 		httpx.Error(w, http.StatusServiceUnavailable, "Crop and land database migrations have not been applied yet.")
 	default:
 		h.logger.Error("cropland request failed", "error", err)

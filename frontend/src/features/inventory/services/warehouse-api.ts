@@ -63,6 +63,18 @@ export const warehouseApi = {
       {},
     ),
 
+  approveBooking: (bookingId: string) =>
+    api.post<{ ok: boolean }>(
+      `/api/inventory/warehouse/bookings/${encodeURIComponent(bookingId)}/approve`,
+      {},
+    ),
+
+  declineBooking: (bookingId: string) =>
+    api.post<{ ok: boolean }>(
+      `/api/inventory/warehouse/bookings/${encodeURIComponent(bookingId)}/decline`,
+      {},
+    ),
+
   recordGoodsReceived: (payload: {
     quantityKg: number;
     lotRef: string;

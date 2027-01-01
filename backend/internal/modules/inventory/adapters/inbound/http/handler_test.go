@@ -144,6 +144,16 @@ func (r *stubWarehouseRepo) ConfirmHandover(_ context.Context, operatorID, _ str
 	return nil
 }
 
+func (r *stubWarehouseRepo) ApproveBooking(_ context.Context, operatorID, _ string) error {
+	r.lastOperatorID = operatorID
+	return nil
+}
+
+func (r *stubWarehouseRepo) DeclineBooking(_ context.Context, operatorID, _ string) error {
+	r.lastOperatorID = operatorID
+	return nil
+}
+
 func (r *stubWarehouseRepo) ApproveDeallocation(_ context.Context, operatorID, _ string) error {
 	r.lastOperatorID = operatorID
 	return nil
@@ -374,6 +384,26 @@ func TestWarehouseOperationsValidationAndCSVReport(t *testing.T) {
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 confirming handover, got %d", rec.Code)
+	}
+
+	// Approve & allocate buyer storage booking -> 200
+	req = httptest.NewRequest(http.MethodPost, "/api/inventory/warehouse/bookings/bkg-501/approve", nil)
+	req.Header.Set("Origin", testOrigin)
+	req.AddCookie(&http.Cookie{Name: "agri_session", Value: testOperatorToken})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 approving storage booking, got %d", rec.Code)
+	}
+
+	// Decline buyer storage booking -> 200
+	req = httptest.NewRequest(http.MethodPost, "/api/inventory/warehouse/bookings/bkg-501/decline", nil)
+	req.Header.Set("Origin", testOrigin)
+	req.AddCookie(&http.Cookie{Name: "agri_session", Value: testOperatorToken})
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 declining storage booking, got %d", rec.Code)
 	}
 
 	// Approve storage deallocation -> 200

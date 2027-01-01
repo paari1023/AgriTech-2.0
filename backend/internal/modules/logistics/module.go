@@ -75,7 +75,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 		m.DocumentsHTTP.Register(mux)
 	}
 	if m.buyerHandler != nil {
-		m.buyerHandler.Register(mux, m.dependencies.Identity)
+		m.buyerHandler.Register(mux, m.dependencies.Identity, m.dependencies.AppOrigin)
 	}
 	if m.sellerHandler != nil {
 		m.sellerHandler.Register(mux, m.dependencies.Identity, m.dependencies.AppOrigin)

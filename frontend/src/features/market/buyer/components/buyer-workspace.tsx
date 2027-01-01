@@ -19,7 +19,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Dropdown, RefreshButton } from '@/components/ui';
+import { Button, Dropdown, RefreshButton } from '@/components/ui';
+import {
+  GoogleAddressPicker,
+  type SharedLocationValue,
+} from '@/components/maps/google-address-picker';
 import { api, isAbortError } from '@/lib/api';
 import { EnsureQueryProvider } from '@/lib/query-client';
 import { errorMessage } from '@/features/dashboard/lib/format';
@@ -84,6 +88,7 @@ type Delivery = {
   id: string;
   orderId: string;
   status: string;
+  offeredFee?: number;
   requestedAt: string;
   estimatedArrival?: string;
   tracking?: { statusNote: string; recordedAt: string }[];
@@ -160,6 +165,16 @@ function BuyerWorkspaceContent({
   const [editingBid, setEditingBid] = useState('');
   const [bidDraft, setBidDraft] = useState({ quantity: '', price: '' });
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialog | null>(null);
+  const [transportModalOpen, setTransportModalOpen] = useState(false);
+  const [transportOrderId, setTransportOrderId] = useState('');
+  const [transportVehicleType, setTransportVehicleType] = useState('Small Lorry');
+  const [transportPickupTime, setTransportPickupTime] = useState('');
+  const [transportPickup, setTransportPickup] = useState<SharedLocationValue>({ address: '' });
+  const [transportDrop, setTransportDrop] = useState<SharedLocationValue>({ address: '' });
+  const [transportNotes, setTransportNotes] = useState('');
+  const [transportFee, setTransportFee] = useState('');
+  const [transportError, setTransportError] = useState('');
+  const [transportSubmitting, setTransportSubmitting] = useState(false);
   const [toast, setToast] = useState('');
 
   const pageDetail = buyerPages.find((item) => item.id === page)!;
@@ -797,7 +812,7 @@ function BuyerWorkspaceContent({
                                   type="button"
                                   onClick={() => openDisputeModal(order)}
                                 >
-                                  <AlertTriangle aria-hidden="true" /> Raise a Dispute
+                                  <AlertTriangle aria-hidden="true" /> Raise Dispute
                                 </button>
                               ) : null}
                               {canReview ? (
@@ -1623,82 +1638,173 @@ function BuyerWorkspaceContent({
       {page === 'orders' ? renderOrders() : null}
       {page === 'transport' ? (
         <section className={styles.subPanel}>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3>Request Transport</h3>
-              <p className="text-sm text-slate-500">
-                Select an eligible order to review pickup and delivery locations and track transport
-                progress.
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-slate-600">
+              Track the status of your requested transports and book new deliveries.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => {
+                  setTransportError('');
+                  setTransportModalOpen(true);
+                }}
+              >
+                <Truck aria-hidden="true" /> Request Transport
+              </Button>
+            </div>
+          </div>
+
+          {deliveries.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
+              <p className="text-sm font-medium text-slate-700">No transport requests yet</p>
+              <p className="mt-1 text-xs text-slate-500">
+                Use the Request Transport button above to schedule a delivery or rent a vehicle.
               </p>
             </div>
-            {onNavigatePage ? (
-              <button
-                type="button"
-                className={styles.secondaryButton}
-                onClick={() => onNavigatePage('orders')}
-              >
-                <PackageCheck aria-hidden="true" /> Orders &amp; Delivery
-              </button>
-            ) : null}
-          </div>
-          {orders.length === 0 ? (
-            <p className="text-sm text-slate-500">
-              No eligible orders yet. Place an order from the Marketplace to request transport.
-            </p>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {orders.map((order) => {
-                const delivery = deliveries.find((d) => d.orderId === order.id);
-                return (
-                  <article
-                    key={order.id}
-                    className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
-                  >
-                    <div className="mb-3 flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-semibold text-slate-500">{order.reference}</p>
-                        <h4 className="text-base font-semibold text-slate-900">{order.product}</h4>
-                        <p className="text-xs text-slate-500">
-                          Seller: {order.sellerName} · {formatQuantityKg(order.quantityKg)}
+
+                           <div className="space-y-6">
+              {deliveries.length > 0 ? (
+                <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+                  <table className="w-full border-collapse text-left text-sm">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                      <tr>
+                        <th className="px-4 py-3">Order / Item</th>
+                        <th className="px-4 py-3">Fee (LKR)</th>
+                        <th className="px-4 py-3">Requested</th>
+                        <th className="px-4 py-3">Pickup</th>
+                        <th className="px-4 py-3">Drop-off</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {deliveries.map((delivery) => {
+                        const matchedOrder = orders.find((o) => o.id === delivery.orderId);
+                        return (
+                          <tr key={delivery.id} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-3 font-medium text-slate-900">
+                              {matchedOrder?.product || 'Transport Request'}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-700">
+                              {typeof delivery.offeredFee === 'number' && delivery.offeredFee > 0
+                                ? formatMoney(delivery.offeredFee)
+                                : '—'}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                              {formatDateTime(delivery.requestedAt)}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-slate-600">
+                              {matchedOrder?.pickupAddress ||
+                                matchedOrder?.pickupNearestTown ||
+                                'Pending confirmation'}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-slate-600">
+                              {matchedOrder?.deliveryAddress ||
+                                matchedOrder?.deliveryNearestTown ||
+                                'Pending confirmation'}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3">
+                              <Status value={delivery.status} />
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right">
+                              {delivery.status === 'requested' || delivery.status === 'pending' ? (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => {
+                                    void api
+                                      .patch(`/api/logistics/deliveries/${delivery.id}/cancel`, {})
+                                      .then(() => {
+                                        void queryClient.invalidateQueries({
+                                          queryKey: marketKeys.all,
+                                        });
+                                      })
+                                      .catch(() => {
+                                        // Error toast/refresh handled by query
+                                      });
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                              ) : (
+                                <span className="text-xs text-slate-400">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+              <div className="grid gap-4 md:grid-cols-2">
+                {orders.map((order) => {
+                  const delivery = deliveries.find((d) => d.orderId === order.id);
+                  return (
+                    <article
+                      key={order.id}
+                      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                    >
+                      <div className="mb-3 flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-semibold text-slate-500">{order.reference}</p>
+                          <h4 className="text-base font-semibold text-slate-900">
+                            {order.product}
+                          </h4>
+                          <p className="text-xs text-slate-500">
+                            Seller: {order.sellerName} · {formatQuantityKg(order.quantityKg)}
+                          </p>
+                        </div>
+                        <Status
+                          value={resolveOrderStageStatus({
+                            orderStatus: order.status,
+                            transportStatus: delivery?.status,
+                            isDirectOrder: !order.bidId,
+                            hasReview: Boolean(order.review),
+                          })}
+                        />
+                      </div>
+                      <div className="mb-3 space-y-1 text-xs text-slate-600">
+                        <p>
+                          <strong>Pickup:</strong>{' '}
+                          {order.pickupAddress || order.pickupNearestTown || 'From seller listing'}
+                        </p>
+                        <p>
+                          <strong>Delivery:</strong>{' '}
+                          {order.deliveryAddress || order.deliveryNearestTown || 'Not specified'}
                         </p>
                       </div>
-                      <Status value={delivery?.status ?? order.status} />
-                    </div>
-                    <div className="mb-3 space-y-1 text-xs text-slate-600">
-                      <p>
-                        <strong>Pickup:</strong>{' '}
-                        {order.pickupAddress || order.pickupNearestTown || 'From seller listing'}
-                      </p>
-                      <p>
-                        <strong>Delivery:</strong>{' '}
-                        {order.deliveryAddress || order.deliveryNearestTown || 'Not specified'}
-                      </p>
-                    </div>
-                    <OrderTimeline
-                      orderStatus={order.status}
-                      transportStatus={delivery?.status}
-                      createdAt={order.createdAt}
-                      isDirectOrder={!order.bidId}
-                      review={order.review}
-                    />
-                    {order.review ? (
-                      <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <strong className="font-semibold">
-                            Your Review · ★ {order.review.rating}/5
-                          </strong>
-                          <span className="text-emerald-800/80">
-                            {formatDate(order.review.createdAt)}
-                          </span>
+                      <OrderTimeline
+                        orderStatus={order.status}
+                        transportStatus={delivery?.status}
+                        createdAt={order.createdAt}
+                        isDirectOrder={!order.bidId}
+                        review={order.review}
+                      />
+                      {order.review ? (
+                        <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <strong className="font-semibold">
+                              Your Review · ★ {order.review.rating}/5
+                            </strong>
+                            <span className="text-emerald-800/80">
+                              {formatDate(order.review.createdAt)}
+                            </span>
+                          </div>
+                          {order.review.comment ? (
+                            <p className="mt-1 text-emerald-900">{order.review.comment}</p>
+                          ) : null}
                         </div>
-                        {order.review.comment ? (
-                          <p className="mt-1 text-emerald-900">{order.review.comment}</p>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </article>
-                );
-              })}
+                      ) : null}
+                    </article>
+                  );
+                })}
+              </div>
+                 
             </div>
           )}
         </section>
@@ -1707,6 +1813,215 @@ function BuyerWorkspaceContent({
       {page === 'forecast' ? renderForecast() : null}
       {page === 'stored-goods' ? renderStoredGoods() : null}
       {page === 'transactions' ? renderTransactions() : null}
+
+      {transportModalOpen ? (
+        <div
+          className={styles.modalScrim}
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !transportSubmitting) {
+              setTransportModalOpen(false);
+            }
+          }}
+        >
+          <section
+            className={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="buyer-transport-modal-title"
+            style={{ maxWidth: 560, width: '100%' }}
+          >
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h3 id="buyer-transport-modal-title" className="text-lg font-semibold text-slate-900">
+                Request Transport
+              </h3>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                disabled={transportSubmitting}
+                onClick={() => setTransportModalOpen(false)}
+                aria-label="Close request transport dialog"
+              >
+                <X aria-hidden="true" />
+              </button>
+            </div>
+
+            <form
+              className="grid gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!transportPickup.address.trim() || !transportDrop.address.trim()) {
+                  setTransportError('Please enter both pickup and drop-off addresses.');
+                  return;
+                }
+                setTransportError('');
+                setTransportSubmitting(true);
+                void api
+                  .post('/api/logistics/deliveries', {
+                    orderId: transportOrderId || undefined,
+                    vehicleType: transportVehicleType,
+                    pickupTime: transportPickupTime || undefined,
+                    pickupAddress: transportPickup.address.trim(),
+                    dropAddress: transportDrop.address.trim(),
+                    offeredFee: transportFee ? Number(transportFee) : undefined,
+                    notes: transportNotes.trim() || undefined,
+                  })
+                  .then(() => {
+                    setTransportModalOpen(false);
+                    setTransportOrderId('');
+                    setTransportPickupTime('');
+                    setTransportPickup({ address: '' });
+                    setTransportDrop({ address: '' });
+                    setTransportFee('');
+                    setTransportNotes('');
+                    void queryClient.invalidateQueries({ queryKey: marketKeys.all });
+                  })
+                  .catch((err) => {
+                    setTransportError(errorMessage(err));
+                  })
+                  .finally(() => setTransportSubmitting(false));
+              }}
+            >
+              {transportError ? (
+                <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {transportError}
+                </p>
+              ) : null}
+
+              <div>
+                <label
+                  htmlFor="buyer-transport-order"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Order (optional)
+                </label>
+                <select
+                  id="buyer-transport-order"
+                  value={transportOrderId}
+                  onChange={(e) => setTransportOrderId(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="">Standalone transport request</option>
+                  {orders.map((order) => (
+                    <option key={order.id} value={order.id}>
+                      {order.reference} — {order.product} ({order.quantityKg} kg)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="buyer-transport-vehicle"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
+                    Vehicle Type *
+                  </label>
+                  <select
+                    id="buyer-transport-vehicle"
+                    value={transportVehicleType}
+                    onChange={(e) => setTransportVehicleType(e.target.value)}
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  >
+                    <option value="Pickup Van">Pickup Van</option>
+                    <option value="Small Lorry">Small Lorry</option>
+                    <option value="Medium Lorry">Medium Lorry</option>
+                    <option value="Refrigerated Truck">Refrigerated Truck</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="buyer-transport-pickup-time"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
+                    Pickup Date &amp; Time
+                  </label>
+                  <input
+                    id="buyer-transport-pickup-time"
+                    type="datetime-local"
+                    value={transportPickupTime}
+                    onChange={(e) => setTransportPickupTime(e.target.value)}
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <GoogleAddressPicker
+                id="buyer-transport-pickup-address"
+                label="Pickup Address *"
+                value={transportPickup.address}
+                placeholder="Search pickup location in Sri Lanka..."
+                required
+                showMapPin
+                onChange={setTransportPickup}
+              />
+
+              <GoogleAddressPicker
+                id="buyer-transport-drop-address"
+                label="Drop-off Address *"
+                value={transportDrop.address}
+                placeholder="Search drop-off location in Sri Lanka..."
+                required
+                showMapPin
+                onChange={setTransportDrop}
+              />
+
+              <div>
+                <label
+                  htmlFor="buyer-transport-fee"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Offered Fee (LKR) *
+                </label>
+                <input
+                  id="buyer-transport-fee"
+                  type="number"
+                  min={1}
+                  step="0.01"
+                  required
+                  value={transportFee}
+                  onChange={(e) => setTransportFee(e.target.value)}
+                  placeholder="e.g. 4500"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="buyer-transport-notes"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Notes (optional)
+                </label>
+                <textarea
+                  id="buyer-transport-notes"
+                  rows={2}
+                  value={transportNotes}
+                  onChange={(e) => setTransportNotes(e.target.value)}
+                  placeholder="Cargo handling notes, gate instructions, etc."
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="mt-2 flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={transportSubmitting}
+                  onClick={() => setTransportModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" disabled={transportSubmitting}>
+                  {transportSubmitting ? 'Submitting...' : 'Submit Request'}
+                </Button>
+              </div>
+            </form>
+          </section>
+        </div>
+      ) : null}
 
       {confirmDialog ? (
         <div

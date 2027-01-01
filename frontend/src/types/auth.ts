@@ -51,6 +51,7 @@ export type UserProfile = {
   accountType?: string;
   registeredAt?: string;
   status: string;
+  nicVerified?: boolean;
   roles: string[];
   permissions: string[];
   assignments?: AdminAssignmentSummary[];

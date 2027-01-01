@@ -79,7 +79,7 @@ export function DriverJobs({ regionLabel, onChanged, onOpenStatusUpdate }: Drive
     setFeedback('');
     try {
       await declineMutation.mutateAsync({ deliveryId: job.id });
-      setFeedback(`Declined ${job.shipmentCode}.`);
+      setFeedback(`Ignored ${job.shipmentCode}.`);
       onChanged();
     } catch (problem) {
       setActionError(getErrorMessage(problem, 'Unable to decline this offer.'));
@@ -270,7 +270,7 @@ export function DriverJobs({ regionLabel, onChanged, onOpenStatusUpdate }: Drive
                         disabled={isBusy}
                         onClick={() => void handleDecline(job)}
                       >
-                        Decline
+                        Ignore
                       </button>
                     </div>
                   ) : tab === 'active' ? (

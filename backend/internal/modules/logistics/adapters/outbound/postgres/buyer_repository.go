@@ -35,12 +35,13 @@ func (r *BuyerRepository) ListDeliveries(ctx context.Context, buyerID string) (r
 	rows, err := tx.Query(ctx, `
 		SELECT delivery.id::text, coalesce(delivery.harvest_order_id::text, ''),
 		  lower(coalesce(delivery.delivery_status, 'requested')),
+		  delivery.offered_fee::float8,
 		  coalesce(delivery.requested_date, now()),
 		  delivery.estimated_arrival_time
 		FROM logistics.deliveries delivery
-		JOIN market.harvest_orders order_record
+		LEFT JOIN market.harvest_orders order_record
 		  ON order_record.id = delivery.harvest_order_id
-		WHERE order_record.buyer_id = $1::uuid
+		WHERE delivery.requester_id = $1::uuid OR order_record.buyer_id = $1::uuid
 		ORDER BY delivery.requested_date DESC NULLS LAST, delivery.id DESC
 		LIMIT 100`, buyerID)
 	if err != nil {
@@ -54,7 +55,7 @@ func (r *BuyerRepository) ListDeliveries(ctx context.Context, buyerID string) (r
 		var item domain.BuyerDelivery
 		item.Tracking = make([]domain.BuyerTracking, 0)
 		if err := rows.Scan(
-			&item.ID, &item.OrderID, &item.Status, &item.RequestedAt, &item.EstimatedArrival,
+			&item.ID, &item.OrderID, &item.Status, &item.OfferedFee, &item.RequestedAt, &item.EstimatedArrival,
 		); err != nil {
 			rows.Close()
 			database.LogDBFailure(ctx, r.pool, "logistics", "buyer_list_deliveries_scan", "query_execution", startedAt, err)
@@ -104,6 +105,95 @@ func (r *BuyerRepository) ListDeliveries(ctx context.Context, buyerID string) (r
 		return nil, mapBuyerLogisticsError(err)
 	}
 	return result, nil
+}
+
+func (r *BuyerRepository) RequestDelivery(ctx context.Context, buyerID string, input domain.RequestBuyerDelivery) (domain.BuyerDelivery, error) {
+	startedAt := time.Now()
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		database.LogDBFailure(ctx, r.pool, "logistics", "buyer_request_delivery_begin", "pool_or_query", startedAt, err)
+		return domain.BuyerDelivery{}, mapBuyerLogisticsError(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if err := database.WithPrincipal(ctx, tx, buyerID); err != nil {
+		database.LogDBFailure(ctx, r.pool, "logistics", "buyer_request_delivery_principal", "query_execution", startedAt, err)
+		return domain.BuyerDelivery{}, mapBuyerLogisticsError(err)
+	}
+
+	var orderIDArg any
+	if input.OrderID != "" {
+		orderIDArg = input.OrderID
+	}
+
+	var item domain.BuyerDelivery
+	item.Tracking = make([]domain.BuyerTracking, 0)
+	err = tx.QueryRow(ctx, `
+		INSERT INTO logistics.deliveries (
+			requester_id,
+			harvest_order_id,
+			delivery_status,
+			vehicle_type,
+			pickup_time,
+			pickup_address,
+			drop_address,
+			offered_fee,
+			notes,
+			requested_date
+		)
+		VALUES (
+			$1::uuid,
+			$2::uuid,
+			'requested',
+			$3,
+			$4,
+			$5,
+			$6,
+			$7,
+			$8,
+			now()
+		)
+		RETURNING id::text, coalesce(harvest_order_id::text, ''), lower(coalesce(delivery_status, 'requested')), coalesce(requested_date, now()), estimated_arrival_time
+	`, buyerID, orderIDArg, input.VehicleType, input.PickupTime, input.PickupAddress, input.DropAddress, input.OfferedFee, input.Notes).Scan(
+		&item.ID, &item.OrderID, &item.Status, &item.RequestedAt, &item.EstimatedArrival,
+	)
+	if err != nil {
+		database.LogDBFailure(ctx, r.pool, "logistics", "buyer_request_delivery_insert", "query_execution", startedAt, err)
+		return domain.BuyerDelivery{}, mapBuyerLogisticsError(err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return domain.BuyerDelivery{}, mapBuyerLogisticsError(err)
+	}
+	return item, nil
+}
+
+func (r *BuyerRepository) CancelDelivery(ctx context.Context, buyerID, deliveryID string) error {
+	startedAt := time.Now()
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		database.LogDBFailure(ctx, r.pool, "logistics", "buyer_cancel_delivery_begin", "pool_or_query", startedAt, err)
+		return mapBuyerLogisticsError(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if err := database.WithPrincipal(ctx, tx, buyerID); err != nil {
+		database.LogDBFailure(ctx, r.pool, "logistics", "buyer_cancel_delivery_principal", "query_execution", startedAt, err)
+		return mapBuyerLogisticsError(err)
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE logistics.deliveries
+		SET delivery_status = 'cancelled'
+		WHERE id = $1::uuid
+		  AND requester_id = $2::uuid
+		  AND lower(coalesce(delivery_status, 'requested')) IN ('requested', 'pending')
+	`, deliveryID, buyerID)
+	if err != nil {
+		database.LogDBFailure(ctx, r.pool, "logistics", "buyer_cancel_delivery_update", "query_execution", startedAt, err)
+		return mapBuyerLogisticsError(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrConflict
+	}
+	return mapBuyerLogisticsError(tx.Commit(ctx))
 }
 
 func mapBuyerLogisticsError(err error) error {
