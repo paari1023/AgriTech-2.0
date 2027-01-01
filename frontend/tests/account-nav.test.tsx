@@ -11,7 +11,7 @@ describe('AccountNavSection', () => {
 
     render(
       <AccountNavSection
-        profileHref="/dashboard/identity?workspace=buyer"
+        profileHref="/dashboard/logistics?workspace=buyer&view=profile"
         notificationsHref="/dashboard/notifications?workspace=buyer"
         settingsHref="/dashboard/settings?workspace=buyer"
         isProfileActive
@@ -34,7 +34,10 @@ describe('AccountNavSection', () => {
     ]);
 
     const profileLink = screen.getByRole('link', { name: 'Profile' });
-    expect(profileLink).toHaveAttribute('href', '/dashboard/identity?workspace=buyer');
+    expect(profileLink).toHaveAttribute(
+      'href',
+      '/dashboard/logistics?workspace=buyer&view=profile',
+    );
     expect(profileLink).toHaveAttribute('aria-current', 'page');
 
     const notificationsLink = screen.getByRole('link', { name: 'Notifications' });
@@ -52,7 +55,7 @@ describe('AccountNavSection', () => {
   it('marks Settings as active when on the settings page for Seller', () => {
     render(
       <AccountNavSection
-        profileHref="/dashboard/identity?workspace=seller"
+        profileHref="/dashboard/logistics?workspace=seller&view=profile"
         notificationsHref="/dashboard/notifications?workspace=seller"
         settingsHref="/dashboard/settings?workspace=seller"
         isProfileActive={false}
@@ -69,7 +72,7 @@ describe('AccountNavSection', () => {
   it('renders Notifications link with unread count badge when provided', () => {
     render(
       <AccountNavSection
-        profileHref="/dashboard/identity?workspace=driver"
+        profileHref="/dashboard/logistics?workspace=driver&view=profile"
         notificationsHref="/dashboard/notifications?workspace=driver"
         settingsHref="/dashboard/settings?workspace=driver"
         isProfileActive={false}
@@ -95,7 +98,7 @@ describe('AccountNavSection', () => {
     render(
       <AccountNavSection
         variant="driver"
-        profileHref="/dashboard/identity?workspace=driver"
+        profileHref="/dashboard/logistics?workspace=driver&view=profile"
         notificationsHref="/dashboard/notifications?workspace=driver"
         settingsHref="/dashboard/settings?workspace=driver"
         isProfileActive={false}

@@ -1,7 +1,6 @@
 import { api } from '@/lib/api';
 import type {
   BatchRoute,
-  DriverNotification,
   DriverProfile,
   DriverWorkspaceOverview,
   EarningsOverview,
@@ -98,17 +97,6 @@ export const driverApi = {
     api.put<{ ok: boolean; isAvailable: boolean }>('/api/logistics/driver/availability', {
       available,
     }),
-
-  listNotifications: (signal?: AbortSignal) =>
-    api.get<{ notifications: DriverNotification[] }>('/api/logistics/driver/notifications', {
-      signal,
-    }),
-
-  markNotificationRead: (id: string) =>
-    api.post<{ ok: boolean }>(
-      `/api/logistics/driver/notifications/${encodeURIComponent(id)}/read`,
-      {},
-    ),
 
   uploadDocument: async (documentType: 'licence_front' | 'licence_back', file: File) => {
     const form = new FormData();

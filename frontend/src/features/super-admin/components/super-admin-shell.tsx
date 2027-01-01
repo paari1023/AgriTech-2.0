@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
 import { AccountNavSection } from '@/features/dashboard/components/account-nav-section';
+import { TopbarProfileShortcut } from '@/features/dashboard/components/topbar-profile-shortcut';
 import { ApiError } from '@/lib/api';
 import { useCurrentUser, useLogout } from '@/features/identity/api/hooks';
 import { useUnreadNotificationCount } from '@/features/notifications/api/hooks';
@@ -52,18 +53,6 @@ function NavIcon({ name }: { name: SuperAdminNavItem['icon'] }) {
     case 'audit-logs':
       return <FileSearch aria-hidden="true" />;
   }
-}
-
-function initialsOf(name: string): string {
-  return (
-    name
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part.charAt(0).toUpperCase())
-      .join('') || 'SA'
-  );
 }
 
 export function SuperAdminShell({ children }: { children: ReactNode }) {
@@ -240,21 +229,12 @@ function SuperAdminShellContent({ children }: { children: ReactNode }) {
               <Shield size={12} aria-hidden="true" />
               Super Admin
             </span>
-            <Link
+            <TopbarProfileShortcut
+              variant="super-admin"
+              name={user.name}
+              subtitle={user.email || user.mobile}
               href={resolveProfileHref('super_admin')}
-              prefetch={false}
-              className="sa-identity"
-              aria-label="Open your user profile"
-              style={{ textDecoration: 'none', color: 'inherit' }}
-            >
-              <span className="sa-avatar" aria-hidden="true">
-                {initialsOf(user.name)}
-              </span>
-              <div className="sa-identity-text">
-                <strong>{user.name}</strong>
-                <small>{user.email || user.mobile}</small>
-              </div>
-            </Link>
+            />
           </div>
         </header>
 

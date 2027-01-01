@@ -1,7 +1,7 @@
 export const sellerPages = [
   {
     id: 'marketplace',
-    label: 'Marketplace',
+    label: 'Browse Marketplace',
     title: 'Shared Marketplace',
     subtitle:
       'Browse live agricultural listings across AgriTech and check visibility of your produce.',
@@ -23,7 +23,7 @@ export const sellerPages = [
     label: 'My Orders',
     title: 'My Orders',
     subtitle:
-      'View received orders as cards, track visual order progress, and monitor transport updates.',
+      'Manage incoming buyer orders, filter by status, and track order progress and transport updates.',
   },
   {
     id: 'transactions',
@@ -81,6 +81,22 @@ export type SellerBid = {
   createdAt: string;
 };
 
+export type SellerOrderStatusEvent = {
+  id?: string;
+  status: string;
+  note?: string;
+  actorId?: string;
+  actorName?: string;
+  recordedAt: string;
+};
+
+export type SellerOrderReview = {
+  id: string;
+  rating: number;
+  comment?: string;
+  createdAt: string;
+};
+
 export type SellerOrder = {
   id: string;
   listingId: string;
@@ -99,6 +115,10 @@ export type SellerOrder = {
   pricePerKg: number;
   total: number;
   status: string;
+  nextAllowedStatus?: string;
+  canUndoReadyForPickup?: boolean;
+  statusHistory?: SellerOrderStatusEvent[];
+  review?: SellerOrderReview;
   deliveryAddress?: string;
   deliveryNearestTown?: string;
   deliveryLat?: number | null;

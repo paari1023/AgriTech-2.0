@@ -33,26 +33,21 @@ type ListingModeProps = BaseProps & {
 export type SaleTypeFilterProps = FilterModeProps | ListingModeProps;
 
 export function SaleTypeFilter(props: SaleTypeFilterProps) {
-  const { id, name, ariaLabel, disabled, required, className, fullWidth = true } = props;
+  const { id, name, ariaLabel, disabled, className, fullWidth = true } = props;
 
   if (props.mode === 'listing') {
     return (
-      <select
+      <Dropdown
         id={id}
         name={name}
         aria-label={ariaLabel}
         disabled={disabled}
-        required={required}
+        fullWidth={fullWidth}
         className={className}
         value={props.value}
-        onChange={(event) => props.onChange(event.target.value as SaleType)}
-      >
-        {LISTING_SALE_TYPE_OPTIONS.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+        onChange={(value) => props.onChange(value as SaleType)}
+        options={LISTING_SALE_TYPE_OPTIONS}
+      />
     );
   }
 

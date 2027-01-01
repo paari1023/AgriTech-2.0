@@ -10,15 +10,6 @@ export type OperatorDocument = {
   reviewNote?: string;
 };
 
-export type OperatorNotification = {
-  id: string;
-  type: string;
-  subjectRef?: string;
-  message: string;
-  sentAt?: string;
-  readStatus: boolean;
-};
-
 export type OperatorProfile = {
   userId: string;
   name: string;

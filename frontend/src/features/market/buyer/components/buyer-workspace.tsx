@@ -29,12 +29,18 @@ import { EnsureQueryProvider } from '@/lib/query-client';
 import { errorMessage } from '@/features/dashboard/lib/format';
 import { marketKeys } from '@/features/market/api/queries';
 import { SharedMarketplace } from '@/features/market/shared/components/shared-marketplace';
-import { OrderTimeline } from '@/features/market/shared/components/order-timeline';
+import {
+  OrderTimeline,
+  resolveOrderStageStatus,
+} from '@/features/market/shared/components/order-timeline';
 import {
   formatDate,
   formatDateTime,
   formatMoney,
+  formatQuantityInput,
+  formatQuantityKg,
   formatStatusLabel,
+  roundQuantityKg,
   statusTone,
 } from '@/features/market/shared/format';
 import { buyerPages, type BuyerBid, type BuyerOrder, type BuyerPage } from '../types';
@@ -306,7 +312,7 @@ function BuyerWorkspaceContent({
     () =>
       orders.filter(
         (order) =>
-          !['cancelled', 'rejected', 'delivered', 'expired'].includes(order.status.toLowerCase()),
+          !['cancelled', 'rejected', 'delivered', 'completed'].includes(order.status.toLowerCase()),
       ),
     [orders],
   );
@@ -338,7 +344,7 @@ function BuyerWorkspaceContent({
       () =>
         api
           .patch(`/api/market/bids/${bidId}`, {
-            quantityKg: Number(bidDraft.quantity),
+            quantityKg: roundQuantityKg(Number(bidDraft.quantity)),
             pricePerKg: Number(bidDraft.price),
           })
           .then(() => setEditingBid('')),
@@ -359,7 +365,7 @@ function BuyerWorkspaceContent({
         api
           .post('/api/inventory/bookings', {
             warehouseId: storageWarehouse,
-            quantityKg: Number(storageQuantity),
+            quantityKg: roundQuantityKg(Number(storageQuantity)),
             fromDate: storageFrom,
             toDate: storageTo,
           })
@@ -542,7 +548,7 @@ function BuyerWorkspaceContent({
                     <strong>{bid.product}</strong>
                     <small>{bid.reference.slice(0, 8).toUpperCase()}</small>
                   </td>
-                  <td>{bid.quantityKg.toLocaleString()} kg</td>
+                  <td>{formatQuantityKg(bid.quantityKg)}</td>
                   <td>{formatMoney(bid.pricePerKg)} / kg</td>
                   <td>
                     <strong>{formatMoney(bid.total)}</strong>
@@ -562,7 +568,7 @@ function BuyerWorkspaceContent({
                             onClick={() => {
                               setEditingBid(bid.id);
                               setBidDraft({
-                                quantity: String(bid.quantityKg),
+                                quantity: formatQuantityInput(bid.quantityKg),
                                 price: String(bid.pricePerKg),
                               });
                             }}
@@ -577,7 +583,7 @@ function BuyerWorkspaceContent({
                               setConfirmDialog({
                                 kind: 'withdraw-bid',
                                 id: bid.id,
-                                label: `${bid.quantityKg} kg ${bid.product}`,
+                                label: `${formatQuantityKg(bid.quantityKg)} ${bid.product}`,
                               })
                             }
                           >
@@ -737,17 +743,19 @@ function BuyerWorkspaceContent({
                       {order.deliveryAddress ? <small>{order.deliveryAddress}</small> : null}
                     </td>
                     <td>{order.sellerName}</td>
-                    <td>{order.quantityKg.toLocaleString()} kg</td>
+                    <td>{formatQuantityKg(order.quantityKg)}</td>
                     <td>
                       <strong>{formatMoney(order.total)}</strong>
                     </td>
                     <td>
-                      <Status value={order.status} />
-                      {order.status.toLowerCase() === 'awaiting_payment' && order.holdExpiresAt ? (
-                        <small>Hold until {formatDateTime(order.holdExpiresAt)}</small>
-                      ) : order.status.toLowerCase() === 'expired' ? (
-                        <small>15-minute unpaid hold expired</small>
-                      ) : null}
+                      <Status
+                        value={resolveOrderStageStatus({
+                          orderStatus: order.status,
+                          transportStatus: delivery?.status,
+                          isDirectOrder: !order.bidId,
+                          hasReview: Boolean(order.review || reviewedOrderIds.includes(order.id)),
+                        })}
+                      />
                     </td>
                     <td>
                       {delivery ? (
@@ -772,7 +780,7 @@ function BuyerWorkspaceContent({
                               setConfirmDialog({
                                 kind: 'cancel-order',
                                 id: order.id,
-                                label: `${order.quantityKg} kg ${order.product}`,
+                                label: `${formatQuantityKg(order.quantityKg)} ${order.product}`,
                               })
                             }
                           >
@@ -1218,7 +1226,7 @@ function BuyerWorkspaceContent({
                   {facility.address ? ` · ${facility.address}` : ''}
                 </p>
                 <div className={styles.metaList}>
-                  <span>{facility.availableCapacityKg.toLocaleString()} kg available today</span>
+                  <span>{formatQuantityKg(facility.availableCapacityKg)} available today</span>
                   {facility.ratePerKgDay !== undefined ? (
                     <span>{formatMoney(facility.ratePerKgDay)} / kg / day</span>
                   ) : null}
@@ -1247,18 +1255,22 @@ function BuyerWorkspaceContent({
         <div className={styles.formRow}>
           <label className={styles.field}>
             <span>Facility</span>
-            <select
-              required
+            <Dropdown
+              fullWidth
+              searchable
+              searchPlaceholder="Search facilities…"
+              aria-label="Facility"
+              placeholder="Select facility"
               value={storageWarehouse}
-              onChange={(event) => setStorageWarehouse(event.target.value)}
-            >
-              <option value="">Select facility</option>
-              {facilities.map((facility) => (
-                <option key={facility.id} value={facility.id}>
-                  {facility.name} — {facility.region}
-                </option>
-              ))}
-            </select>
+              onChange={setStorageWarehouse}
+              options={[
+                { value: '', label: 'Select facility' },
+                ...facilities.map((facility) => ({
+                  value: facility.id,
+                  label: `${facility.name} — ${facility.region}`,
+                })),
+              ]}
+            />
           </label>
           <label className={styles.field}>
             <span>Quantity (kg)</span>
@@ -1351,7 +1363,7 @@ function BuyerWorkspaceContent({
                     <strong>{item.crop}</strong>
                   </td>
                   <td>{item.region || 'All regions'}</td>
-                  <td>{item.quantityKg.toLocaleString()} kg</td>
+                  <td>{formatQuantityKg(item.quantityKg)}</td>
                   <td>{formatDate(item.effectiveFrom)}</td>
                 </tr>
               ))}
@@ -1441,8 +1453,8 @@ function BuyerWorkspaceContent({
                   <td>
                     <strong>{booking.warehouseName}</strong>
                   </td>
-                  <td>{booking.quantityKg.toLocaleString()} kg</td>
-                  <td>{booking.allocatedQuantityKg.toLocaleString()} kg</td>
+                  <td>{formatQuantityKg(booking.quantityKg)}</td>
+                  <td>{formatQuantityKg(booking.allocatedQuantityKg)}</td>
                   <td>
                     {formatDate(booking.fromDate)} – {formatDate(booking.toDate)}
                   </td>
@@ -1459,7 +1471,7 @@ function BuyerWorkspaceContent({
                           setConfirmDialog({
                             kind: 'cancel-booking',
                             id: booking.id,
-                            label: `${booking.warehouseName} (${booking.quantityKg} kg)`,
+                            label: `${booking.warehouseName} (${formatQuantityKg(booking.quantityKg)})`,
                           })
                         }
                       >
@@ -1491,7 +1503,7 @@ function BuyerWorkspaceContent({
                     <td>
                       <Status value={item.type} />
                     </td>
-                    <td>{item.quantityKg.toLocaleString()} kg</td>
+                    <td>{formatQuantityKg(item.quantityKg)}</td>
                     <td>{formatDate(item.recordedAt)}</td>
                   </tr>
                 ))}
@@ -1653,78 +1665,145 @@ function BuyerWorkspaceContent({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-              <table className="w-full border-collapse text-left text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  <tr>
-                    <th className="px-4 py-3">Order / Item</th>
-                    <th className="px-4 py-3">Fee (LKR)</th>
-                    <th className="px-4 py-3">Requested</th>
-                    <th className="px-4 py-3">Pickup</th>
-                    <th className="px-4 py-3">Drop-off</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {deliveries.map((delivery) => {
-                    const matchedOrder = orders.find((o) => o.id === delivery.orderId);
-                    return (
-                      <tr key={delivery.id} className="hover:bg-slate-50/70">
-                        <td className="px-4 py-3 font-medium text-slate-900">
-                          {matchedOrder?.product || 'Transport Request'}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-700">
-                          {typeof delivery.offeredFee === 'number' && delivery.offeredFee > 0
-                            ? formatMoney(delivery.offeredFee)
-                            : '—'}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
-                          {formatDateTime(delivery.requestedAt)}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-600">
-                          {matchedOrder?.pickupAddress ||
-                            matchedOrder?.pickupNearestTown ||
-                            'Pending confirmation'}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-600">
-                          {matchedOrder?.deliveryAddress ||
-                            matchedOrder?.deliveryNearestTown ||
-                            'Pending confirmation'}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <Status value={delivery.status} />
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right">
-                          {delivery.status === 'requested' || delivery.status === 'pending' ? (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => {
-                                void api
-                                  .patch(`/api/logistics/deliveries/${delivery.id}/cancel`, {})
-                                  .then(() => {
-                                    void queryClient.invalidateQueries({
-                                      queryKey: marketKeys.all,
-                                    });
-                                  })
-                                  .catch(() => {
-                                    // Error toast/refresh handled by query
-                                  });
-                              }}
-                            >
-                              Cancel
-                            </Button>
-                          ) : (
-                            <span className="text-xs text-slate-400">—</span>
-                          )}
-                        </td>
+            <div className="space-y-6">
+              {deliveries.length > 0 ? (
+                <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+                  <table className="w-full border-collapse text-left text-sm">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                      <tr>
+                        <th className="px-4 py-3">Order / Item</th>
+                        <th className="px-4 py-3">Fee (LKR)</th>
+                        <th className="px-4 py-3">Requested</th>
+                        <th className="px-4 py-3">Pickup</th>
+                        <th className="px-4 py-3">Drop-off</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {deliveries.map((delivery) => {
+                        const matchedOrder = orders.find((o) => o.id === delivery.orderId);
+                        return (
+                          <tr key={delivery.id} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-3 font-medium text-slate-900">
+                              {matchedOrder?.product || 'Transport Request'}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-700">
+                              {typeof delivery.offeredFee === 'number' && delivery.offeredFee > 0
+                                ? formatMoney(delivery.offeredFee)
+                                : '—'}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                              {formatDateTime(delivery.requestedAt)}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-slate-600">
+                              {matchedOrder?.pickupAddress ||
+                                matchedOrder?.pickupNearestTown ||
+                                'Pending confirmation'}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-slate-600">
+                              {matchedOrder?.deliveryAddress ||
+                                matchedOrder?.deliveryNearestTown ||
+                                'Pending confirmation'}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3">
+                              <Status value={delivery.status} />
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right">
+                              {delivery.status === 'requested' || delivery.status === 'pending' ? (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => {
+                                    void api
+                                      .patch(`/api/logistics/deliveries/${delivery.id}/cancel`, {})
+                                      .then(() => {
+                                        void queryClient.invalidateQueries({
+                                          queryKey: marketKeys.all,
+                                        });
+                                      })
+                                      .catch(() => {
+                                        // Error toast/refresh handled by query
+                                      });
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                              ) : (
+                                <span className="text-xs text-slate-400">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+              <div className="grid gap-4 md:grid-cols-2">
+                {orders.map((order) => {
+                  const delivery = deliveries.find((d) => d.orderId === order.id);
+                  return (
+                    <article
+                      key={order.id}
+                      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                    >
+                      <div className="mb-3 flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-semibold text-slate-500">{order.reference}</p>
+                          <h4 className="text-base font-semibold text-slate-900">
+                            {order.product}
+                          </h4>
+                          <p className="text-xs text-slate-500">
+                            Seller: {order.sellerName} · {formatQuantityKg(order.quantityKg)}
+                          </p>
+                        </div>
+                        <Status
+                          value={resolveOrderStageStatus({
+                            orderStatus: order.status,
+                            transportStatus: delivery?.status,
+                            isDirectOrder: !order.bidId,
+                            hasReview: Boolean(order.review),
+                          })}
+                        />
+                      </div>
+                      <div className="mb-3 space-y-1 text-xs text-slate-600">
+                        <p>
+                          <strong>Pickup:</strong>{' '}
+                          {order.pickupAddress || order.pickupNearestTown || 'From seller listing'}
+                        </p>
+                        <p>
+                          <strong>Delivery:</strong>{' '}
+                          {order.deliveryAddress || order.deliveryNearestTown || 'Not specified'}
+                        </p>
+                      </div>
+                      <OrderTimeline
+                        orderStatus={order.status}
+                        transportStatus={delivery?.status}
+                        createdAt={order.createdAt}
+                        isDirectOrder={!order.bidId}
+                        review={order.review}
+                      />
+                      {order.review ? (
+                        <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <strong className="font-semibold">
+                              Your Review · ★ {order.review.rating}/5
+                            </strong>
+                            <span className="text-emerald-800/80">
+                              {formatDate(order.review.createdAt)}
+                            </span>
+                          </div>
+                          {order.review.comment ? (
+                            <p className="mt-1 text-emerald-900">{order.review.comment}</p>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </article>
+                  );
+                })}
+              </div>
             </div>
           )}
         </section>

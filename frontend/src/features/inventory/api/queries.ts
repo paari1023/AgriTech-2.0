@@ -4,7 +4,7 @@
  * Conventions:
  * - `all` is the module root: invalidate it to drop every cached warehouse query.
  * - List keys embed their filter arguments so each filter combination caches separately.
- * - Detail keys (settings, receiving, capacity, profile, notifications) are singletons.
+ * - Detail keys (settings, receiving, capacity) are singletons.
  */
 
 export type PostedMovementListParams = {
@@ -44,8 +44,4 @@ export const warehouseKeys = {
 
   transactions: (params: TransactionListParams = {}) =>
     [...warehouseKeys.all, 'transactions', params] as const,
-
-  profile: () => [...warehouseKeys.all, 'profile'] as const,
-
-  notifications: () => [...warehouseKeys.all, 'notifications'] as const,
 };

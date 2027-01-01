@@ -723,6 +723,57 @@
   object-fit: cover;
 }
 
+.detailBuyBox {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #f8f6ef;
+}
+
+.detailBuyTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.detailBuyQty {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 150px;
+  min-width: 140px;
+}
+
+.detailBuyQty span {
+  color: #45544a;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.detailBuyTotal {
+  display: grid;
+  justify-items: end;
+  gap: 1px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.detailBuyTotal strong {
+  color: var(--forest);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.detailBuyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .detailList {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

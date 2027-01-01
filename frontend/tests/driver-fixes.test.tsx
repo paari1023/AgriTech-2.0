@@ -10,9 +10,10 @@ import {
 } from '@/features/logistics/constants';
 import { normalizeSriLankanPlate, vehicleUpsertSchema } from '@/features/logistics/schemas';
 import { DriverOverview } from '@/features/logistics/components/driver-overview';
-import { DriverProfileView } from '@/features/logistics/components/driver-profile';
+import { UserProfileView } from '@/features/identity/components/user-profile';
 import { DriverTracking } from '@/features/logistics/components/driver-tracking';
 import { StatusUpdateModal } from '@/features/logistics/components/status-update-modal';
+import type { UserProfile } from '@/types/auth';
 import type { DriverWorkspaceOverview, TrackingTelemetry } from '@/types/driver';
 
 const mocks = vi.hoisted(() => ({
@@ -116,62 +117,64 @@ describe('Driver workspace fixes (AGR-22)', () => {
     expect(screen.queryByText(/Valid until Jan 2020/i)).not.toBeInTheDocument();
   });
 
-  it('rejects past expiry, allows unchanged expired date, and shows inline save feedback', async () => {
+  it('rejects past expiry and allows unchanged expired date in the shared UserProfileView', async () => {
     const user = userEvent.setup();
-    mocks.getProfile.mockResolvedValue({
-      profile: {
-        userId: 'u1',
-        name: 'TEST Driver',
-        mobile: '+94770000001',
-        email: 'driver@test.lk',
-        district: 'Kandy',
-        city: 'Kandy',
-        licenceNo: 'B1234',
-        issuingAuthority: 'DMT',
-        vehicleClass: 'C1',
-        licenceExpiry: '2020-01-01',
-        verificationStatus: 'verified',
-        isAvailable: true,
-        locationSharingEnabled: false,
-        documents: [],
-      },
-    });
-    mocks.updateProfile.mockResolvedValue({
-      profile: {
-        userId: 'u1',
-        name: 'TEST Driver Updated',
-        mobile: '+94770000001',
-        email: 'driver@test.lk',
-        district: 'Kandy',
-        city: 'Kandy',
-        licenceNo: 'B1234',
-        issuingAuthority: 'DMT',
-        vehicleClass: 'C1',
-        licenceExpiry: '2020-01-01',
-        verificationStatus: 'verified',
-        isAvailable: true,
-        locationSharingEnabled: false,
-        documents: [],
-      },
-    });
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const onSaveDriver = vi.fn().mockResolvedValue(undefined);
+    const driverUser: UserProfile = {
+      id: 'u1',
+      name: 'TEST Driver',
+      mobile: '+94770000001',
+      email: 'driver@test.lk',
+      status: 'active',
+      roles: ['driver'],
+      permissions: [],
+    };
+    const driverProfile = {
+      userId: 'u1',
+      name: 'TEST Driver',
+      mobile: '+94770000001',
+      email: 'driver@test.lk',
+      district: 'Kandy',
+      city: 'Kandy',
+      licenceNo: 'B1234',
+      issuingAuthority: 'DMT',
+      vehicleClass: 'C1',
+      licenceExpiry: '2020-01-01',
+      verificationStatus: 'verified' as const,
+      isAvailable: true,
+      locationSharingEnabled: false,
+      documents: [],
+    };
 
-    render(wrap(<DriverProfileView regionLabel="Kandy" refreshKey={0} onUpdated={vi.fn()} />));
+    render(
+      wrap(
+        <UserProfileView
+          user={driverUser}
+          activeRole="driver"
+          driverProfile={driverProfile}
+          onSave={onSave}
+          onSaveDriver={onSaveDriver}
+        />,
+      ),
+    );
 
-    const nameInput = await screen.findByLabelText(/Full Name/i);
-    await waitFor(() => expect(nameInput).toHaveValue('TEST Driver'));
+    await user.click(screen.getByRole('button', { name: 'Edit Profile' }));
+    const nameInput = await screen.findByLabelText(/Full name/i);
+    expect(nameInput).toHaveValue('TEST Driver');
 
     // Unchanged expired date allows saving edits to other fields
     await user.clear(nameInput);
     await user.type(nameInput, 'TEST Driver Updated');
     await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
-    expect(
-      await screen.findByText(/Driver profile and commercial license details saved\./i),
-    ).toBeInTheDocument();
-    expect(mocks.updateProfile).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/Your profile changes have been saved\./i)).toBeInTheDocument();
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSaveDriver).toHaveBeenCalledTimes(1);
 
     // Changing expiry to a different past date is rejected inline
-    const expiryInput = screen.getByLabelText(/Expiry Date/i);
+    await user.click(screen.getByRole('button', { name: 'Edit Profile' }));
+    const expiryInput = await screen.findByLabelText(/Expiry Date/i);
     await user.clear(expiryInput);
     await user.type(expiryInput, '2021-01-01');
     await user.click(screen.getByRole('button', { name: /Save Changes/i }));
@@ -179,7 +182,7 @@ describe('Driver workspace fixes (AGR-22)', () => {
     expect(
       await screen.findByText(/License expiry date cannot be in the past\./i),
     ).toBeInTheDocument();
-    expect(mocks.updateProfile).toHaveBeenCalledTimes(1);
+    expect(onSaveDriver).toHaveBeenCalledTimes(1);
   });
 
   it('shows No GPS ping yet without a ping, validates GPS report inside modal, and resets on close', async () => {

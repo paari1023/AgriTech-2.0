@@ -52,19 +52,3 @@ export const stockMovementSchema = z.object({
   bayLabel: z.string().trim().min(1, 'Select or enter a storage bay.').max(60),
   storageKind: z.enum(['cold', 'dry']),
 });
-
-export const operatorProfileSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, 'Full name must be at least 2 characters.')
-    .max(120, 'Full name is too long.'),
-  email: z
-    .string()
-    .trim()
-    .max(180, 'Email address is too long.')
-    .refine(
-      (value) => value === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
-      'Enter a valid email address.',
-    ),
-});

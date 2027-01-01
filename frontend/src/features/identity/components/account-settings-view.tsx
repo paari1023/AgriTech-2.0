@@ -12,6 +12,7 @@ import {
   CardTitle,
 } from '@/components/ui';
 import { useDashboardSession } from '@/lib/dashboard-session';
+import { resolveNotificationsHref, resolveProfileHref } from '@/features/notifications/types';
 import { useLogout } from '../api/hooks';
 import { roleLabels } from '../constants';
 
@@ -25,7 +26,6 @@ export function AccountSettingsView({ onLogout }: AccountSettingsViewProps) {
 
   const user = session?.user ?? null;
   const activeRole = session?.activeRole;
-  const workspaceQuery = activeRole ? `?workspace=${encodeURIComponent(activeRole)}` : '';
 
   async function handleLogout() {
     if (onLogout) {
@@ -80,7 +80,7 @@ export function AccountSettingsView({ onLogout }: AccountSettingsViewProps) {
             </div>
           </div>
           <Link
-            href={`/dashboard/identity${workspaceQuery}`}
+            href={resolveProfileHref(activeRole)}
             className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-[#093b18]/20 bg-[#fffdf8] px-5 text-sm font-medium text-[#093B18] transition-colors hover:border-[#093b18] hover:bg-[#f3efe3]"
           >
             <span>Edit Profile</span>
@@ -113,7 +113,7 @@ export function AccountSettingsView({ onLogout }: AccountSettingsViewProps) {
             In-app notifications stay synced with your account across all AgriTech workspaces.
           </p>
           <Link
-            href={`/dashboard/notifications${workspaceQuery}`}
+            href={resolveNotificationsHref(activeRole)}
             className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-[#093b18]/20 bg-[#fffdf8] px-5 text-sm font-medium text-[#093B18] transition-colors hover:border-[#093b18] hover:bg-[#f3efe3]"
           >
             <span>View Notifications</span>

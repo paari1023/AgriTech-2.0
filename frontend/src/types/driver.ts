@@ -33,15 +33,6 @@ export type DriverProfile = {
   documents: DriverDocument[];
 };
 
-export type DriverNotification = {
-  id: string;
-  type: string;
-  subjectRef?: string;
-  message: string;
-  sentAt?: string;
-  readStatus: boolean;
-};
-
 export type RouteStop = {
   deliveryId: string;
   shipmentCode: string;

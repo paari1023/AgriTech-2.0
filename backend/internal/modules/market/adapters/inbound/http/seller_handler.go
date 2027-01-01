@@ -190,13 +190,14 @@ func (h *SellerHandler) listOrders(w http.ResponseWriter, r *http.Request) {
 func (h *SellerHandler) updateOrderStatus(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Status string `json:"status"`
+		Note   string `json:"note"`
 	}
 	if err := httpx.Decode(w, r, &body); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "Request body is invalid.")
 		return
 	}
 	principal, _ := identityhttp.CurrentPrincipal(r.Context())
-	result, err := h.service.UpdateOrderStatus(r.Context(), principal.UserID, r.PathValue("id"), body.Status)
+	result, err := h.service.UpdateOrderStatus(r.Context(), principal.UserID, r.PathValue("id"), body.Status, body.Note)
 	if err != nil {
 		writeSellerError(w, err)
 		return

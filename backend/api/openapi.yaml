@@ -1065,7 +1065,7 @@ paths:
   /api/market/listings:
     get:
       summary: Search published market listings
-      description: Requires the Buyer role and buyer.market.read. Results exclude expired and unavailable listings.
+      description: Requires the Buyer or Seller role and buyer.market.read or seller.market.read. Results exclude expired and unavailable listings, and exclude the authenticated user's own listings by default across search, filtering, sorting, and pagination.
       security:
         - sessionCookie: []
         - bearerSession: []
@@ -1075,7 +1075,8 @@ paths:
         - { name: location, in: query, schema: { type: string, maxLength: 100 } }
         - { name: minPrice, in: query, schema: { type: number, minimum: 0 } }
         - { name: maxPrice, in: query, schema: { type: number, minimum: 0 } }
-        - { name: sort, in: query, schema: { type: string, enum: [newest, price_asc, price_desc, quantity_desc] } }
+        - { name: sort, in: query, schema: { type: string, enum: [newest, price_asc, price_desc, quantity_desc, rating_desc] } }
+        - { name: includeOwn, in: query, description: "Optional; when true and caller has Seller role or seller.market.read, includes caller's own published listings for Seller Workspace browsing. Ignored for Buyer-only users.", schema: { type: boolean, default: false } }
         - { name: page, in: query, schema: { type: integer, minimum: 1 } }
         - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50 } }
       responses:
@@ -1292,6 +1293,43 @@ paths:
       responses:
         '200': { description: Seller decision saved. }
         '409': { description: Bid or listing state changed. }
+  /api/seller/orders:
+    get:
+      summary: List orders placed against the authenticated seller's listings
+      description: Requires Seller role and seller.orders.manage. Includes nextAllowedStatus and persisted statusHistory entries when migration 019 grants are available.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      responses:
+        '200': { description: "Seller orders with delivery summary, nextAllowedStatus, and statusHistory." }
+        '401': { description: Authentication required. }
+        '403': { description: Seller role or seller.orders.manage permission required. }
+  /api/seller/orders/{id}/status:
+    patch:
+      summary: Advance a seller-owned order through Seller-managed fulfillment stages
+      description: Requires a same-origin request, Seller role, seller.orders.manage, and listing ownership. Direct orders are confirmed automatically on placement (Seller marks processing -> ready_for_dispatch). Bid orders require Seller acceptance (confirmed -> processing -> ready_for_dispatch). Only ready_for_dispatch may be undone back to processing, and strictly before a driver accepts or progresses the delivery. Dispatched, in_transit, and delivered are updated by Drivers, and reviewed is recorded when the Customer submits a review.
+      security:
+        - sessionCookie: []
+        - bearerSession: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [confirmed, processing, ready_for_dispatch] }
+                note: { type: string, maxLength: 300, description: Optional seller update note recorded in order status history. }
+      responses:
+        '200': { description: "Updated seller order with nextAllowedStatus, canUndoReadyForPickup, and statusHistory." }
+        '400': { description: Invalid order status or note exceeding 300 characters. }
+        '401': { description: Authentication required. }
+        '403': { description: "Seller role, permission, or same-origin header required." }
+        '404': { description: Seller order not found. }
+        '409': { description: Requested transition is not permitted from the current order or delivery state. }
   /api/market/orders:
     get:
       summary: List the current buyer's order intents and orders
@@ -1302,7 +1340,7 @@ paths:
         '200': { description: Buyer-owned orders and unpaid order intents. }
     post:
       summary: Create an unpaid order intent
-      description: Requires a same-origin request. Provide exactly one of listingId or bidId. No payment is taken; the intent expires after 15 minutes.
+      description: Requires a same-origin request. Provide exactly one of listingId or bidId. No payment is taken; the order remains in awaiting_payment until paid, confirmed, or cancelled.
       security:
         - sessionCookie: []
         - bearerSession: []
@@ -1324,7 +1362,7 @@ paths:
   /api/market/orders/{id}/cancel:
     post:
       summary: Cancel an unpaid order intent
-      description: Requires a same-origin request. Only unexpired awaiting_payment intents can be cancelled.
+      description: Requires a same-origin request. Only awaiting_payment orders can be cancelled.
       security:
         - sessionCookie: []
         - bearerSession: []

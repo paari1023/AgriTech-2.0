@@ -17,8 +17,9 @@ import {
 import { clsx } from 'clsx';
 import { BrandLogo } from '@/components/brand-logo';
 import { AccountNavSection } from '@/features/dashboard/components/account-nav-section';
+import { TopbarProfileShortcut } from '@/features/dashboard/components/topbar-profile-shortcut';
 import { EnsureQueryProvider } from '@/lib/query-client';
-import { getErrorMessage } from '@/lib/format';
+import { getErrorMessage, initialsOf } from '@/lib/format';
 import { DashboardSessionProvider } from '@/lib/dashboard-session';
 import { IdentityWorkspacePlaceholder } from '@/features/identity/components/workspace-placeholder';
 import { roleLabels } from '@/features/identity/constants';
@@ -49,16 +50,6 @@ type DriverWorkspaceProps = {
   onSwitchRole: (role: RoleCode) => void;
   onLogout: () => Promise<void>;
 };
-
-function initialsOf(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join('');
-}
 
 function readInitialSection(): DriverSection {
   if (typeof window === 'undefined') return 'overview';
@@ -123,22 +114,27 @@ function DriverWorkspaceContent({
     void refetchOverview();
   }, [refetchOverview]);
 
-  const navigateSection = useCallback((next: DriverSection) => {
-    setSection(next);
-    setMenuOpen(false);
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      if (next === 'overview') {
-        url.searchParams.delete('view');
-      } else {
-        url.searchParams.set('view', next);
+  const navigateSection = useCallback(
+    (next: DriverSection) => {
+      setSection(next);
+      setMenuOpen(false);
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.pathname = '/dashboard/logistics';
+        url.searchParams.set('workspace', activeRole);
+        if (next === 'overview') {
+          url.searchParams.delete('view');
+        } else {
+          url.searchParams.set('view', next);
+        }
+        if (next !== 'jobs') {
+          url.searchParams.delete('jobTab');
+        }
+        window.history.pushState({ driverSection: next }, '', url.pathname + url.search);
       }
-      if (next !== 'jobs') {
-        url.searchParams.delete('jobTab');
-      }
-      window.history.pushState({ driverSection: next }, '', url.pathname + url.search);
-    }
-  }, []);
+    },
+    [activeRole],
+  );
 
   const openMobileMenu = useCallback(() => {
     setMenuOpen(true);
@@ -258,10 +254,22 @@ function DriverWorkspaceContent({
 
         <div className="drv-user-card">
           <Link
-            href="/dashboard/identity?workspace=driver"
-            className="drv-user-row"
+            href={resolveProfileHref(activeRole)}
+            prefetch={false}
+            className="drv-user-row text-inherit no-underline"
             aria-label="Open your user profile"
-            style={{ textDecoration: 'none', color: 'inherit' }}
+            onClick={(event) => {
+              if (
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey &&
+                event.button === 0
+              ) {
+                event.preventDefault();
+                navigateSection('profile');
+              }
+            }}
           >
             <span className="drv-avatar" aria-hidden="true">
               {initialsOf(displayName)}
@@ -459,20 +467,25 @@ function DriverWorkspaceContent({
 
         <NotificationBell activeRole={activeRole} />
 
-        <Link
-          href="/dashboard/identity?workspace=driver"
-          className="drv-topbar-user"
-          aria-label="Open your user profile"
-          style={{ textDecoration: 'none', color: 'inherit' }}
-        >
-          <span className="drv-avatar drv-avatar-sm" aria-hidden="true">
-            {initialsOf(displayName)}
-          </span>
-          <div className="drv-topbar-user-text">
-            <span>{displayName}</span>
-            <small>{displayMobile}</small>
-          </div>
-        </Link>
+        <TopbarProfileShortcut
+          variant="driver"
+          name={displayName}
+          subtitle={displayMobile}
+          href={resolveProfileHref(activeRole)}
+          isActive={section === 'profile'}
+          onClick={(event) => {
+            if (
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.shiftKey &&
+              !event.altKey &&
+              event.button === 0
+            ) {
+              event.preventDefault();
+              navigateSection('profile');
+            }
+          }}
+        />
 
         <button type="button" className="drv-logout-btn" onClick={() => void onLogout()}>
           <LogOut size={14} aria-hidden="true" />

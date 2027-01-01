@@ -1,4 +1,5 @@
 export type MarketplaceListingsParams = {
+  scope?: 'buyer' | 'seller';
   q: string;
   category: string;
   location: string;

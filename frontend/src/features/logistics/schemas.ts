@@ -118,19 +118,3 @@ export const completeReturnSchema = z.object({
     .max(300, 'Condition note must be 300 characters or fewer.')
     .optional(),
 });
-
-export const ownerProfileSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, 'Full name must be at least 2 characters.')
-    .max(120, 'Full name is too long.'),
-  email: z
-    .string()
-    .trim()
-    .max(180, 'Email address is too long.')
-    .refine(
-      (value) => value === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
-      'Enter a valid email address.',
-    ),
-});
